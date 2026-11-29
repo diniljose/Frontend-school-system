@@ -2713,6 +2713,8 @@ export class DashboardComponent implements OnInit {
    * Load fee chart data based on selected view mode
    */
   loadFeeChartData(): void {
+    if (this.userRole() === 'platform_admin') return;
+
     switch (this.feeChartView) {
       case 'total':
         this.loadTotalFeeChart();

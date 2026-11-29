@@ -26,6 +26,37 @@ interface TimeSlot {
   breakName?: string;
 }
 
+interface TimetableSavePayload {
+  academicYear: string;
+  class: string;
+  section: string;
+  effectiveFrom: string;
+  workingDays: string[];
+  timings: {
+    schoolStartTime: string;
+    schoolEndTime: string;
+    periodDuration: number;
+    breakDuration: number;
+    lunchDuration: number;
+  };
+  breaks: Array<{
+    name: string;
+    startTime: string;
+    endTime: string;
+    duration: number;
+    days: string[];
+  }>;
+  schedule: Period[];
+}
+
+interface TeacherScheduleConflict {
+  teacher: string;
+  day: string;
+  time: string;
+  conflictingClass?: { name?: string } | null;
+  conflictingSection?: string;
+}
+
 @Component({
   selector: 'app-timetable',
   standalone: true,
@@ -169,6 +200,44 @@ interface TimeSlot {
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="showEditModal.set(false)">Cancel</button>
             <button class="btn btn-primary" (click)="saveEntry()" [disabled]="!editForm.subject">Save</button>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (showConflictModal()) {
+      <div class="modal-overlay" (click)="cancelConflictOverride()">
+        <div class="modal-content conflict-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <h2>Teacher scheduling conflict</h2>
+              <p class="conflict-intro">One or more teachers are already scheduled during these times.</p>
+            </div>
+            <button class="close-btn" (click)="cancelConflictOverride()">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="conflict-list">
+              @for (conflict of teacherConflicts(); track $index) {
+                <div class="conflict-item">
+                  <div class="conflict-heading">
+                    <strong>{{ getTeacherName(conflict.teacher) || 'Selected teacher' }}</strong>
+                    <span>{{ conflict.day | titlecase }} · {{ conflict.time }}</span>
+                  </div>
+                  <p>
+                    Already scheduled for {{ conflict.conflictingClass?.name || 'another class' }}
+                    @if (conflict.conflictingSection) { · Section {{ conflict.conflictingSection }} }
+                  </p>
+                </div>
+              }
+            </div>
+            <p class="conflict-warning">Save anyway only if this overlap is intentional.</p>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" (click)="cancelConflictOverride()">Cancel</button>
+            <button class="btn btn-danger" (click)="confirmConflictOverride()" [disabled]="saving()">
+              @if (saving()) { <span class="spinner"></span> }
+              Save Anyway
+            </button>
           </div>
         </div>
       </div>
@@ -325,6 +394,7 @@ interface TimeSlot {
       width: 100%; max-width: 400px; box-shadow: var(--shadow-xl);
     }
     .modal-content.modal-lg { max-width: 600px; }
+    .modal-content.conflict-modal { max-width: 560px; max-height: 90vh; overflow-y: auto; }
     .modal-header {
       display: flex; justify-content: space-between; align-items: center;
       padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border);
@@ -335,6 +405,57 @@ interface TimeSlot {
     .modal-footer { 
       padding: var(--space-4) var(--space-5); border-top: 1px solid var(--border);
       display: flex; justify-content: flex-end; gap: var(--space-3);
+    }
+
+    .conflict-intro {
+      margin: var(--space-1) 0 0;
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
+    }
+
+    .conflict-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .conflict-item {
+      padding: var(--space-3);
+      border: 1px solid rgba(239, 68, 68, 0.25);
+      border-radius: var(--radius-md);
+      background: rgba(239, 68, 68, 0.06);
+    }
+
+    .conflict-heading {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-3);
+      color: var(--text-primary);
+      font-size: var(--text-sm);
+    }
+
+    .conflict-heading span,
+    .conflict-item p {
+      color: var(--text-secondary);
+      font-size: var(--text-xs);
+    }
+
+    .conflict-item p {
+      margin: var(--space-1) 0 0;
+    }
+
+    .conflict-warning {
+      margin: var(--space-4) 0 0;
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
+    }
+
+    .conflict-modal .btn-danger {
+      background: #dc2626;
+      border-color: #dc2626;
+      color: white;
     }
     
     .time-info { 
@@ -392,6 +513,9 @@ export class TimetableComponent implements OnInit {
   loading = signal(false);
   showEditModal = signal(false);
   showTimeSettings = signal(false);
+  showConflictModal = signal(false);
+  teacherConflicts = signal<TeacherScheduleConflict[]>([]);
+  private pendingSavePayload: TimetableSavePayload | null = null;
   
   editingDay = '';
   editingSlot: TimeSlot | null = null;
@@ -608,8 +732,6 @@ export class TimetableComponent implements OnInit {
       return;
     }
 
-    this.saving.set(true);
-    
     // Calculate timings from timeSlots
     const nonBreakSlots = this.timeSlots.filter(s => !s.isBreak);
     const breakSlots = this.timeSlots.filter(s => s.isBreak);
@@ -620,7 +742,7 @@ export class TimetableComponent implements OnInit {
     const lunchBreak = breakSlots.find(b => b.breakName?.toLowerCase().includes('lunch'));
     const lunchDuration = lunchBreak ? this.calcDuration(lunchBreak.startTime, lunchBreak.endTime) || 45 : 45;
     
-    const payload = {
+    const payload: TimetableSavePayload = {
       academicYear: this.selectedAcademicYear,
       class: this.selectedClass,
       section: this.selectedSection,
@@ -653,22 +775,66 @@ export class TimetableComponent implements OnInit {
       }))
     };
 
-    const saveRequest = this.existingTimetableId 
-      ? this.api.put(`/timetable/${this.existingTimetableId}`, payload)
-      : this.api.post('/timetable', payload);
+    this.persistTimetable(payload, false);
+  }
 
+  private persistTimetable(payload: TimetableSavePayload, allowTeacherConflicts: boolean): void {
+    this.saving.set(true);
+    const requestPayload = { ...payload, allowTeacherConflicts };
+    const saveRequest = this.existingTimetableId
+      ? this.api.patch(`/timetable/${this.existingTimetableId}`, requestPayload)
+      : this.api.post('/timetable', requestPayload);
     saveRequest.subscribe({
       next: (res: any) => {
         this.existingTimetableId = res.data?._id || this.existingTimetableId;
+        this.pendingSavePayload = null;
+        this.teacherConflicts.set([]);
+        this.showConflictModal.set(false);
         this.toast.success('Timetable saved!');
         this.saving.set(false);
       },
       error: (err) => {
-        const msg = err?.error?.message;
-        this.toast.error(Array.isArray(msg) ? msg.join(', ') : (msg || 'Failed to save'));
         this.saving.set(false);
+        const conflicts = err?.error?.conflicts;
+        const responseMessage = Array.isArray(err?.error?.message)
+          ? err.error.message.join(', ')
+          : err?.error?.message;
+        const isTeacherConflict =
+          (Array.isArray(conflicts) && conflicts.length > 0) ||
+          (typeof responseMessage === 'string' &&
+            responseMessage.toLowerCase().includes('teacher schedule conflict'));
+        if (err?.status === 409 && !allowTeacherConflicts && isTeacherConflict) {
+          this.pendingSavePayload = payload;
+          const fallbackConflicts: TeacherScheduleConflict[] = payload.schedule
+            .filter(period => !!period.teacher)
+            .map(period => ({
+              teacher: period.teacher || '',
+              day: period.day,
+              time: `${period.startTime} - ${period.endTime}`
+            }));
+          this.teacherConflicts.set(
+            Array.isArray(conflicts) && conflicts.length > 0 ? conflicts : fallbackConflicts
+          );
+          this.showConflictModal.set(true);
+          return;
+        }
+
+        const msg = responseMessage;
+        this.toast.error(Array.isArray(msg) ? msg.join(', ') : (typeof msg === 'string' ? msg : 'Failed to save'));
       }
     });
+  }
+
+  confirmConflictOverride(): void {
+    if (!this.pendingSavePayload) return;
+    this.showConflictModal.set(false);
+    this.persistTimetable(this.pendingSavePayload, true);
+  }
+
+  cancelConflictOverride(): void {
+    this.showConflictModal.set(false);
+    this.pendingSavePayload = null;
+    this.teacherConflicts.set([]);
   }
 
   // Time Settings Methods

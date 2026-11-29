@@ -37,52 +37,129 @@ interface SubjectTeacherAssignment {
               <p>Loading assignments...</p>
             </div>
           } @else {
-            <!-- Current Assignments -->
+            <!-- Subject catalog and assignments -->
             <div class="assignments-section">
               <div class="section-header">
-                <h3>📚 Current Subject Assignments</h3>
+                <div>
+                  <h3>📚 Subjects for this section</h3>
+                  <p class="section-description">Choose a subject to assign or change its teacher.</p>
+                </div>
                 <button class="btn btn-primary btn-sm" (click)="showAddForm.set(true)" [disabled]="showAddForm()">
                   + Assign Subject Teacher
                 </button>
               </div>
 
-              @if (assignments().length === 0) {
+              @if (subjects().length === 0) {
                 <div class="empty-state">
                   <span class="empty-icon">📋</span>
-                  <p>No subjects assigned to this section yet.</p>
+                  <p>No subjects have been added to your school yet.</p>
+                  <button class="btn btn-primary btn-sm" (click)="showSubjectForm.set(true)" [disabled]="showSubjectForm()">
+                    + Add Subject
+                  </button>
                 </div>
               } @else {
-                <div class="assignments-list">
-                  @for (a of assignments(); track a.subject._id) {
-                    <div class="assignment-card">
-                      <div class="card-main">
-                        <div class="subject-info">
-                          <span class="subject-name">{{ a.subject.name }}</span>
-                          <span class="subject-code">{{ a.subject.code }}</span>
-                        </div>
-                        <div class="teacher-info">
-                          <div class="teacher-avatar">{{ a.teacher.firstName[0] }}{{ a.teacher.lastName[0] }}</div>
-                          <div class="teacher-details">
-                            <span class="teacher-name">{{ a.teacher.firstName }} {{ a.teacher.lastName }}</span>
-                            @if (a.assignedDate) {
-                              <span class="assigned-date">Since {{ a.assignedDate | date:'mediumDate' }}</span>
-                            }
-                          </div>
-                        </div>
-                      </div>
-                      <div class="card-actions">
-                        <button class="btn btn-ghost btn-sm" (click)="editAssignment(a)" title="Change Teacher">
-                          ✏️ Change
-                        </button>
-                        <button class="btn btn-ghost btn-sm btn-danger" (click)="removeAssignment(a)" title="Remove">
-                          🗑️
-                        </button>
-                      </div>
-                    </div>
-                  }
+                <div class="subject-toolbar">
+                  <label class="subject-search">
+                    <span aria-hidden="true">⌕</span>
+                    <input [(ngModel)]="subjectSearch" name="subjectSearch" placeholder="Search subjects by name or code" />
+                  </label>
+                  <select class="form-select subject-filter" [(ngModel)]="subjectFilter" name="subjectFilter" aria-label="Filter subjects">
+                    <option value="all">All subjects ({{ subjects().length }})</option>
+                    <option value="unassigned">Unassigned ({{ getUnassignedCount() }})</option>
+                    <option value="assigned">Assigned ({{ getAssignedCount() }})</option>
+                  </select>
                 </div>
+
+                @if (getFilteredSubjects().length === 0) {
+                  <div class="empty-state compact-empty">
+                    <p>No subjects match your search or filter.</p>
+                    <button class="btn btn-ghost btn-sm" (click)="clearSubjectFilters()">Clear filters</button>
+                  </div>
+                } @else {
+                  <div class="subject-list">
+                    @for (subject of getFilteredSubjects(); track subject._id) {
+                      @if (getAssignmentForSubject(subject._id); as assignment) {
+                        <article class="subject-row">
+                          <div class="catalog-subject">
+                            <span class="catalog-icon">{{ subject.name?.charAt(0) || 'S' }}</span>
+                            <div class="catalog-details">
+                              <strong>{{ subject.name }}</strong>
+                              <span>{{ subject.code || 'No code' }} · {{ subject.type || 'General' | titlecase }}</span>
+                            </div>
+                          </div>
+                          <div class="catalog-assignment">
+                            <span class="assignment-status assigned">Assigned</span>
+                            <span class="catalog-teacher">{{ assignment.teacher.firstName }} {{ assignment.teacher.lastName }}</span>
+                          </div>
+                          <div class="catalog-actions">
+                            <button class="btn btn-ghost btn-sm" (click)="editAssignment(assignment)" [disabled]="showAddForm()">
+                              Change teacher
+                            </button>
+                            <button class="btn btn-ghost btn-sm btn-danger" (click)="removeAssignment(assignment)" title="Remove teacher assignment">
+                              🗑️
+                            </button>
+                          </div>
+                        </article>
+                      } @else {
+                        <article class="subject-row">
+                          <div class="catalog-subject">
+                            <span class="catalog-icon">{{ subject.name?.charAt(0) || 'S' }}</span>
+                            <div class="catalog-details">
+                              <strong>{{ subject.name }}</strong>
+                              <span>{{ subject.code || 'No code' }} · {{ subject.type || 'General' | titlecase }}</span>
+                            </div>
+                          </div>
+                          <div class="catalog-assignment">
+                            <span class="assignment-status unassigned">Not assigned</span>
+                            <span class="catalog-teacher">Choose a teacher for this subject</span>
+                          </div>
+                          <div class="catalog-actions">
+                            <button class="btn btn-primary btn-sm" (click)="assignSubject(subject)" [disabled]="showAddForm()">
+                              Assign teacher
+                            </button>
+                          </div>
+                        </article>
+                      }
+                    }
+                  </div>
+                }
               }
             </div>
+
+            @if (showSubjectForm()) {
+              <form class="add-form-section" (ngSubmit)="createSubject()">
+                <div class="section-header">
+                  <h3>➕ Add Subject</h3>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="cancelSubjectForm()">✕</button>
+                </div>
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label>Subject Name *</label>
+                    <input class="form-input" [(ngModel)]="newSubject.name" name="name" placeholder="e.g. Mathematics" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Subject Code *</label>
+                    <input class="form-input" [(ngModel)]="newSubject.code" name="code" placeholder="e.g. MATH" style="text-transform: uppercase" required />
+                  </div>
+                  <div class="form-group">
+                    <label>Subject Type *</label>
+                    <select class="form-select" [(ngModel)]="newSubject.type" name="type" required>
+                      @for (type of subjectTypes; track type.value) {
+                        <option [value]="type.value">{{ type.label }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button type="button" class="btn btn-secondary" (click)="cancelSubjectForm()">Cancel</button>
+                  <button type="submit" class="btn btn-primary"
+                          [disabled]="!newSubject.name.trim() || !newSubject.code.trim() || creatingSubject()">
+                    @if (creatingSubject()) { <span class="spinner"></span> }
+                    Create Subject
+                  </button>
+                </div>
+              </form>
+            }
 
             <!-- Add/Edit Form -->
             @if (showAddForm()) {
@@ -280,6 +357,153 @@ interface SubjectTeacherAssignment {
       margin: 0;
       font-size: var(--text-base);
       font-weight: 600;
+    }
+
+    .section-description {
+      margin: var(--space-1) 0 0;
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
+    }
+
+    .subject-toolbar {
+      display: flex;
+      gap: var(--space-3);
+      margin-bottom: var(--space-3);
+    }
+
+    .subject-search {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      flex: 1;
+      min-width: 180px;
+      padding: 0 var(--space-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      color: var(--text-tertiary);
+    }
+
+    .subject-search input {
+      width: 100%;
+      min-width: 0;
+      padding: var(--space-2) 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text-primary);
+      font-size: var(--text-sm);
+    }
+
+    .subject-filter {
+      flex: 0 0 190px;
+    }
+
+    .subject-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      max-height: 380px;
+      overflow-y: auto;
+      padding: 1px;
+    }
+
+    .subject-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--space-4);
+      padding: var(--space-3) var(--space-4);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .subject-row:hover {
+      border-color: var(--primary);
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    .catalog-subject {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      min-width: 0;
+    }
+
+    .catalog-icon {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      flex: 0 0 40px;
+      border-radius: var(--radius-md);
+      background: color-mix(in srgb, var(--primary) 12%, transparent);
+      color: var(--primary);
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .catalog-details {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .catalog-details strong,
+    .catalog-teacher {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .catalog-details strong {
+      color: var(--text-primary);
+      font-size: var(--text-sm);
+    }
+
+    .catalog-details > span,
+    .catalog-teacher {
+      color: var(--text-secondary);
+      font-size: var(--text-xs);
+    }
+
+    .catalog-assignment {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-1);
+      min-width: 0;
+    }
+
+    .assignment-status {
+      padding: 3px 9px;
+      border-radius: var(--radius-full);
+      font-size: var(--text-xs);
+      font-weight: 600;
+    }
+
+    .assignment-status.assigned {
+      background: rgba(34, 197, 94, 0.12);
+      color: #15803d;
+    }
+
+    .assignment-status.unassigned {
+      background: rgba(245, 158, 11, 0.14);
+      color: #b45309;
+    }
+
+    .catalog-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-1);
+    }
+
+    .compact-empty {
+      padding: var(--space-4);
     }
 
     .empty-state {
@@ -537,6 +761,25 @@ interface SubjectTeacherAssignment {
       .form-grid {
         grid-template-columns: 1fr;
       }
+      .subject-toolbar {
+        flex-direction: column;
+      }
+      .subject-filter {
+        flex-basis: auto;
+      }
+      .subject-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--space-2);
+      }
+      .catalog-assignment {
+        grid-column: 1;
+        padding-left: 52px;
+      }
+      .catalog-actions {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        flex-direction: column;
+      }
       .card-main {
         flex-direction: column;
         align-items: flex-start;
@@ -560,6 +803,8 @@ export class SectionSubjectTeachersComponent implements OnChanges {
   loading = signal(true);
   saving = signal(false);
   showAddForm = signal(false);
+  showSubjectForm = signal(false);
+  creatingSubject = signal(false);
   editingAssignment = signal<SubjectTeacherAssignment | null>(null);
 
   assignments = signal<SubjectTeacherAssignment[]>([]);
@@ -568,6 +813,18 @@ export class SectionSubjectTeachersComponent implements OnChanges {
   teachers = signal<any[]>([]);
   academicYears = signal<any[]>([]);
   availableSubjects = signal<any[]>([]);
+  subjectSearch = '';
+  subjectFilter: 'all' | 'assigned' | 'unassigned' = 'all';
+  subjectTypes = [
+    { value: 'core', label: 'Core Subject' },
+    { value: 'elective', label: 'Elective' },
+    { value: 'language', label: 'Language' },
+    { value: 'practical', label: 'Practical' },
+    { value: 'theory', label: 'Theory' },
+    { value: 'lab', label: 'Laboratory' },
+    { value: 'activity', label: 'Activity' },
+    { value: 'sports', label: 'Sports' },
+  ];
 
   newAssignment = {
     subjectId: '',
@@ -575,6 +832,8 @@ export class SectionSubjectTeachersComponent implements OnChanges {
     academicYearId: '',
     startDate: '',
   };
+
+  newSubject = { name: '', code: '', type: 'core' };
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['isOpen'] && this.isOpen()) {
@@ -590,14 +849,19 @@ export class SectionSubjectTeachersComponent implements OnChanges {
       this.api.get<any>('/teachers', { limit: 500, isActive: true }).toPromise(),
       this.api.get<any>('/academic-years').toPromise(),
     ]).then(([subjectsRes, teachersRes, yearsRes]) => {
-      this.subjects.set(subjectsRes?.data?.data || subjectsRes?.data || []);
-      this.teachers.set(teachersRes?.data?.data || teachersRes?.data || []);
-      
-      const yearsData = yearsRes?.data?.data || yearsRes?.data || [];
-      this.academicYears.set(Array.isArray(yearsData) ? yearsData : []);
+      const subjectsData = subjectsRes?.data?.data || subjectsRes?.data?.items || subjectsRes?.data || subjectsRes || [];
+      const teachersData = teachersRes?.data?.data || teachersRes?.data?.items || teachersRes?.data || teachersRes || [];
+      const yearsData = yearsRes?.data?.data || yearsRes?.data?.items || yearsRes?.data || yearsRes || [];
+      const subjects = Array.isArray(subjectsData) ? subjectsData : [];
+      const teachers = Array.isArray(teachersData) ? teachersData : [];
+      const academicYears = Array.isArray(yearsData) ? yearsData : [];
+
+      this.subjects.set(subjects);
+      this.teachers.set(teachers);
+      this.academicYears.set(academicYears);
       
       // Set default to current academic year
-      const currentYear = yearsData.find((y: any) => y.isCurrent);
+      const currentYear = academicYears.find((y: any) => y.isCurrent);
       if (currentYear) {
         this.newAssignment.academicYearId = currentYear._id;
       }
@@ -621,7 +885,8 @@ export class SectionSubjectTeachersComponent implements OnChanges {
     // Get assignments by finding teachers with subjectAssignments matching this class/section
     this.api.get<any>('/teachers', { limit: 500 }).subscribe({
       next: (res: any) => {
-        const teachers = res.data?.data || res.data || [];
+        const teachersData = res?.data?.data || res?.data?.items || res?.data || res || [];
+        const teachers = Array.isArray(teachersData) ? teachersData : [];
         const assignmentList: SubjectTeacherAssignment[] = [];
         const assignedSubjectIds = new Set<string>();
         
@@ -632,8 +897,11 @@ export class SectionSubjectTeachersComponent implements OnChanges {
             const sections = asgn.sections || [];
             
             if (aClassId === classId && sections.includes(section)) {
-              const subjectObj = typeof asgn.subject === 'object' ? asgn.subject : null;
-              if (subjectObj) {
+              const subjectId = typeof asgn.subject === 'object' ? asgn.subject?._id : asgn.subject;
+              const subjectObj = typeof asgn.subject === 'object'
+                ? asgn.subject
+                : this.subjects().find((subject: any) => subject._id === subjectId);
+              if (subjectObj?._id) {
                 assignmentList.push({
                   subject: subjectObj,
                   teacher: {
@@ -667,8 +935,55 @@ export class SectionSubjectTeachersComponent implements OnChanges {
     });
   }
 
+  getFilteredSubjects(): any[] {
+    const query = this.subjectSearch.trim().toLowerCase();
+    return this.subjects()
+      .filter((subject: any) => {
+        const assigned = !!this.getAssignmentForSubject(subject._id);
+        const matchesFilter = this.subjectFilter === 'all'
+          || (this.subjectFilter === 'assigned' && assigned)
+          || (this.subjectFilter === 'unassigned' && !assigned);
+        const searchText = `${subject.name || ''} ${subject.code || ''} ${subject.type || ''}`.toLowerCase();
+        return matchesFilter && (!query || searchText.includes(query));
+      })
+      .sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
+  }
+
+  getAssignmentForSubject(subjectId: string): SubjectTeacherAssignment | undefined {
+    return this.assignments().find(assignment => assignment.subject._id === subjectId);
+  }
+
+  getAssignedCount(): number {
+    return this.subjects().filter((subject: any) => this.getAssignmentForSubject(subject._id)).length;
+  }
+
+  getUnassignedCount(): number {
+    return this.subjects().length - this.getAssignedCount();
+  }
+
+  clearSubjectFilters(): void {
+    this.subjectSearch = '';
+    this.subjectFilter = 'all';
+  }
+
+  assignSubject(subject: any): void {
+    this.editingAssignment.set(null);
+    this.newAssignment = {
+      subjectId: subject._id,
+      teacherId: '',
+      academicYearId: this.academicYears().find((year: any) => year.isCurrent)?._id || '',
+      startDate: '',
+    };
+    this.showAddForm.set(true);
+  }
+
   editAssignment(assignment: SubjectTeacherAssignment): void {
     this.editingAssignment.set(assignment);
+    this.availableSubjects.update(subjects =>
+      subjects.some((subject: any) => subject._id === assignment.subject._id)
+        ? subjects
+        : [...subjects, assignment.subject]
+    );
     this.newAssignment = {
       subjectId: assignment.subject._id,
       teacherId: assignment.teacher._id,
@@ -687,6 +1002,41 @@ export class SectionSubjectTeachersComponent implements OnChanges {
       academicYearId: this.academicYears().find((y: any) => y.isCurrent)?._id || '',
       startDate: '',
     };
+  }
+
+  cancelSubjectForm(): void {
+    this.showSubjectForm.set(false);
+    this.newSubject = { name: '', code: '', type: 'core' };
+  }
+
+  createSubject(): void {
+    const name = this.newSubject.name.trim();
+    const code = this.newSubject.code.trim().toUpperCase();
+    if (!name || !code || this.creatingSubject()) return;
+
+    this.creatingSubject.set(true);
+    this.api.post<any>('/subjects', { name, code, type: this.newSubject.type }).subscribe({
+      next: (res) => {
+        const subject = res?.data?.data || res?.data || res;
+        this.toast.success('Subject created successfully');
+        this.cancelSubjectForm();
+        this.showAddForm.set(true);
+
+        if (subject?._id) {
+          this.subjects.update(subjects => [...subjects, subject]);
+          this.availableSubjects.update(subjects => [...subjects, subject]);
+          this.newAssignment.subjectId = subject._id;
+        } else {
+          this.loadData();
+        }
+
+        this.creatingSubject.set(false);
+      },
+      error: (err) => {
+        this.creatingSubject.set(false);
+        this.toast.error(err?.error?.message || 'Failed to create subject');
+      }
+    });
   }
 
   saveAssignment(): void {
@@ -765,5 +1115,6 @@ export class SectionSubjectTeachersComponent implements OnChanges {
   onClose(): void {
     this.onOpenChange.emit(false);
     this.cancelForm();
+    this.cancelSubjectForm();
   }
 }

@@ -56,7 +56,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Dashboard', icon: 'grid', route: '/dashboard', translationKey: 'nav.dashboard', permission: '*', accent: '#6366f1' },
       { label: 'Notifications', icon: 'bell', route: '/notifications', translationKey: 'nav.notifications', permission: '*', accent: '#8b5cf6' },
-        { label: 'Pending Approvals', icon: 'clock', route: '/pending', translationKey: 'nav.pending_approvals', permission: 'admin' },
+        { label: 'Pending Approvals', icon: 'clock', route: '/schools/pending', translationKey: 'nav.pending_approvals', permission: 'admin' },
   { label: 'Subscriptions', icon: 'package', route: '/subscriptions', translationKey: 'nav.subscriptions', permission: 'admin' },    ]
   },
 
