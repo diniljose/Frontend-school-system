@@ -7,11 +7,18 @@ import { finalize } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Student, Enrollment } from '../../core/models';
+import { StudentPerformanceInsightsComponent } from './student-performance-insights.component';
 
 @Component({
   selector: 'app-student-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    TranslateModule,
+    StudentPerformanceInsightsComponent,
+  ],
   template: `
     <!-- Elegant Header -->
     <header class="profile-header">
@@ -151,7 +158,7 @@ import { Student, Enrollment } from '../../core/models';
       <section class="tab-section slide-up" style="--delay: 0.4s">
         <div class="tab-bar">
           @for (tab of tabs; track tab.key) {
-            <button class="tab-btn" [class.active]="activeTab() === tab.key" (click)="activeTab.set(tab.key)">
+            <button class="tab-btn" [class.active]="activeTab() === tab.key" (click)="selectTab(tab.key)">
               <span class="tab-icon">{{ tab.icon }}</span>
               <span class="tab-label">{{ tab.label }}</span>
             </button>
@@ -303,18 +310,9 @@ import { Student, Enrollment } from '../../core/models';
                     <div class="analytics-stat success"><span class="stat-val">{{ studentAnalytics()?.summary?.passedExams || 0 }}</span><span class="stat-lbl">Passed</span></div>
                     <div class="analytics-stat danger"><span class="stat-val">{{ studentAnalytics()?.summary?.failedExams || 0 }}</span><span class="stat-lbl">Failed</span></div>
                   </div>
-                  @if (studentAnalytics()?.subjectAnalysis?.length) {
-                    <h4 class="subsection-title">Subject Performance</h4>
-                    <div class="subject-cards">
-                      @for (sub of studentAnalytics()?.subjectAnalysis || []; track sub.subjectId) {
-                        <div class="subject-card">
-                          <div class="subj-header"><span class="subj-name">{{ sub.subjectName }}</span><span class="subj-trend" [class]="getAnalyticsTrendClass(sub.trend)">{{ getAnalyticsTrendIcon(sub.trend) }}</span></div>
-                          <div class="subj-avg">{{ sub.averagePercentage?.toFixed(1) }}%</div>
-                          <div class="subj-range"><span>High: {{ sub.highestPercentage?.toFixed(0) }}%</span><span>Low: {{ sub.lowestPercentage?.toFixed(0) }}%</span></div>
-                        </div>
-                      }
-                    </div>
-                  }
+                  <app-student-performance-insights
+                    [insights]="studentAnalytics()?.performanceInsights"
+                  />
                 }
               </div>
             }
@@ -633,6 +631,33 @@ import { Student, Enrollment } from '../../core/models';
     .subj-trend.trend-down { color: var(--danger); }
     .subj-avg { font-size: 24px; font-weight: 700; color: var(--accent); margin-bottom: 8px; }
     .subj-range { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); }
+    .analytics-insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 20px 0 24px; }
+    .prediction-card, .history-card, .exploration-card, .recommendations-card { padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-primary); }
+    .insight-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+    .insight-eyebrow { color: var(--text-muted); font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+    .confidence-chip { padding: 5px 9px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .confidence-chip.moderate { background: #dcfce7; color: #166534; }
+    .projection-score { display: flex; align-items: baseline; gap: 9px; }
+    .projection-score strong { color: var(--accent); font-size: 36px; line-height: 1; }
+    .projection-score span, .projection-range, .projection-meta, .analytics-disclaimer, .projection-empty { color: var(--text-muted); font-size: 12px; }
+    .projection-trend { font-size: 13px; font-weight: 700; }
+    .projection-trend span { font-weight: 400; }
+    .projection-trend.trend-up { color: var(--success); }
+    .projection-trend.trend-down { color: var(--danger); }
+    .projection-meta { margin: 8px 0 0; }
+    .analytics-disclaimer { margin: 14px 0 0; line-height: 1.5; }
+    .projection-empty { margin: 0; line-height: 1.5; }
+    .history-bars { display: grid; gap: 12px; }
+    .history-row { display: grid; grid-template-columns: minmax(70px, 1fr) 2fr 48px; align-items: center; gap: 10px; font-size: 12px; }
+    .history-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-secondary); }
+    .history-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6366f1, #38bdf8); }
+    .history-row strong { text-align: right; }
+    .subject-projection { margin-top: 12px; color: var(--text-muted); font-size: 12px; }
+    .subject-projection strong { color: var(--accent); }
+    .exploration-card, .recommendations-card { margin-top: 18px; }
+    .exploration-subjects { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .exploration-chip { padding: 7px 10px; border-radius: 999px; background: rgba(99,102,241,.1); color: var(--accent); font-size: 12px; font-weight: 600; }
 
     /* ===== Fees ===== */
     .fee-summary { display: flex; gap: 24px; margin-bottom: 24px; }
@@ -1064,6 +1089,21 @@ export class StudentDetailComponent implements OnInit {
       next: (res) => { this.studentAnalytics.set(res.data || res); this.loadingAnalytics.set(false); },
       error: () => { this.studentAnalytics.set(null); this.loadingAnalytics.set(false); }
     });
+  }
+
+  selectTab(tabKey: string): void {
+    this.activeTab.set(tabKey);
+    if (tabKey === 'analytics' && !this.studentAnalytics() && !this.loadingAnalytics()) {
+      this.loadStudentAnalytics();
+    }
+  }
+
+  getRecentAnalyticsTrend(): any[] {
+    return (this.studentAnalytics()?.performanceTrend || []).slice(-6);
+  }
+
+  getScoreBarWidth(score: number): number {
+    return Math.min(100, Math.max(0, score || 0));
   }
 
   getAnalyticsTrendIcon(trend: string): string {

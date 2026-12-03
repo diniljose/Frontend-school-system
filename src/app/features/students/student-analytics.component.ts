@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, computed } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +7,10 @@ import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration, ChartData } from 'chart.js';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import {
+  StudentPerformanceInsights,
+  StudentPerformanceInsightsComponent,
+} from './student-performance-insights.component';
 
 interface SubjectAnalysis {
   subjectId: string;
@@ -24,7 +28,7 @@ interface ExamResult {
   examId: string;
   examName: string;
   examType: string;
-  date: string;
+  examDate: string;
   totalMarks: number;
   obtainedMarks: number;
   percentage: number;
@@ -46,13 +50,40 @@ interface AnalyticsData {
   examResults: ExamResult[];
   subjectAnalysis: SubjectAnalysis[];
   examComparisons: any[];
-  suggestions: string[];
+  performanceForecast: {
+    status: 'projected' | 'insufficient-data';
+    examsUsed: number;
+    nextExamPercentage: number | null;
+    lowerBound: number | null;
+    upperBound: number | null;
+    trend: string;
+    changePerExam: number | null;
+    confidence: 'low' | 'moderate' | 'insufficient';
+  };
+  performanceInsights: StudentPerformanceInsights;
+  explorationProfile: {
+    subjectsToExplore: Array<{
+      subjectId: string;
+      subjectName: string;
+      averagePercentage: number;
+      examsUsed: number;
+    }>;
+    note: string;
+  };
+  recommendations: string[];
 }
 
 @Component({
   selector: 'app-student-analytics',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective],
+  imports: [
+    CommonModule,
+    RouterLink,
+    FormsModule,
+    TranslateModule,
+    BaseChartDirective,
+    StudentPerformanceInsightsComponent,
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -110,10 +141,12 @@ interface AnalyticsData {
       <div class="trend-banner" [class]="getTrendBannerClass()">
         <span class="trend-icon">{{ getTrendEmoji() }}</span>
         <div class="trend-content">
-          <strong>Overall Performance Trend: {{ analytics()?.summary?.overallTrend | titlecase }}</strong>
+          <strong>Overall Performance Trend: {{ getTrendLabel() }}</strong>
           <p>{{ getTrendMessage() }}</p>
         </div>
       </div>
+
+      <app-student-performance-insights [insights]="analytics()?.performanceInsights" />
 
       <div class="grid grid-2" style="margin-top:var(--space-6)">
         <!-- Performance Trend Chart -->
@@ -145,49 +178,6 @@ interface AnalyticsData {
         </div>
       </div>
 
-      <!-- Subject Analysis with Trends -->
-      @if (analytics()?.subjectAnalysis?.length) {
-        <div class="card" style="margin-top:var(--space-6)">
-          <h3>📋 Subject Analysis & Recommendations</h3>
-          <p class="text-muted">Detailed breakdown with improvement suggestions</p>
-          <div class="subject-grid">
-            @for (sub of analytics()?.subjectAnalysis || []; track sub.subjectId) {
-              <div class="subject-card" [class.needs-attention]="sub.averagePercentage < 50" [class.good]="sub.averagePercentage >= 70">
-                <div class="subject-header">
-                  <span class="subject-name">{{ sub.subjectName }}</span>
-                  <span class="trend-badge" [class]="'trend-' + sub.trend">
-                    {{ getTrendIcon(sub.trend) }} 
-                    {{ sub.trendPercentage > 0 ? '+' : '' }}{{ sub.trendPercentage?.toFixed(1) || 0 }}%
-                  </span>
-                </div>
-                <div class="subject-score">{{ sub.averagePercentage?.toFixed(1) }}%</div>
-                <div class="subject-meta">
-                  <span class="meta-item">↑ Best: {{ sub.highestPercentage?.toFixed(0) }}%</span>
-                  <span class="meta-item">↓ Lowest: {{ sub.lowestPercentage?.toFixed(0) }}%</span>
-                </div>
-                <div class="pass-rate-bar">
-                  <div class="pass-rate-fill" [style.width.%]="sub.passRate"></div>
-                </div>
-                <span class="pass-rate-text">{{ sub.passRate?.toFixed(0) }}% pass rate ({{ sub.examCount }} exams)</span>
-                <div class="subject-advice">
-                  @if (sub.averagePercentage < 40) {
-                    <span class="advice critical">⚠️ Needs immediate attention - consider extra tutoring</span>
-                  } @else if (sub.averagePercentage < 60) {
-                    <span class="advice warning">📌 Focus required - practice more problems</span>
-                  } @else if (sub.trend === 'declining') {
-                    <span class="advice declining">📉 Performance declining - review recent topics</span>
-                  } @else if (sub.trend === 'improving') {
-                    <span class="advice improving">🌟 Great progress! Keep it up</span>
-                  } @else {
-                    <span class="advice neutral">✓ Steady performance</span>
-                  }
-                </div>
-              </div>
-            }
-          </div>
-        </div>
-      }
-
       <!-- Exam History Table -->
       @if (analytics()?.examResults?.length) {
         <div class="card" style="margin-top:var(--space-6)">
@@ -201,7 +191,7 @@ interface AnalyticsData {
                 <tr>
                   <td><strong>{{ exam.examName }}</strong></td>
                   <td><span class="badge badge-info">{{ exam.examType }}</span></td>
-                  <td>{{ exam.date | date:'mediumDate' }}</td>
+                  <td>{{ exam.examDate | date:'mediumDate' }}</td>
                   <td>{{ exam.obtainedMarks }}/{{ exam.totalMarks }}</td>
                   <td>{{ exam.percentage?.toFixed(1) }}%</td>
                   <td><span class="badge" [class]="getGradeBadge(exam.grade)">{{ exam.grade }}</span></td>
@@ -256,18 +246,6 @@ interface AnalyticsData {
         </div>
       }
 
-      <!-- Personalized Suggestions -->
-      <div class="card suggestions-card" style="margin-top:var(--space-6)">
-        <h3>💡 Personalized Recommendations</h3>
-        <div class="suggestions-list">
-          @for (suggestion of getSuggestions(); track suggestion) {
-            <div class="suggestion-item">
-              <span class="suggestion-icon">💡</span>
-              <p>{{ suggestion }}</p>
-            </div>
-          }
-        </div>
-      </div>
     }
   `,
   styles: [`
@@ -293,29 +271,6 @@ interface AnalyticsData {
 
     .empty-chart { display: flex; align-items: center; justify-content: center; height: 200px; color: var(--text-tertiary); font-style: italic; }
 
-    .subject-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
-    .subject-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); transition: all 0.2s; }
-    .subject-card.needs-attention { border-color: #f59e0b; background: rgba(245,158,11,0.05); }
-    .subject-card.good { border-color: #22c55e; }
-    .subject-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-2); }
-    .subject-name { font-weight: 600; font-size: var(--text-lg); }
-    .trend-badge { font-size: var(--text-sm); padding: 2px 8px; border-radius: 4px; }
-    .trend-badge.trend-improving { background: rgba(34,197,94,0.15); color: #15803d; }
-    .trend-badge.trend-declining { background: rgba(239,68,68,0.15); color: #dc2626; }
-    .trend-badge.trend-stable { background: rgba(107,114,128,0.15); color: #4b5563; }
-    .subject-score { font-size: var(--text-3xl); font-weight: 700; color: var(--primary); }
-    .subject-meta { display: flex; gap: var(--space-4); font-size: var(--text-sm); color: var(--text-secondary); margin: var(--space-2) 0; }
-    .pass-rate-bar { width: 100%; height: 8px; background: var(--bg-secondary); border-radius: 4px; overflow: hidden; margin: var(--space-2) 0; }
-    .pass-rate-fill { height: 100%; background: #22c55e; transition: width 0.3s; }
-    .pass-rate-text { font-size: var(--text-xs); color: var(--text-tertiary); }
-    .subject-advice { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-    .advice { font-size: var(--text-sm); }
-    .advice.critical { color: #dc2626; }
-    .advice.warning { color: #d97706; }
-    .advice.declining { color: #ea580c; }
-    .advice.improving { color: #15803d; }
-    .advice.neutral { color: var(--text-secondary); }
-
     .comparisons-list { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); }
     .comparison-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); }
     .comp-header { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); font-weight: 600; }
@@ -332,12 +287,6 @@ interface AnalyticsData {
     .sub-change.negative { color: #dc2626; }
     .sub-change.neutral { color: var(--text-tertiary); }
     .sub-change.new { color: #3b82f6; }
-
-    .suggestions-card { background: linear-gradient(135deg, rgba(99,102,241,0.05), rgba(59,130,246,0.05)); }
-    .suggestions-list { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
-    .suggestion-item { display: flex; gap: var(--space-3); padding: var(--space-3); background: var(--surface); border-radius: var(--radius-md); border: 1px solid var(--border); }
-    .suggestion-icon { font-size: 20px; }
-    .suggestion-item p { margin: 0; color: var(--text-secondary); }
 
     .text-muted { color: var(--text-tertiary); font-size: var(--text-sm); }
     .grid { display: grid; gap: var(--space-4); }
@@ -412,7 +361,7 @@ export class StudentAnalyticsComponent implements OnInit {
     // Performance trend line chart
     if (data?.examResults?.length > 0) {
       const sorted = [...data.examResults].sort((a, b) => 
-        new Date(a.date).getTime() - new Date(b.date).getTime()
+        new Date(a.examDate).getTime() - new Date(b.examDate).getTime()
       );
       this.performanceChartData = {
         labels: sorted.map(e => e.examName),
@@ -463,25 +412,28 @@ export class StudentAnalyticsComponent implements OnInit {
     const trend = this.analytics()?.summary?.overallTrend;
     if (trend === 'improving') return '📈';
     if (trend === 'declining') return '📉';
+    if (trend === 'insufficient-data') return '🔎';
     return '➡️';
+  }
+
+  getTrendLabel(): string {
+    const trend = this.analytics()?.summary?.overallTrend;
+    return trend === 'insufficient-data' ? 'Not enough data yet' : `${trend || 'stable'}`.replace(/^./, char => char.toUpperCase());
   }
 
   getTrendMessage(): string {
     const trend = this.analytics()?.summary?.overallTrend;
     const avg = this.analytics()?.summary?.averagePercentage || 0;
+    if (trend === 'insufficient-data') {
+      return 'There are not enough recorded exams to describe an overall direction yet.';
+    }
     if (trend === 'improving') {
-      return `Great progress! Performance is trending upward with ${avg.toFixed(1)}% average.`;
+      return `The overall average is ${avg.toFixed(1)}%. Subject-by-subject results below show where changes occurred.`;
     }
     if (trend === 'declining') {
-      return `Performance needs attention. Consider reviewing study habits and seeking help.`;
+      return `The overall average has decreased. Review the subject histories below to see which results changed.`;
     }
-    return `Consistent performance at ${avg.toFixed(1)}% average.`;
-  }
-
-  getTrendIcon(trend: string): string {
-    if (trend === 'improving') return '📈';
-    if (trend === 'declining') return '📉';
-    return '➡️';
+    return `The overall average is ${avg.toFixed(1)}%. Check individual subjects for more detail.`;
   }
 
   getGradeBadge(grade: string): string {
@@ -491,57 +443,4 @@ export class StudentAnalyticsComponent implements OnInit {
     return 'badge-danger';
   }
 
-  getSuggestions(): string[] {
-    const data = this.analytics();
-    const suggestions: string[] = [];
-
-    if (!data) return ['No data available for suggestions.'];
-
-    const avg = data.summary?.averagePercentage || 0;
-    const failedExams = data.summary?.failedExams || 0;
-    const passedExams = data.summary?.passedExams || 0;
-
-    // Overall performance suggestions
-    if (avg >= 90) {
-      suggestions.push('Outstanding performance! Consider helping peers or exploring advanced topics.');
-    } else if (avg >= 75) {
-      suggestions.push('Very good performance. Focus on subjects below 80% to achieve excellence.');
-    } else if (avg >= 60) {
-      suggestions.push('Good progress. Identify weak areas and allocate more study time to improve.');
-    } else if (avg >= 50) {
-      suggestions.push('Performance needs improvement. Consider creating a structured study schedule.');
-    } else {
-      suggestions.push('Immediate attention required. Seek help from teachers or tutoring services.');
-    }
-
-    // Subject-specific suggestions
-    const weakSubjects = (data.subjectAnalysis || []).filter(s => s.averagePercentage < 50);
-    if (weakSubjects.length > 0) {
-      suggestions.push(`Focus on: ${weakSubjects.map(s => s.subjectName).join(', ')} - these subjects need extra attention.`);
-    }
-
-    const decliningSubjects = (data.subjectAnalysis || []).filter(s => s.trend === 'declining');
-    if (decliningSubjects.length > 0) {
-      suggestions.push(`Review recent topics in: ${decliningSubjects.map(s => s.subjectName).join(', ')} - performance is declining.`);
-    }
-
-    const strongSubjects = (data.subjectAnalysis || []).filter(s => s.averagePercentage >= 80);
-    if (strongSubjects.length > 0) {
-      suggestions.push(`Strong in: ${strongSubjects.map(s => s.subjectName).join(', ')} - maintain this excellent performance!`);
-    }
-
-    // Exam performance suggestions
-    if (failedExams > 0 && passedExams > 0) {
-      const passRate = (passedExams / (passedExams + failedExams)) * 100;
-      if (passRate < 70) {
-        suggestions.push(`Pass rate is ${passRate.toFixed(0)}%. Focus on consistent preparation for all exams.`);
-      }
-    }
-
-    if (data.summary?.overallTrend === 'declining') {
-      suggestions.push('Performance is declining. Consider discussing with teachers to identify and address issues.');
-    }
-
-    return suggestions.length > 0 ? suggestions : ['Keep up the consistent effort!'];
-  }
 }
