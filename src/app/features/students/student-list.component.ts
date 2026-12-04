@@ -136,9 +136,12 @@ interface StudentStatusOption {
             </thead>
             <tbody>
               @for (student of students(); track student._id) {
-                <tr [class.selected-row]="isSelected(student._id)">
+                <tr
+                  class="selection-row"
+                  [class.selected-row]="isSelected(student._id)"
+                  (click)="toggleSelectionFromRow($event, student._id)">
                   <td class="td-check">
-                    <input type="checkbox" [checked]="isSelected(student._id)" (change)="toggleSelect(student._id)" />
+                    <input type="checkbox" [checked]="isSelected(student._id)" (click)="$event.stopPropagation()" (change)="toggleSelect(student._id)" />
                   </td>
                   <td data-label="Student">
                     <a [routerLink]="['/students', student._id]" class="student-link">
@@ -191,7 +194,7 @@ interface StudentStatusOption {
         <!-- Footer: Pagination + bulk hint -->
         <div class="table-footer">
           @if (students().length > 0 && selectedIds.length === 0) {
-            <div class="bulk-hint">💡 Select students using checkboxes for bulk actions, or use the ⋯ menu for individual actions</div>
+            <div class="bulk-hint">💡 Click anywhere on a student row to select it for bulk actions. Links and action buttons remain unchanged.</div>
           }
           @if (totalPages() > 1) {
             <div class="pagination">
@@ -490,6 +493,9 @@ interface StudentStatusOption {
 
     .th-check, .td-check { width: 40px; text-align: center; }
     .selected-row { background: #ecfdf5 !important; }
+    .selection-row { cursor: pointer; touch-action: manipulation; transition: background-color 0.15s ease; }
+    .selection-row:hover { background: rgba(5,150,105,.06); }
+    .selection-row.selected-row, .selection-row.selected-row:hover { background: #ecfdf5 !important; }
     .table-responsive { overflow-x: auto; overflow-y: visible; position: relative; }
     .student-link { display: flex; align-items: center; gap: var(--space-3); text-decoration: none; color: inherit; }
     .student-link:hover .student-name { color: var(--primary); }
@@ -796,6 +802,17 @@ export class StudentListComponent implements OnInit {
     const idx = this.selectedIds.indexOf(id);
     if (idx >= 0) this.selectedIds.splice(idx, 1);
     else this.selectedIds.push(id);
+  }
+
+  toggleSelectionFromRow(event: MouseEvent, studentId: string): void {
+    const target = event.target as Element | null;
+    if (
+      !target ||
+      target.closest('a, button, input, select, textarea, summary, details, [role="button"], .dropdown')
+    ) {
+      return;
+    }
+    this.toggleSelect(studentId);
   }
 
   isAllSelected(): boolean {

@@ -99,7 +99,7 @@ interface BulkAttendanceUndo {
         <div class="selection-tools">
           <div>
             <strong>Bulk select</strong>
-            <span>Choose students here or in the list. Selection stays while you search and change pages.</span>
+            <span>Tap anywhere on a student row to select. Buttons still change attendance; selection stays while you search and change pages.</span>
           </div>
           <button type="button" class="btn btn-outline" [disabled]="filteredRecords().length === 0 || selectedFilteredCount() === filteredRecords().length || savingAll()" (click)="selectAllFiltered()">
             Select all {{ filteredRecords().length }} matching
@@ -161,9 +161,12 @@ interface BulkAttendanceUndo {
               </thead>
               <tbody>
                 @for (record of visibleRecords(); track record.studentId) {
-                  <tr>
+                  <tr
+                    class="attendance-selectable-row"
+                    [class.attendance-selected-row]="selectedStudentIds().has(record.studentId)"
+                    (click)="toggleRowSelection($event, record.studentId)">
                     <td class="select-col" data-label="Select">
-                      <input type="checkbox" [attr.aria-label]="'Select ' + record.studentName" [ngModel]="selectedStudentIds().has(record.studentId)" [ngModelOptions]="{standalone: true}" (ngModelChange)="setStudentSelected(record.studentId, $event)" />
+                      <input type="checkbox" [attr.aria-label]="'Select ' + record.studentName" [ngModel]="selectedStudentIds().has(record.studentId)" [ngModelOptions]="{standalone: true}" (click)="$event.stopPropagation()" (ngModelChange)="setStudentSelected(record.studentId, $event)" />
                     </td>
                     <td class="roll-col" data-label="Roll">{{ record.rollNumber || '—' }}</td>
                     <td data-label="Student Name"><strong>{{ record.studentName }}</strong></td>
@@ -264,6 +267,9 @@ interface BulkAttendanceUndo {
     .roll-col { width: 90px; }
     .select-col { width: 44px; text-align: center; }
     .select-col input { width: 18px; height: 18px; accent-color: #2563eb; cursor: pointer; }
+    .attendance-selectable-row { cursor: pointer; touch-action: manipulation; }
+    .attendance-selectable-row:hover { background: rgba(37,99,235,.05); }
+    .attendance-selected-row, .attendance-selected-row:hover { background: rgba(37,99,235,.12) !important; }
     .section-col { width: 100px; }
     .status-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
     .status-btn { padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-surface); cursor: pointer; font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
@@ -518,6 +524,20 @@ export class AttendanceComponent implements OnInit {
     if (selected) selection.add(studentId);
     else selection.delete(studentId);
     this.selectedStudentIds.set(selection);
+  }
+
+  toggleRowSelection(event: MouseEvent, studentId: string): void {
+    const target = event.target as Element | null;
+    if (
+      !target ||
+      target.closest('button, a, input, select, textarea, summary, details, [role="button"]')
+    ) {
+      return;
+    }
+    this.setStudentSelected(
+      studentId,
+      !this.selectedStudentIds().has(studentId),
+    );
   }
 
   selectFiltered(selected: boolean): void {

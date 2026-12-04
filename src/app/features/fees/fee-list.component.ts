@@ -133,11 +133,14 @@ import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
           </thead>
           <tbody>
             @for (fee of fees(); track fee._id) {
-              <tr [class.selected]="isSelected(fee._id)">
+              <tr
+                [class.selected]="isSelected(fee._id)"
+                [class.selectable-row]="canSelectFee(fee)"
+                (click)="toggleFeeSelectionFromRow($event, fee)">
                 @if (!isStudentView()) {
                   <td class="check-col">
                     @if (fee.status !== 'paid' && fee.status !== 'waived') {
-                      <input type="checkbox" [checked]="isSelected(fee._id)" (change)="toggleSelect(fee._id)" />
+                      <input type="checkbox" [checked]="isSelected(fee._id)" (click)="$event.stopPropagation()" (change)="toggleSelect(fee._id)" />
                     }
                   </td>
                   <td data-label="Student">
@@ -308,6 +311,9 @@ import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
     .text-danger { color: #ef4444; }
     .action-btns { display: flex; gap: var(--space-1); }
     tr.selected { background: rgba(59,130,246,0.08); }
+    tr.selectable-row { cursor: pointer; touch-action: manipulation; }
+    tr.selectable-row:hover { background: rgba(59,130,246,.05); }
+    tr.selectable-row.selected, tr.selectable-row.selected:hover { background: rgba(59,130,246,.12); }
     .empty-state { text-align: center; padding: var(--space-8) !important; color: var(--text-tertiary); }
     
     .pagination { display: flex; justify-content: center; align-items: center; gap: var(--space-4); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-color); }
@@ -475,6 +481,22 @@ export class FeeListComponent implements OnInit {
     if (current.has(id)) current.delete(id);
     else current.add(id);
     this.selectedFeeIds.set(current);
+  }
+
+  canSelectFee(fee: Fee): boolean {
+    return !this.isStudentView() && fee.status !== 'paid' && fee.status !== 'waived';
+  }
+
+  toggleFeeSelectionFromRow(event: MouseEvent, fee: Fee): void {
+    const target = event.target as Element | null;
+    if (
+      !this.canSelectFee(fee) ||
+      !target ||
+      target.closest('a, button, input, select, textarea, summary, details, [role="button"], .dropdown')
+    ) {
+      return;
+    }
+    this.toggleSelect(fee._id);
   }
 
   toggleSelectAll(event: Event): void {
