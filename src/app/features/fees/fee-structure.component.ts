@@ -6,18 +6,19 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, AcademicYear } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-fee-structure',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>Fee Structure Management</h1>
         <p>Define fee templates for classes and sections</p>
       </div>
-      <button class="btn btn-primary" (click)="openCreateModal()">+ Create Fee Structure</button>
+      <button *appHasPermission="'fee:create'" class="btn btn-primary" (click)="openCreateModal()">+ Create Fee Structure</button>
     </div>
 
     <!-- Filters -->
@@ -48,7 +49,7 @@ import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, A
             <div class="empty-icon">📋</div>
             <h3>No Fee Structures Found</h3>
             <p>Create your first fee structure to start collecting fees</p>
-            <button class="btn btn-primary" (click)="openCreateModal()">Create Fee Structure</button>
+            <button *appHasPermission="'fee:create'" class="btn btn-primary" (click)="openCreateModal()">Create Fee Structure</button>
           </div>
         } @else {
           <div class="structure-grid">
@@ -92,8 +93,8 @@ import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, A
                   </ul>
                 </div>
                 <div class="structure-actions">
-                  <button class="btn btn-secondary btn-sm" (click)="editStructure(structure)">Edit</button>
-                  <button class="btn btn-primary btn-sm" (click)="openGenerateModal(structure)">Generate Fees</button>
+                  <button *appHasPermission="'fee:update'" class="btn btn-secondary btn-sm" (click)="editStructure(structure)">Edit</button>
+                  <button *appHasPermission="'fee:create'" class="btn btn-primary btn-sm" (click)="openGenerateModal(structure)">Generate Fees</button>
                 </div>
               </div>
             }
@@ -132,13 +133,13 @@ import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, A
               <ul>
                 @if (academicYearsList.length === 0 && !loadingAcademicYears()) {
                   <li>
-                    <a routerLink="/academic-years" (click)="closeModal()">Create Academic Year</a> - 
+                    <a *appHasPermission="'academic-year:view'" routerLink="/academic-years" (click)="closeModal()">Create Academic Year</a> -
                     No academic years found in your school
                   </li>
                 }
                 @if (classesList.length === 0 && !loadingClasses()) {
                   <li>
-                    <a routerLink="/classes/new" (click)="closeModal()">Create Classes</a> - 
+                    <a *appHasPermission="'class:create'" routerLink="/classes/new" (click)="closeModal()">Create Classes</a> -
                     No classes found in your school
                   </li>
                 }
@@ -229,7 +230,7 @@ import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, A
             <div class="components-section">
               <div class="section-header">
                 <h3>Fee Components</h3>
-                <button type="button" class="btn btn-secondary btn-sm" (click)="addComponent()">+ Add Component</button>
+                <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button" class="btn btn-secondary btn-sm" (click)="addComponent()">+ Add Component</button>
               </div>
               
               @for (comp of form.components; track $index) {
@@ -242,7 +243,7 @@ import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, A
                     <input type="checkbox" [(ngModel)]="comp.isOptional" [name]="'compOptional'+$index" />
                     Optional
                   </label>
-                  <button type="button" class="btn-icon danger" (click)="removeComponent($index)" [disabled]="form.components.length === 1">🗑</button>
+                  <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button" class="btn-icon danger" (click)="removeComponent($index)" [disabled]="form.components.length === 1">🗑</button>
                 </div>
               }
               
@@ -260,7 +261,7 @@ import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, A
             
             <div class="form-actions">
               <button type="button" class="btn btn-secondary" (click)="closeModal()">Cancel</button>
-              <button type="submit" class="btn btn-primary" [disabled]="saving()">
+              <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
                 @if (saving()) { <span class="spinner"></span> }
                 {{ editingStructure() ? 'Update' : 'Create' }} Structure
               </button>
@@ -328,7 +329,7 @@ import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, A
             
             <div class="form-actions">
               <button type="button" class="btn btn-secondary" (click)="closeGenerateModal()">Cancel</button>
-              <button type="submit" class="btn btn-primary" [disabled]="generating()">
+              <button *appHasPermission="'fee:create'" type="submit" class="btn btn-primary" [disabled]="generating()">
                 @if (generating()) { <span class="spinner"></span> }
                 Generate Fees
               </button>

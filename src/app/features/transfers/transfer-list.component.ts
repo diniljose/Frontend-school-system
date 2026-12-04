@@ -6,15 +6,16 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Transfer, Student } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-transfer-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.transfers' | translate }}</h1><p>Manage student transfers</p></div>
-      <button class="btn btn-primary" (click)="openTransferModal()">+ New Transfer</button>
+      <button *appHasPermission="'transfer:create'" class="btn btn-primary" (click)="openTransferModal()">+ New Transfer</button>
     </div>
 
     <div class="card">
@@ -37,7 +38,7 @@ import { Transfer, Student } from '../../core/models';
                 </td>
                 <td data-label="Actions" class="action-btns">
                   @if (t.status === 'initiated' || t.status === 'pending') {
-                    <button class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="cancelTransfer(t._id)">Cancel</button>
+                    <button *appHasPermission="'transfer:update'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="cancelTransfer(t._id)">Cancel</button>
                   }
                 </td>
               </tr>
@@ -72,7 +73,7 @@ import { Transfer, Student } from '../../core/models';
             </div>
             <div class="form-actions">
               <button type="button" class="btn btn-secondary" (click)="closeTransferModal()">Cancel</button>
-              <button type="submit" class="btn btn-primary" [disabled]="saving()">
+              <button *appHasPermission="'transfer:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
                 @if (saving()) { <span class="spinner"></span> }
                 Initiate Transfer
               </button>

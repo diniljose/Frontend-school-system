@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { AcademicYear } from '../../core/models';
 
 interface AcademicYearForm {
@@ -20,14 +21,14 @@ interface AcademicYearForm {
 @Component({
   selector: 'app-academic-year-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>{{ 'nav.academic_years' | translate }}</h1>
         <p class="page-subtitle">Create and manage the academic years used throughout your school.</p>
       </div>
-      <button class="btn btn-primary" type="button" (click)="openCreateForm()">
+      <button *appHasPermission="'academic-year:create'" class="btn btn-primary" type="button" (click)="openCreateForm()">
         + Add Academic Year
       </button>
     </div>
@@ -139,6 +140,7 @@ interface AcademicYearForm {
           <div class="form-actions">
             <button type="button" class="btn btn-secondary" (click)="cancelForm()">Cancel</button>
             <button
+              *appHasPermission="editId() ? 'academic-year:update' : 'academic-year:create'"
               type="submit"
               class="btn btn-primary"
               [disabled]="yearForm.invalid || saving()"
@@ -164,7 +166,7 @@ interface AcademicYearForm {
           <div class="empty-icon">📅</div>
           <h2>No academic years yet</h2>
           <p>Create an academic year once. It will then be available in the year dropdowns across the app.</p>
-          <button class="btn btn-primary" type="button" (click)="openCreateForm()">+ Add Academic Year</button>
+          <button *appHasPermission="'academic-year:create'" class="btn btn-primary" type="button" (click)="openCreateForm()">+ Add Academic Year</button>
         </div>
       } @else {
         <div class="list-heading">
@@ -187,10 +189,11 @@ interface AcademicYearForm {
                 <p>{{ year.startDate | date:'mediumDate' }} <span aria-hidden="true">—</span> {{ year.endDate | date:'mediumDate' }}</p>
               </div>
               <div class="year-actions">
-                <button class="btn btn-ghost btn-sm" type="button" (click)="edit(year)">Edit</button>
+                <button *appHasPermission="'academic-year:update'" class="btn btn-ghost btn-sm" type="button" (click)="edit(year)">Edit</button>
                 <button
                   class="btn btn-ghost btn-sm delete-button"
                   type="button"
+                  *appHasPermission="'academic-year:delete'"
                   (click)="delete(year)"
                   [disabled]="deletingId() === year._id"
                 >

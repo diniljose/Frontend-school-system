@@ -6,11 +6,12 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Parent } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-parent-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule],
+  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.parents' | translate }}</h1><p>Manage parent / guardian records</p></div>
@@ -31,7 +32,7 @@ import { Parent } from '../../core/models';
                 <td data-label="Email">{{ p.email }}</td>
                 <td data-label="Phone">{{ p.phone || '—' }}</td>
                 <td data-label="Children">{{ p.children?.length || 0 }}</td>
-                <td data-label="Actions"><button class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(p._id)">Delete</button></td>
+                <td data-label="Actions"><button *appHasPermission="'parent:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(p._id)">Delete</button></td>
               </tr>
             } @empty { <tr><td colspan="5" class="empty-state">No parents found</td></tr> }
           </tbody>

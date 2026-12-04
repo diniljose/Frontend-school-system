@@ -5,16 +5,17 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { Result } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-result-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule],
+  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.results' | translate }}</h1><p>View and manage examination results</p></div>
       <div class="header-actions">
-        <a routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
+        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
         <a routerLink="/results/analytics" class="btn btn-secondary">📊 Analytics</a>
       </div>
     </div>
@@ -70,7 +71,7 @@ import { Result } from '../../core/models';
                   </div>
                 </td>
               </tr>
-            } @empty { <tr><td colspan="8" class="empty-state">No results found. <a routerLink="/results/entry">Enter marks</a> for completed exams.</td></tr> }
+            } @empty { <tr><td colspan="8" class="empty-state">No results found. <a *appHasPermission="'result:create'" routerLink="/results/entry">Enter marks</a> for completed exams.</td></tr> }
           </tbody>
         </table>
         

@@ -15,8 +15,7 @@ export const guestGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
   if (!auth.isAuthenticated()) return true;
-  router.navigate(['/dashboard']);
-  return false;
+  return router.parseUrl(auth.defaultRoute());
 };
 
 export function roleGuard(...roles: UserRole[]): CanActivateFn {
@@ -26,5 +25,14 @@ export function roleGuard(...roles: UserRole[]): CanActivateFn {
     if (auth.hasRole(...roles)) return true;
     router.navigate(['/dashboard']);
     return false;
+  };
+}
+
+export function permissionGuard(...permissions: string[]): CanActivateFn {
+  return () => {
+    const auth = inject(AuthService);
+    const router = inject(Router);
+    if (permissions.some(permission => auth.hasPermission(permission))) return true;
+    return router.createUrlTree(['/access-denied']);
   };
 }

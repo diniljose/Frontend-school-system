@@ -9,6 +9,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { CurrencyService } from '../../core/services/currency.service';
 import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { DashboardStats, DashboardStatsApiResponse, UserRole } from '../../core/models';
 
 // Register Chart.js components
@@ -17,7 +18,7 @@ Chart.register(...registerables);
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, SchoolCurrencyPipe],
+  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, SchoolCurrencyPipe, HasPermissionDirective],
   template: `
     <!-- Modern Dashboard Header -->
     <div class="dashboard-header">
@@ -30,51 +31,51 @@ Chart.register(...registerables);
         <div class="header-actions">
           @switch (userRole()) {
             @case ('student') {
-              <button class="action-btn secondary" routerLink="/timetable">
+              <button *appHasPermission="'timetable:view'" class="action-btn secondary" routerLink="/timetable">
                 <span class="icon">📅</span>
                 <span>My Timetable</span>
               </button>
-              <button class="action-btn primary" routerLink="/results">
+              <button *appHasPermission="'result:view'" class="action-btn primary" routerLink="/results">
                 <span class="icon">📊</span>
                 <span>My Results</span>
               </button>
             }
             @case ('parent') {
-              <button class="action-btn secondary" routerLink="/fees">
+              <button *appHasPermission="'fee:view'" class="action-btn secondary" routerLink="/fees">
                 <span class="icon">💳</span>
                 <span>Pay Fees</span>
               </button>
-              <button class="action-btn primary" routerLink="/results">
+              <button *appHasPermission="'result:view'" class="action-btn primary" routerLink="/results">
                 <span class="icon">📊</span>
                 <span>View Results</span>
               </button>
             }
             @case ('teacher') {
-              <button class="action-btn secondary" routerLink="/attendance">
+              <button *appHasPermission="'attendance:create'" class="action-btn secondary" routerLink="/attendance">
                 <span class="icon">📋</span>
                 <span>Mark Attendance</span>
               </button>
-              <button class="action-btn primary" routerLink="/results/entry">
+              <button *appHasPermission="'result:create'" class="action-btn primary" routerLink="/results/entry">
                 <span class="icon">📝</span>
                 <span>Enter Results</span>
               </button>
             }
             @case ('class_teacher') {
-              <button class="action-btn secondary" routerLink="/pending-students">
+              <button *appHasPermission="'student:approve'" class="action-btn secondary" routerLink="/pending-students">
                 <span class="icon">👥</span>
                 <span>Pending Students</span>
               </button>
-              <button class="action-btn primary" routerLink="/attendance">
+              <button *appHasPermission="'attendance:create'" class="action-btn primary" routerLink="/attendance">
                 <span class="icon">📋</span>
                 <span>Mark Attendance</span>
               </button>
             }
             @default {
-              <button class="action-btn secondary" routerLink="/reports">
+              <button *appHasPermission="'report:view'" class="action-btn secondary" routerLink="/reports">
                 <span class="icon">📊</span>
                 <span>Reports</span>
               </button>
-              <button class="action-btn primary" routerLink="/settings">
+              <button *appHasPermission="'settings:view'" class="action-btn primary" routerLink="/settings">
                 <span class="icon">⚙️</span>
                 <span>Settings</span>
               </button>
@@ -99,7 +100,7 @@ Chart.register(...registerables);
         @case ('student') {
           <!-- Stats Overview -->
           <div class="stats-grid stats-4">
-            <div class="stat-card gradient-purple animate-slide-up" routerLink="/attendance" style="cursor:pointer;--delay:0">
+            <div *appHasPermission="'attendance:view'" class="stat-card gradient-purple animate-slide-up" routerLink="/attendance" style="cursor:pointer;--delay:0">
               <div class="stat-glow"></div>
               <div class="stat-content">
                 <div class="stat-header">
@@ -120,7 +121,7 @@ Chart.register(...registerables);
               </div>
             </div>
             
-            <div class="stat-card gradient-green animate-slide-up" routerLink="/results" style="cursor:pointer;--delay:1">
+            <div *appHasPermission="'result:view'" class="stat-card gradient-green animate-slide-up" routerLink="/results" style="cursor:pointer;--delay:1">
               <div class="stat-glow"></div>
               <div class="stat-content">
                 <div class="stat-header">
@@ -141,7 +142,7 @@ Chart.register(...registerables);
               </div>
             </div>
             
-            <div class="stat-card gradient-amber animate-slide-up" routerLink="/exams" style="cursor:pointer;--delay:2">
+            <div *appHasPermission="'exam:view'" class="stat-card gradient-amber animate-slide-up" routerLink="/exams" style="cursor:pointer;--delay:2">
               <div class="stat-glow"></div>
               <div class="stat-content">
                 <div class="stat-header">
@@ -162,7 +163,7 @@ Chart.register(...registerables);
               </div>
             </div>
             
-            <div class="stat-card gradient-rose animate-slide-up" routerLink="/fees" style="cursor:pointer;--delay:3">
+            <div *appHasPermission="'fee:view'" class="stat-card gradient-rose animate-slide-up" routerLink="/fees" style="cursor:pointer;--delay:3">
               <div class="stat-glow"></div>
               <div class="stat-content">
                 <div class="stat-header">
@@ -197,7 +198,7 @@ Chart.register(...registerables);
                   <span class="title-icon">📅</span>
                   <h3>Today's Schedule</h3>
                 </div>
-                <a routerLink="/timetable" class="card-link">View Full →</a>
+                <a *appHasPermission="'timetable:view'" routerLink="/timetable" class="card-link">View Full →</a>
               </div>
               <div class="schedule-timeline">
                 @for (period of todaySchedule(); track period.time; let i = $index) {
@@ -237,7 +238,7 @@ Chart.register(...registerables);
                   <span class="title-icon">📝</span>
                   <h3>Upcoming Exams</h3>
                 </div>
-                <a routerLink="/exams" class="card-link">See All →</a>
+                <a *appHasPermission="'exam:view'" routerLink="/exams" class="card-link">See All →</a>
               </div>
               <div class="exams-list">
                 @for (exam of upcomingExamsList(); track exam._id) {
@@ -276,27 +277,27 @@ Chart.register(...registerables);
                 </div>
               </div>
               <div class="quick-actions-grid">
-                <a routerLink="/timetable" class="quick-action purple">
+                <a *appHasPermission="'timetable:view'" routerLink="/timetable" class="quick-action purple">
                   <span class="action-icon">📅</span>
                   <span class="action-label">Timetable</span>
                 </a>
-                <a routerLink="/results" class="quick-action green">
+                <a *appHasPermission="'result:view'" routerLink="/results" class="quick-action green">
                   <span class="action-icon">📊</span>
                   <span class="action-label">Results</span>
                 </a>
-                <a routerLink="/attendance" class="quick-action blue">
+                <a *appHasPermission="'attendance:view'" routerLink="/attendance" class="quick-action blue">
                   <span class="action-icon">📋</span>
                   <span class="action-label">Attendance</span>
                 </a>
-                <a routerLink="/fees" class="quick-action rose">
+                <a *appHasPermission="'fee:view'" routerLink="/fees" class="quick-action rose">
                   <span class="action-icon">💳</span>
                   <span class="action-label">Fees</span>
                 </a>
-                <a routerLink="/notifications" class="quick-action amber">
+                <a *appHasPermission="'notification:view'" routerLink="/notifications" class="quick-action amber">
                   <span class="action-icon">🔔</span>
                   <span class="action-label">Notices</span>
                 </a>
-                <a routerLink="/events" class="quick-action cyan">
+                <a *appHasPermission="'event:view'" routerLink="/events" class="quick-action cyan">
                   <span class="action-icon">🎉</span>
                   <span class="action-label">Events</span>
                 </a>
@@ -389,7 +390,7 @@ Chart.register(...registerables);
                   <span class="title-icon">💰</span>
                   <h3>Fee Summary</h3>
                 </div>
-                <a routerLink="/fees" class="card-link">Pay Now →</a>
+                <a *appHasPermission="'fee:view'" routerLink="/fees" class="card-link">Pay Now →</a>
               </div>
               <div class="fee-summary">
                 @for (child of children(); track child._id) {
@@ -414,7 +415,7 @@ Chart.register(...registerables);
                   <span class="title-icon">📅</span>
                   <h3>Upcoming Events</h3>
                 </div>
-                <a routerLink="/events" class="card-link">See All →</a>
+                <a *appHasPermission="'event:view'" routerLink="/events" class="card-link">See All →</a>
               </div>
               <div class="events-list">
                 @for (event of upcomingEvents(); track event.id) {
@@ -456,7 +457,7 @@ Chart.register(...registerables);
         @default {
           <!-- Stats Overview -->
           <div class="stats-grid stats-4">
-            <div class="stat-card gradient-purple animate-slide-up" routerLink="/students" style="cursor:pointer;--delay:0">
+            <div *appHasPermission="'student:view'" class="stat-card gradient-purple animate-slide-up" routerLink="/students" style="cursor:pointer;--delay:0">
               <div class="stat-glow"></div>
               <div class="stat-content">
                 <div class="stat-header">
@@ -472,7 +473,7 @@ Chart.register(...registerables);
               </div>
             </div>
             
-            <div class="stat-card gradient-green animate-slide-up" routerLink="/teachers" style="cursor:pointer;--delay:1">
+            <div *appHasPermission="'teacher:view'" class="stat-card gradient-green animate-slide-up" routerLink="/teachers" style="cursor:pointer;--delay:1">
               <div class="stat-glow"></div>
               <div class="stat-content">
                 <div class="stat-header">
@@ -488,7 +489,7 @@ Chart.register(...registerables);
               </div>
             </div>
             
-            <div class="stat-card gradient-amber animate-slide-up" routerLink="/classes" style="cursor:pointer;--delay:2">
+            <div *appHasPermission="'class:view'" class="stat-card gradient-amber animate-slide-up" routerLink="/classes" style="cursor:pointer;--delay:2">
               <div class="stat-glow"></div>
               <div class="stat-content">
                 <div class="stat-header">
@@ -504,7 +505,7 @@ Chart.register(...registerables);
               </div>
             </div>
             
-            <div class="stat-card gradient-rose animate-slide-up" routerLink="/fees" style="cursor:pointer;--delay:3">
+            <div *appHasPermission="'fee:view'" class="stat-card gradient-rose animate-slide-up" routerLink="/fees" style="cursor:pointer;--delay:3">
               <div class="stat-glow"></div>
               <div class="stat-content">
                 <div class="stat-header">
@@ -608,11 +609,11 @@ Chart.register(...registerables);
                   <span class="title-icon">🕒</span>
                   <h3>Recent Activities</h3>
                 </div>
-                <a routerLink="/activity-logs" class="view-all-link">View All →</a>
+                <a *appHasPermission="'activity-log:view'" routerLink="/activity-logs" class="view-all-link">View All →</a>
               </div>
               <div class="activities-list">
                 @for (activity of recentActivities(); track activity.id) {
-                  <a routerLink="/activity-logs" class="activity-item clickable" [class]="'activity-type-' + activity.type">
+                  <a *appHasPermission="'activity-log:view'" routerLink="/activity-logs" class="activity-item clickable" [class]="'activity-type-' + activity.type">
                     <div class="activity-icon-wrapper">
                       <span>{{ activity.icon }}</span>
                     </div>
@@ -635,7 +636,7 @@ Chart.register(...registerables);
                   <span class="title-icon">📅</span>
                   <h3>Upcoming Events</h3>
                 </div>
-                <a routerLink="/events" class="view-all-link">View All →</a>
+                <a *appHasPermission="'event:view'" routerLink="/events" class="view-all-link">View All →</a>
               </div>
               <div class="events-list">
                 @for (event of upcomingEvents(); track event.id) {
@@ -664,27 +665,27 @@ Chart.register(...registerables);
                 </div>
               </div>
               <div class="quick-actions-grid small">
-                <a routerLink="/students/new" class="quick-action purple">
+                <a *appHasPermission="'student:create'" routerLink="/students/new" class="quick-action purple">
                   <span class="action-icon">🎓</span>
                   <span class="action-label">Add Student</span>
                 </a>
-                <a routerLink="/pending-students" class="quick-action amber">
+                <a *appHasPermission="'student:approve'" routerLink="/pending-students" class="quick-action amber">
                   <span class="action-icon">👥</span>
                   <span class="action-label">Approvals</span>
                 </a>
-                <a routerLink="/pending-teachers" class="quick-action green">
+                <a *appHasPermission="'teacher:approve'" routerLink="/pending-teachers" class="quick-action green">
                   <span class="action-icon">👨‍🏫</span>
                   <span class="action-label">Teachers</span>
                 </a>
-                <a routerLink="/attendance" class="quick-action blue">
+                <a *appHasPermission="'attendance:create'" routerLink="/attendance" class="quick-action blue">
                   <span class="action-icon">📋</span>
                   <span class="action-label">Attendance</span>
                 </a>
-                <a routerLink="/exams/new" class="quick-action rose">
+                <a *appHasPermission="'exam:create'" routerLink="/exams/new" class="quick-action rose">
                   <span class="action-icon">📝</span>
                   <span class="action-label">Create Exam</span>
                 </a>
-                <a routerLink="/notifications" class="quick-action cyan">
+                <a *appHasPermission="'notification:create'" routerLink="/notifications" class="quick-action cyan">
                   <span class="action-icon">📣</span>
                   <span class="action-label">Notify</span>
                 </a>
@@ -699,7 +700,7 @@ Chart.register(...registerables);
     <ng-template #teacherDashboard>
       <!-- Stats Overview -->
       <div class="stats-grid stats-4">
-        <div class="stat-card gradient-purple animate-slide-up" routerLink="/students" style="cursor:pointer;--delay:0">
+        <div *appHasPermission="'student:view'" class="stat-card gradient-purple animate-slide-up" routerLink="/students" style="cursor:pointer;--delay:0">
           <div class="stat-glow"></div>
           <div class="stat-content">
             <div class="stat-header">
@@ -715,7 +716,7 @@ Chart.register(...registerables);
           </div>
         </div>
         
-        <div class="stat-card gradient-green animate-slide-up" routerLink="/attendance" style="cursor:pointer;--delay:1">
+        <div *appHasPermission="'attendance:view'" class="stat-card gradient-green animate-slide-up" routerLink="/attendance" style="cursor:pointer;--delay:1">
           <div class="stat-glow"></div>
           <div class="stat-content">
             <div class="stat-header">
@@ -737,7 +738,7 @@ Chart.register(...registerables);
         </div>
         
         @if (userRole() === 'class_teacher') {
-          <div class="stat-card gradient-amber animate-slide-up" routerLink="/pending-students" style="cursor:pointer;--delay:2">
+          <div *appHasPermission="'student:approve'" class="stat-card gradient-amber animate-slide-up" routerLink="/pending-students" style="cursor:pointer;--delay:2">
             <div class="stat-glow"></div>
             <div class="stat-content">
               <div class="stat-header">
@@ -755,7 +756,7 @@ Chart.register(...registerables);
             </div>
           </div>
         } @else {
-          <div class="stat-card gradient-amber animate-slide-up" routerLink="/subjects" style="cursor:pointer;--delay:2">
+          <div *appHasPermission="'subject:view'" class="stat-card gradient-amber animate-slide-up" routerLink="/subjects" style="cursor:pointer;--delay:2">
             <div class="stat-glow"></div>
             <div class="stat-content">
               <div class="stat-header">
@@ -772,7 +773,7 @@ Chart.register(...registerables);
           </div>
         }
         
-        <div class="stat-card gradient-rose animate-slide-up" routerLink="/results/entry" style="cursor:pointer;--delay:3">
+        <div *appHasPermission="'result:create'" class="stat-card gradient-rose animate-slide-up" routerLink="/results/entry" style="cursor:pointer;--delay:3">
           <div class="stat-glow"></div>
           <div class="stat-content">
             <div class="stat-header">
@@ -799,7 +800,7 @@ Chart.register(...registerables);
               <span class="title-icon">📅</span>
               <h3>Today's Schedule</h3>
             </div>
-            <a routerLink="/timetable" class="card-link">View Full →</a>
+            <a *appHasPermission="'timetable:view'" routerLink="/timetable" class="card-link">View Full →</a>
           </div>
           <div class="schedule-timeline">
             @for (period of teacherSchedule(); track period.time) {
@@ -837,7 +838,7 @@ Chart.register(...registerables);
               <span class="title-icon">📝</span>
               <h3>Upcoming Exams</h3>
             </div>
-            <a routerLink="/exams" class="card-link">Manage →</a>
+            <a *appHasPermission="'exam:view'" routerLink="/exams" class="card-link">Manage →</a>
           </div>
           <div class="exams-list">
             @for (exam of upcomingExamsList(); track exam._id) {
@@ -873,29 +874,29 @@ Chart.register(...registerables);
           </div>
         </div>
         <div class="quick-actions-grid wide">
-          <a routerLink="/attendance" class="quick-action blue">
+          <a *appHasPermission="'attendance:create'" routerLink="/attendance" class="quick-action blue">
             <span class="action-icon">📋</span>
             <span class="action-label">Mark Attendance</span>
           </a>
-          <a routerLink="/results/entry" class="quick-action purple">
+          <a *appHasPermission="'result:create'" routerLink="/results/entry" class="quick-action purple">
             <span class="action-icon">📝</span>
             <span class="action-label">Enter Marks</span>
           </a>
           @if (userRole() === 'class_teacher') {
-            <a routerLink="/pending-students" class="quick-action amber">
+            <a *appHasPermission="'student:approve'" routerLink="/pending-students" class="quick-action amber">
               <span class="action-icon">👥</span>
               <span class="action-label">Approve Students</span>
             </a>
           }
-          <a routerLink="/exams" class="quick-action rose">
+          <a *appHasPermission="'exam:view'" routerLink="/exams" class="quick-action rose">
             <span class="action-icon">📅</span>
             <span class="action-label">Schedule Exam</span>
           </a>
-          <a routerLink="/notifications" class="quick-action cyan">
+          <a *appHasPermission="'notification:create'" routerLink="/notifications" class="quick-action cyan">
             <span class="action-icon">📣</span>
             <span class="action-label">Send Notice</span>
           </a>
-          <a routerLink="/students" class="quick-action green">
+          <a *appHasPermission="'student:view'" routerLink="/students" class="quick-action green">
             <span class="action-icon">🎓</span>
             <span class="action-label">View Students</span>
           </a>

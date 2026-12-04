@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ClassTeacherAssignmentComponent } from '../classes/class-teacher-assignment.component';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 interface Role {
   _id: string;
@@ -16,7 +17,7 @@ interface Role {
 @Component({
   selector: 'app-teacher-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ClassTeacherAssignmentComponent],
+  imports: [CommonModule, FormsModule, RouterLink, ClassTeacherAssignmentComponent, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ isEdit() ? 'Edit Teacher' : 'Add New Teacher' }}</h1></div>
@@ -64,7 +65,7 @@ interface Role {
       @if (teacher.roleCode === 'class_teacher') {
         <div class="section-info">
           <p><strong>⚠️ Class Teacher Role:</strong> This teacher will be assigned to manage a specific class section. You can assign the class after creating the teacher.</p>
-          <button type="button" class="btn btn-secondary btn-sm" (click)="openClassTeacherModal()">
+          <button *appHasPermission="'class-assignment:create'" type="button" class="btn btn-secondary btn-sm" (click)="openClassTeacherModal()">
             + Assign to Class Section
           </button>
         </div>
@@ -79,7 +80,7 @@ interface Role {
       </div>
       <div class="form-actions">
         <a routerLink="/teachers" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary" [disabled]="saving()">{{ isEdit() ? 'Update' : 'Create' }}</button>
+        <button *appHasPermission="isEdit() ? 'teacher:update' : 'teacher:create'" type="submit" class="btn btn-primary" [disabled]="saving()">{{ isEdit() ? 'Update' : 'Create' }}</button>
       </div>
     </form>
 

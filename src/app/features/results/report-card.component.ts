@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-report-card',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule],
+  imports: [CommonModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header no-print">
       <div><h1>📄 Report Card</h1><p>Student academic performance report</p></div>
@@ -25,7 +26,7 @@ import { ApiService } from '../../core/services/api.service';
         <h2>No Results Available</h2>
         <p>No examination results have been entered for this student yet.</p>
         <p class="text-muted">Results will appear here once teachers have entered marks for completed exams.</p>
-        <a routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
+        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
       </div>
     } @else {
       <div class="report-card card" id="reportCard">

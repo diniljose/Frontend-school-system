@@ -153,13 +153,19 @@ import { filter } from 'rxjs/operators';
       <!-- User Menu Dropdown -->
       @if (userMenuOpen() && !sidebarCollapsed()) {
         <div class="user-dropdown">
-          <a class="dropdown-item" routerLink="/settings" (click)="userMenuOpen.set(false)">
-            <span>⚙️</span> Settings
-          </a>
-          <a class="dropdown-item" routerLink="/notifications" (click)="userMenuOpen.set(false)">
-            <span>🔔</span> Notifications
-          </a>
-          <div class="dropdown-divider"></div>
+          @if (auth.hasPermission('settings:view')) {
+            <a class="dropdown-item" routerLink="/settings" (click)="userMenuOpen.set(false)">
+              <span>⚙️</span> Settings
+            </a>
+          }
+          @if (auth.hasPermission('notification:view')) {
+            <a class="dropdown-item" routerLink="/notifications" (click)="userMenuOpen.set(false)">
+              <span>🔔</span> Notifications
+            </a>
+          }
+          @if (auth.hasPermission('settings:view') || auth.hasPermission('notification:view')) {
+            <div class="dropdown-divider"></div>
+          }
           <button class="dropdown-item logout" (click)="auth.logout()">
             <span>🚪</span> Sign Out
           </button>
@@ -259,10 +265,12 @@ import { filter } from 'rxjs/operators';
           </div>
           
           <!-- Notifications -->
-          <button class="header-icon-btn notif-btn" routerLink="/notifications">
-            🔔
-            <span class="notif-badge">3</span>
-          </button>
+          @if (auth.hasPermission('notification:view')) {
+            <button class="header-icon-btn notif-btn" routerLink="/notifications">
+              🔔
+              <span class="notif-badge">3</span>
+            </button>
+          }
           
           <!-- User Avatar -->
           <button class="user-avatar-btn" (click)="headerUserOpen.set(!headerUserOpen())">
@@ -279,9 +287,11 @@ import { filter } from 'rxjs/operators';
                 </div>
               </div>
               <div class="user-menu-divider"></div>
-              <a class="user-menu-item" routerLink="/settings" (click)="headerUserOpen.set(false)">
-                <span>⚙️</span> Settings
-              </a>
+              @if (auth.hasPermission('settings:view')) {
+                <a class="user-menu-item" routerLink="/settings" (click)="headerUserOpen.set(false)">
+                  <span>⚙️</span> Settings
+                </a>
+              }
               <button class="user-menu-item logout" (click)="auth.logout()">
                 <span>🚪</span> Sign Out
               </button>
@@ -1323,7 +1333,6 @@ export class MainLayoutComponent {
   // Filter groups based on user permissions
   filteredGroups = computed(() => {
     const role = this.auth.userRole();
-    const permissions = this.auth.userPermissions();
     
     return NAV_GROUPS.filter(group => {
       // Check group-level permission (admin means platform_admin)

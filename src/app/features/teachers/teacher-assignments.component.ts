@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 interface SubjectAssignment {
   _id?: string;
@@ -18,7 +19,7 @@ interface SubjectAssignment {
 @Component({
   selector: 'app-teacher-assignments',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -38,7 +39,7 @@ interface SubjectAssignment {
       <div class="card">
         <div class="card-header">
           <h3>📚 Current Assignments</h3>
-          <button class="btn btn-primary btn-sm" (click)="showAddForm.set(true)" [disabled]="showAddForm()">
+          <button *appHasPermission="'class-assignment:create'" class="btn btn-primary btn-sm" (click)="showAddForm.set(true)" [disabled]="showAddForm()">
             + Add Assignment
           </button>
         </div>
@@ -60,7 +61,7 @@ interface SubjectAssignment {
                       <span class="subject-code">{{ a.subject.code }}</span>
                     </div>
                   </div>
-                  <button class="btn btn-ghost btn-sm btn-danger" (click)="removeAssignment(a)" title="Remove Assignment">
+                  <button *appHasPermission="'class-assignment:delete'" class="btn btn-ghost btn-sm btn-danger" (click)="removeAssignment(a)" title="Remove Assignment">
                     🗑️ Remove
                   </button>
                 </div>
@@ -193,7 +194,7 @@ interface SubjectAssignment {
 
           <div class="form-actions">
             <button class="btn btn-secondary" (click)="showAddForm.set(false)">Cancel</button>
-            <button class="btn btn-primary" (click)="addAssignment()" 
+            <button *appHasPermission="'class-assignment:create'" class="btn btn-primary" (click)="addAssignment()"
                     [disabled]="!newAssignment.subjectId || !newAssignment.classId || newAssignment.sections.length === 0 || saving()">
               @if (saving()) { <span class="spinner"></span> }
               Add Assignment

@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 interface SubjectTeacherAssignment {
   subject: { _id: string; name: string; code: string };
@@ -16,7 +17,7 @@ interface SubjectTeacherAssignment {
 @Component({
   selector: 'app-section-subject-teachers',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, HasPermissionDirective],
   template: `
     <div class="modal-overlay" *ngIf="isOpen()" (click)="onClose()">
       <div class="modal-content large" (click)="$event.stopPropagation()">
@@ -44,7 +45,7 @@ interface SubjectTeacherAssignment {
                   <h3>📚 Subjects for this section</h3>
                   <p class="section-description">Choose a subject to assign or change its teacher.</p>
                 </div>
-                <button class="btn btn-primary btn-sm" (click)="showAddForm.set(true)" [disabled]="showAddForm()">
+                <button *appHasPermission="'teacher:update'" class="btn btn-primary btn-sm" (click)="showAddForm.set(true)" [disabled]="showAddForm()">
                   + Assign Subject Teacher
                 </button>
               </div>
@@ -53,7 +54,7 @@ interface SubjectTeacherAssignment {
                 <div class="empty-state">
                   <span class="empty-icon">📋</span>
                   <p>No subjects have been added to your school yet.</p>
-                  <button class="btn btn-primary btn-sm" (click)="showSubjectForm.set(true)" [disabled]="showSubjectForm()">
+                  <button *appHasPermission="'subject:create'" class="btn btn-primary btn-sm" (click)="showSubjectForm.set(true)" [disabled]="showSubjectForm()">
                     + Add Subject
                   </button>
                 </div>
@@ -92,10 +93,10 @@ interface SubjectTeacherAssignment {
                             <span class="catalog-teacher">{{ assignment.teacher.firstName }} {{ assignment.teacher.lastName }}</span>
                           </div>
                           <div class="catalog-actions">
-                            <button class="btn btn-ghost btn-sm" (click)="editAssignment(assignment)" [disabled]="showAddForm()">
+                            <button *appHasPermission="'teacher:update'" class="btn btn-ghost btn-sm" (click)="editAssignment(assignment)" [disabled]="showAddForm()">
                               Change teacher
                             </button>
-                            <button class="btn btn-ghost btn-sm btn-danger" (click)="removeAssignment(assignment)" title="Remove teacher assignment">
+                            <button *appHasPermission="'teacher:update'" class="btn btn-ghost btn-sm btn-danger" (click)="removeAssignment(assignment)" title="Remove teacher assignment">
                               🗑️
                             </button>
                           </div>
@@ -114,7 +115,7 @@ interface SubjectTeacherAssignment {
                             <span class="catalog-teacher">Choose a teacher for this subject</span>
                           </div>
                           <div class="catalog-actions">
-                            <button class="btn btn-primary btn-sm" (click)="assignSubject(subject)" [disabled]="showAddForm()">
+                            <button *appHasPermission="'teacher:update'" class="btn btn-primary btn-sm" (click)="assignSubject(subject)" [disabled]="showAddForm()">
                               Assign teacher
                             </button>
                           </div>
@@ -152,7 +153,7 @@ interface SubjectTeacherAssignment {
                 </div>
                 <div class="form-actions">
                   <button type="button" class="btn btn-secondary" (click)="cancelSubjectForm()">Cancel</button>
-                  <button type="submit" class="btn btn-primary"
+                  <button *appHasPermission="'subject:create'" type="submit" class="btn btn-primary"
                           [disabled]="!newSubject.name.trim() || !newSubject.code.trim() || creatingSubject()">
                     @if (creatingSubject()) { <span class="spinner"></span> }
                     Create Subject
@@ -208,7 +209,7 @@ interface SubjectTeacherAssignment {
 
                 <div class="form-actions">
                   <button class="btn btn-secondary" (click)="cancelForm()">Cancel</button>
-                  <button class="btn btn-primary" (click)="saveAssignment()" 
+                  <button *appHasPermission="'teacher:update'" class="btn btn-primary" (click)="saveAssignment()"
                           [disabled]="!newAssignment.subjectId || !newAssignment.teacherId || saving()">
                     @if (saving()) { <span class="spinner"></span> }
                     {{ editingAssignment() ? 'Update Assignment' : 'Add Assignment' }}

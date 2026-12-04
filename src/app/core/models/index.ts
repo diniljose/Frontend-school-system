@@ -42,6 +42,7 @@ export interface User {
   lastName: string;
   email: string;
   role: UserRole;
+  roleCode?: string;
   permissions?: string[]; // Dynamic permissions from role
   school?: string | School;
   isActive: boolean;

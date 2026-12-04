@@ -6,17 +6,18 @@ import { TranslateModule } from '@ngx-translate/core';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration } from 'chart.js';
 import { ApiService } from '../../core/services/api.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-result-analytics',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective],
+  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>📊 Result Analytics</h1><p>Performance trends and insights</p></div>
       <div class="header-actions">
         <a routerLink="/results" class="btn btn-secondary">← Back</a>
-        <a routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
+        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
       </div>
     </div>
 

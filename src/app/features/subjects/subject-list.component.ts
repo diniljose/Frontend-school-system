@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import {
   AssessmentComponent,
   AssessmentScheme,
@@ -51,7 +52,7 @@ interface SubjectForm {
 @Component({
   selector: 'app-subject-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-container">
       <!-- Page Header -->
@@ -63,7 +64,7 @@ interface SubjectForm {
             <p class="header-subtitle">Manage and organize curriculum subjects for your school</p>
           </div>
         </div>
-        <button class="btn btn-primary btn-with-icon" (click)="openForm()">
+        <button *appHasPermission="'subject:create'" class="btn btn-primary btn-with-icon" (click)="openForm()">
           <span class="btn-icon">+</span>
           <span>Add Subject</span>
         </button>
@@ -336,7 +337,7 @@ interface SubjectForm {
 
               <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" (click)="cancelForm()">Cancel</button>
-                <button type="submit" class="btn btn-primary" [disabled]="!form.name || !form.code || !form.type || saving()">
+                <button *appHasPermission="editId() ? 'subject:update' : 'subject:create'" type="submit" class="btn btn-primary" [disabled]="!form.name || !form.code || !form.type || saving()">
                   @if (saving()) { <span class="spinner"></span> }
                   {{ editId() ? 'Update Subject' : 'Create Subject' }}
                 </button>
@@ -363,7 +364,7 @@ interface SubjectForm {
             <div class="empty-icon">📚</div>
             <h3>No Subjects Found</h3>
             <p>Get started by adding your first subject to the curriculum</p>
-            <button class="btn btn-primary" (click)="openForm()">+ Add First Subject</button>
+            <button *appHasPermission="'subject:create'" class="btn btn-primary" (click)="openForm()">+ Add First Subject</button>
           </div>
         } @else {
           <div class="subjects-grid">
@@ -374,8 +375,8 @@ interface SubjectForm {
                     {{ getTypeIcon(subject.type || 'core') }}
                   </div>
                   <div class="subject-actions">
-                    <button class="btn btn-ghost btn-sm btn-icon" (click)="edit(subject)" title="Edit">✏️</button>
-                    <button class="btn btn-ghost btn-sm btn-icon" (click)="delete(subject._id)" title="Delete">🗑️</button>
+                    <button *appHasPermission="'subject:update'" class="btn btn-ghost btn-sm btn-icon" (click)="edit(subject)" title="Edit">✏️</button>
+                    <button *appHasPermission="'subject:delete'" class="btn btn-ghost btn-sm btn-icon" (click)="delete(subject._id)" title="Delete">🗑️</button>
                   </div>
                 </div>
                 <div class="subject-body">

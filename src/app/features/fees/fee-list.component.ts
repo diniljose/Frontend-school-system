@@ -7,11 +7,12 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-fee-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -92,7 +93,7 @@ import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
         <div class="toolbar-spacer"></div>
         
         @if (selectedFees().length > 0) {
-          <button class="btn btn-primary" (click)="bulkMarkPaid()">
+          <button *appHasPermission="'fee:update'" class="btn btn-primary" (click)="bulkMarkPaid()">
             ✓ Mark {{ selectedFees().length }} as Paid
           </button>
         }
@@ -139,7 +140,7 @@ import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
                 (click)="toggleFeeSelectionFromRow($event, fee)">
                 @if (!isStudentView()) {
                   <td class="check-col">
-                    @if (fee.status !== 'paid' && fee.status !== 'waived') {
+                    @if (canSelectFee(fee)) {
                       <input type="checkbox" [checked]="isSelected(fee._id)" (click)="$event.stopPropagation()" (change)="toggleSelect(fee._id)" />
                     }
                   </td>
@@ -160,8 +161,8 @@ import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
                 </td>
                 <td data-label="Actions" class="action-btns">
                   @if (!isStudentView() && fee.status !== 'paid' && fee.status !== 'waived') {
-                    <button class="btn btn-primary btn-sm" (click)="openPaymentModal(fee)">Pay</button>
-                    <button class="btn btn-secondary btn-sm" (click)="markAsPaid(fee)" title="Mark as Paid">✓</button>
+                    <button *appHasPermission="'fee:update'" class="btn btn-primary btn-sm" (click)="openPaymentModal(fee)">Pay</button>
+                    <button *appHasPermission="'fee:update'" class="btn btn-secondary btn-sm" (click)="markAsPaid(fee)" title="Mark as Paid">✓</button>
                   }
                   <button class="btn btn-ghost btn-sm" (click)="viewDetails(fee)" title="Details">👁</button>
                 </td>
@@ -222,7 +223,7 @@ import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
             </div>
             <div class="form-actions">
               <button type="button" class="btn btn-secondary" (click)="closePaymentModal()">Cancel</button>
-              <button type="submit" class="btn btn-primary" [disabled]="paymentSaving()">
+              <button *appHasPermission="'fee:update'" type="submit" class="btn btn-primary" [disabled]="paymentSaving()">
                 @if (paymentSaving()) { <span class="spinner"></span> }
                 Record Payment
               </button>
@@ -484,7 +485,10 @@ export class FeeListComponent implements OnInit {
   }
 
   canSelectFee(fee: Fee): boolean {
-    return !this.isStudentView() && fee.status !== 'paid' && fee.status !== 'waived';
+    return this.auth.hasPermission('fee:update') &&
+      !this.isStudentView() &&
+      fee.status !== 'paid' &&
+      fee.status !== 'waived';
   }
 
   toggleFeeSelectionFromRow(event: MouseEvent, fee: Fee): void {

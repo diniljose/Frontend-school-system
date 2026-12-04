@@ -6,11 +6,12 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Enrollment, Student, ClassModel, AcademicYear } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-enrollment-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -18,8 +19,8 @@ import { Enrollment, Student, ClassModel, AcademicYear } from '../../core/models
         <p>Manage student enrollments by academic year, class and section</p>
       </div>
       <div class="header-actions">
-        <button class="btn btn-secondary" (click)="showBulkModal = true">📋 Bulk Enroll</button>
-        <button class="btn btn-primary" (click)="showEnrollModal = true">+ New Enrollment</button>
+        <button *appHasPermission="'enrollment:bulk'" class="btn btn-secondary" (click)="showBulkModal = true">📋 Bulk Enroll</button>
+        <button *appHasPermission="'enrollment:create'" class="btn btn-primary" (click)="showEnrollModal = true">+ New Enrollment</button>
       </div>
     </div>
 
@@ -159,9 +160,9 @@ import { Enrollment, Student, ClassModel, AcademicYear } from '../../core/models
                   <td data-label="Actions">
                     <div class="action-btns">
                       <button class="btn btn-ghost btn-sm" (click)="viewEnrollment(e)" title="View Details">👁</button>
-                      <button class="btn btn-ghost btn-sm" (click)="editEnrollment(e)" title="Update Result">✏️</button>
+                      <button *appHasPermission="'enrollment:update'" class="btn btn-ghost btn-sm" (click)="editEnrollment(e)" title="Update Enrollment">✏️</button>
                       @if (e.status === 'active') {
-                        <button class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="withdrawEnrollment(e)" title="Withdraw">✗</button>
+                        <button *appHasPermission="'enrollment:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="withdrawEnrollment(e)" title="Withdraw">✗</button>
                       }
                     </div>
                   </td>
@@ -249,7 +250,7 @@ import { Enrollment, Student, ClassModel, AcademicYear } from '../../core/models
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="showEnrollModal = false">Cancel</button>
-            <button class="btn btn-primary" (click)="submitEnrollment()" [disabled]="enrollSaving()">
+            <button *appHasPermission="'enrollment:create'" class="btn btn-primary" (click)="submitEnrollment()" [disabled]="enrollSaving()">
               @if (enrollSaving()) { <span class="spinner"></span> }
               Enroll Student
             </button>
@@ -333,7 +334,7 @@ import { Enrollment, Student, ClassModel, AcademicYear } from '../../core/models
           <div class="modal-footer">
             <span class="selected-count">{{ bulkSelectedIds.length }} students selected</span>
             <button class="btn btn-secondary" (click)="showBulkModal = false">Cancel</button>
-            <button class="btn btn-primary" (click)="submitBulkEnrollment()" [disabled]="bulkSaving() || bulkSelectedIds.length === 0">
+            <button *appHasPermission="'enrollment:bulk'" class="btn btn-primary" (click)="submitBulkEnrollment()" [disabled]="bulkSaving() || bulkSelectedIds.length === 0">
               @if (bulkSaving()) { <span class="spinner"></span> }
               Enroll {{ bulkSelectedIds.length }} Students
             </button>
@@ -404,10 +405,10 @@ import { Enrollment, Student, ClassModel, AcademicYear } from '../../core/models
           <div class="modal-footer">
             @if (!editMode) {
               <button class="btn btn-secondary" (click)="showDetailModal = false">Close</button>
-              <button class="btn btn-primary" (click)="editMode = true">Edit</button>
+              <button *appHasPermission="'enrollment:update'" class="btn btn-primary" (click)="editMode = true">Edit</button>
             } @else {
-              <button class="btn btn-secondary" (click)="editMode = false">Cancel Edit</button>
-              <button class="btn btn-primary" (click)="submitEditEnrollment()" [disabled]="editSaving()">
+              <button *appHasPermission="'enrollment:update'" class="btn btn-secondary" (click)="editMode = false">Cancel Edit</button>
+              <button *appHasPermission="'enrollment:update'" class="btn btn-primary" (click)="submitEditEnrollment()" [disabled]="editSaving()">
                 @if (editSaving()) { <span class="spinner"></span> }
                 Save Changes
               </button>

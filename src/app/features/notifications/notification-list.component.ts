@@ -6,15 +6,16 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Notification } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-notification-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.notifications' | translate }}</h1><p>Send and manage notifications</p></div>
-      <button class="btn btn-primary" (click)="openCreateModal()">+ New Notification</button>
+      <button *appHasPermission="'notification:create'" class="btn btn-primary" (click)="openCreateModal()">+ New Notification</button>
     </div>
 
     <div class="card">
@@ -39,7 +40,7 @@ import { Notification } from '../../core/models';
                 <span class="notification-time">{{ n.createdAt | date:'medium' }}</span>
               </div>
               <div class="notification-actions">
-                <button class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(n._id)">Delete</button>
+                <button *appHasPermission="'notification:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(n._id)">Delete</button>
               </div>
             </div>
           } @empty { <div class="empty-state">No notifications yet</div> }
@@ -104,7 +105,7 @@ import { Notification } from '../../core/models';
             </div>
             <div class="form-actions">
               <button type="button" class="btn btn-secondary" (click)="closeCreateModal()">Cancel</button>
-              <button type="submit" class="btn btn-primary" [disabled]="saving()">
+              <button *appHasPermission="'notification:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
                 @if (saving()) { <span class="spinner"></span> }
                 Send Notification
               </button>

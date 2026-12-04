@@ -7,6 +7,7 @@ import { finalize } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Student, Enrollment } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { StudentPerformanceInsightsComponent } from './student-performance-insights.component';
 
 @Component({
@@ -17,6 +18,7 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
     FormsModule,
     RouterLink,
     TranslateModule,
+    HasPermissionDirective,
     StudentPerformanceInsightsComponent,
   ],
   template: `
@@ -148,7 +150,7 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
             <div class="empty-state">
               <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <p>No enrollment history found</p>
-              <a routerLink="/enrollments" class="link-btn">Enroll Student</a>
+              <a *appHasPermission="'enrollment:create'" routerLink="/enrollments" class="link-btn">Enroll Student</a>
             </div>
           }
         </section>
@@ -336,7 +338,7 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
                         <div class="fee-amounts">
                           <span class="fee-amount">₹{{ fee.amount | number }}</span>
                           @if (fee.dueAmount > 0) {
-                            <button class="pay-btn" (click)="openPaymentModal(fee)">Pay ₹{{ fee.dueAmount | number }}</button>
+                            <button *appHasPermission="'fee:update'" class="pay-btn" (click)="openPaymentModal(fee)">Pay ₹{{ fee.dueAmount | number }}</button>
                           }
                         </div>
                       </div>
@@ -411,7 +413,7 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
           </div>
           <div class="modal-footer">
             <button class="btn-cancel" (click)="closePaymentModal()">Cancel</button>
-            <button class="btn-confirm" (click)="recordPayment()" [disabled]="processingPayment()">
+            <button *appHasPermission="'fee:update'" class="btn-confirm" (click)="recordPayment()" [disabled]="processingPayment()">
               {{ processingPayment() ? 'Processing...' : 'Confirm Payment' }}
             </button>
           </div>

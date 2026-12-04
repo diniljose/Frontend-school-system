@@ -7,11 +7,12 @@ import { ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ApiService } from '../../core/services/api.service';
 import { THEME_PRESETS } from '../../core/constants';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>⚙️ {{ 'nav.settings' | translate }}</h1><p>Manage your account and preferences</p></div>
@@ -37,12 +38,12 @@ import { THEME_PRESETS } from '../../core/constants';
                   <button class="btn btn-secondary btn-sm">Change Avatar</button>
                 </div>
                 <div class="grid grid-2">
-                  <div class="form-group"><label>First Name</label><input type="text" class="form-input" [(ngModel)]="profile.firstName" /></div>
-                  <div class="form-group"><label>Last Name</label><input type="text" class="form-input" [(ngModel)]="profile.lastName" /></div>
+                  <div class="form-group"><label>First Name</label><input type="text" class="form-input" [(ngModel)]="profile.firstName" [readonly]="!auth.hasPermission('settings:update')" /></div>
+                  <div class="form-group"><label>Last Name</label><input type="text" class="form-input" [(ngModel)]="profile.lastName" [readonly]="!auth.hasPermission('settings:update')" /></div>
                 </div>
-                <div class="form-group"><label>Email</label><input type="email" class="form-input" [(ngModel)]="profile.email" /></div>
-                <div class="form-group"><label>Phone</label><input type="tel" class="form-input" [(ngModel)]="profile.phone" /></div>
-                <button class="btn btn-primary" (click)="saveProfile()">Save Changes</button>
+                <div class="form-group"><label>Email</label><input type="email" class="form-input" [(ngModel)]="profile.email" [readonly]="!auth.hasPermission('settings:update')" /></div>
+                <div class="form-group"><label>Phone</label><input type="tel" class="form-input" [(ngModel)]="profile.phone" [readonly]="!auth.hasPermission('settings:update')" /></div>
+                <button *appHasPermission="'settings:update'" class="btn btn-primary" (click)="saveProfile()">Save Changes</button>
               </div>
             </div>
           }
@@ -85,17 +86,17 @@ import { THEME_PRESETS } from '../../core/constants';
               <h3>🔔 Notification Preferences</h3>
               <div class="setting-item">
                 <div><h4>Email Notifications</h4><p>Receive updates via email</p></div>
-                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.email" /><span class="toggle-slider"></span></label>
+                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.email" [disabled]="!auth.hasPermission('settings:update')" /><span class="toggle-slider"></span></label>
               </div>
               <div class="setting-item">
                 <div><h4>Push Notifications</h4><p>Browser push notifications</p></div>
-                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.push" /><span class="toggle-slider"></span></label>
+                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.push" [disabled]="!auth.hasPermission('settings:update')" /><span class="toggle-slider"></span></label>
               </div>
               <div class="setting-item">
                 <div><h4>SMS Notifications</h4><p>Receive text messages</p></div>
-                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.sms" /><span class="toggle-slider"></span></label>
+                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.sms" [disabled]="!auth.hasPermission('settings:update')" /><span class="toggle-slider"></span></label>
               </div>
-              <button class="btn btn-primary" (click)="saveNotifPrefs()">Save Preferences</button>
+              <button *appHasPermission="'settings:update'" class="btn btn-primary" (click)="saveNotifPrefs()">Save Preferences</button>
             </div>
           }
         }

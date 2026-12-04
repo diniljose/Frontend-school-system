@@ -5,6 +5,8 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ClassModel } from '../../core/models';
+import { AuthService } from '../../core/services/auth.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { firstValueFrom } from 'rxjs';
 
 type AttendanceMark = 'present' | 'absent' | 'late' | 'half_day' | 'excused';
@@ -27,7 +29,7 @@ interface BulkAttendanceUndo {
 @Component({
   selector: 'app-attendance',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -57,7 +59,7 @@ interface BulkAttendanceUndo {
             @for (s of availableSections(); track s) { <option [value]="s">{{ s }}</option> }
           </select>
         </div>
-        <button class="btn btn-primary save-button" [disabled]="!selectedClass || loading() || !!loadError() || rosterChanged() || !isDirty() || savingAll() || records().length === 0" (click)="saveAll()">
+        <button *appHasPermission="'attendance:create'" class="btn btn-primary save-button" [disabled]="!selectedClass || loading() || !!loadError() || rosterChanged() || !isDirty() || savingAll() || records().length === 0" (click)="saveAll()">
           @if (savingAll()) { <span class="spinner-sm"></span> }
           Save attendance
         </button>
@@ -71,7 +73,7 @@ interface BulkAttendanceUndo {
             <h2>Class register</h2>
             <p>Everyone starts as present. Mark only exceptions, or switch to individual status entry.</p>
           </div>
-          <button type="button" class="btn btn-outline" [disabled]="loading() || savingAll() || records().length === 0" (click)="markEveryonePresent()">
+          <button *appHasPermission="'attendance:create'" type="button" class="btn btn-outline" [disabled]="loading() || savingAll() || records().length === 0" (click)="markEveryonePresent()">
             Mark everyone present
           </button>
         </div>
@@ -85,7 +87,7 @@ interface BulkAttendanceUndo {
         </div>
 
         <div class="register-tools">
-          <div class="mode-switch" role="group" aria-label="Attendance marking mode">
+          <div *appHasPermission="'attendance:create'" class="mode-switch" role="group" aria-label="Attendance marking mode">
             <button type="button" [disabled]="savingAll()" [class.active]="markingMode() === 'absentees'" (click)="markingMode.set('absentees')">Quick: mark absentees</button>
             <button type="button" [disabled]="savingAll()" [class.active]="markingMode() === 'individual'" (click)="markingMode.set('individual')">Individual statuses</button>
           </div>
@@ -96,7 +98,7 @@ interface BulkAttendanceUndo {
           </label>
         </div>
 
-        <div class="selection-tools">
+        <div *appHasPermission="'attendance:create'" class="selection-tools">
           <div>
             <strong>Bulk select</strong>
             <span>Tap anywhere on a student row to select. Buttons still change attendance; selection stays while you search and change pages.</span>
@@ -110,7 +112,7 @@ interface BulkAttendanceUndo {
         </div>
 
         @if (selectedCount() > 0) {
-          <div class="bulk-action-bar" role="region" aria-label="Bulk attendance actions">
+          <div *appHasPermission="'attendance:create'" class="bulk-action-bar" role="region" aria-label="Bulk attendance actions">
             <div class="selection-count"><strong>{{ selectedCount() }}</strong><span>students selected</span></div>
             <div class="bulk-actions">
               <button type="button" class="btn btn-danger" [disabled]="savingAll()" (click)="applyBulkStatus('absent')">Mark selected absent</button>
@@ -153,7 +155,7 @@ interface BulkAttendanceUndo {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th class="select-col">
+                  <th *appHasPermission="'attendance:create'" class="select-col">
                     <input type="checkbox" aria-label="Select all matching students" [ngModel]="areAllFilteredSelected()" [indeterminate]="hasPartiallySelectedFiltered()" [ngModelOptions]="{standalone: true}" (ngModelChange)="selectFiltered($event)" />
                   </th>
                   <th class="roll-col">Roll</th><th>Student</th><th class="section-col">Section</th><th>Status / action</th><th class="note-col">Note</th>
@@ -165,13 +167,14 @@ interface BulkAttendanceUndo {
                     class="attendance-selectable-row"
                     [class.attendance-selected-row]="selectedStudentIds().has(record.studentId)"
                     (click)="toggleRowSelection($event, record.studentId)">
-                    <td class="select-col" data-label="Select">
+                    <td *appHasPermission="'attendance:create'" class="select-col" data-label="Select">
                       <input type="checkbox" [attr.aria-label]="'Select ' + record.studentName" [ngModel]="selectedStudentIds().has(record.studentId)" [ngModelOptions]="{standalone: true}" (click)="$event.stopPropagation()" (ngModelChange)="setStudentSelected(record.studentId, $event)" />
                     </td>
                     <td class="roll-col" data-label="Roll">{{ record.rollNumber || '—' }}</td>
                     <td data-label="Student Name"><strong>{{ record.studentName }}</strong></td>
                     <td class="section-col" data-label="Section"><span class="section-badge">{{ record.section || selectedSection || '—' }}</span></td>
                     <td data-label="Status">
+                      @if (auth.hasPermission('attendance:create')) {
                       @if (markingMode() === 'absentees') {
                         <div class="status-actions">
                           <button type="button" class="status-btn" [disabled]="savingAll()" [class.present]="record.status === 'present'" [class.absent]="record.status === 'absent'" (click)="setStatus(record, record.status === 'absent' ? 'present' : 'absent')">
@@ -190,12 +193,19 @@ interface BulkAttendanceUndo {
                           <option value="excused">Excused</option>
                         </select>
                       }
+                      } @else {
+                        <span class="status-readonly">{{ record.status }}</span>
+                      }
                     </td>
                     <td class="note-col" data-label="Note">
+                      @if (auth.hasPermission('attendance:create')) {
                       <details class="note-details">
                         <summary>{{ record.note ? 'Edit note' : 'Add note' }}</summary>
                         <input type="text" class="form-input note-input" [disabled]="savingAll()" [ngModel]="record.note" [ngModelOptions]="{standalone: true}" (ngModelChange)="setNote(record, $event)" placeholder="Optional note" />
                       </details>
+                      } @else {
+                        <span>{{ record.note || '—' }}</span>
+                      }
                     </td>
                   </tr>
                 } @empty {
@@ -320,6 +330,7 @@ interface BulkAttendanceUndo {
   `]
 })
 export class AttendanceComponent implements OnInit {
+  auth = inject(AuthService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private loadRequestId = 0;
@@ -527,6 +538,7 @@ export class AttendanceComponent implements OnInit {
   }
 
   toggleRowSelection(event: MouseEvent, studentId: string): void {
+    if (!this.auth.hasPermission('attendance:create')) return;
     const target = event.target as Element | null;
     if (
       !target ||

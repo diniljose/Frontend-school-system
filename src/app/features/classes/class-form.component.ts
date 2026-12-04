@@ -5,11 +5,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Teacher } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-class-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ isEdit() ? 'Edit Class' : 'Create Class' }}</h1></div>
@@ -33,7 +34,7 @@ import { Teacher } from '../../core/models';
       <div class="form-group"><label>Capacity</label><input type="number" class="form-input" [(ngModel)]="cls.capacity" name="capacity" /></div>
       <div class="form-actions">
         <a routerLink="/classes" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary" [disabled]="saving()">{{ isEdit() ? 'Update' : 'Create' }}</button>
+        <button *appHasPermission="isEdit() ? 'class:update' : 'class:create'" type="submit" class="btn btn-primary" [disabled]="saving()">{{ isEdit() ? 'Update' : 'Create' }}</button>
       </div>
     </form>
   `,

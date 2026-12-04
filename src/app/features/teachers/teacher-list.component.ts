@@ -6,15 +6,16 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Teacher } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-teacher-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule],
+  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.teachers' | translate }}</h1><p>Manage teaching staff</p></div>
-      <button class="btn btn-primary" routerLink="/teachers/new">+ Add Teacher</button>
+      <button *appHasPermission="'teacher:create'" class="btn btn-primary" routerLink="/teachers/new">+ Add Teacher</button>
     </div>
     <div class="card">
       <div class="table-toolbar">
@@ -40,9 +41,9 @@ import { Teacher } from '../../core/models';
                 <td data-label="Status"><span class="badge badge-success">Active</span></td>
                 <td data-label="Actions" class="action-btns">
                   <a [routerLink]="['/teachers', t._id, 'profile']" class="btn btn-ghost btn-sm" title="View Profile">👤</a>
-                  <a [routerLink]="['/teachers', t._id, 'assignments']" class="btn btn-ghost btn-sm" title="Teaching Assignments">📚</a>
-                  <a [routerLink]="['/teachers', t._id]" class="btn btn-ghost btn-sm">Edit</a>
-                  <button class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(t._id)">Delete</button>
+                  <a *appHasPermission="'class-assignment:view'" [routerLink]="['/teachers', t._id, 'assignments']" class="btn btn-ghost btn-sm" title="Teaching Assignments">📚</a>
+                  <a *appHasPermission="'teacher:update'" [routerLink]="['/teachers', t._id]" class="btn btn-ghost btn-sm">Edit</a>
+                  <button *appHasPermission="'teacher:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(t._id)">Delete</button>
                 </td>
               </tr>
             } @empty { <tr><td colspan="6" class="empty-state">No teachers found</td></tr> }

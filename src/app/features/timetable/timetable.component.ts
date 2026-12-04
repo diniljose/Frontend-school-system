@@ -5,6 +5,8 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ClassModel } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
+import { AuthService } from '../../core/services/auth.service';
 
 interface Period {
   day: string;
@@ -60,7 +62,7 @@ interface TeacherScheduleConflict {
 @Component({
   selector: 'app-timetable',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -99,13 +101,13 @@ interface TeacherScheduleConflict {
               }
             </select>
           </div>
-          <button class="btn btn-secondary btn-sm" (click)="showTimeSettings.set(true)" title="Configure time slots">
+          <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-secondary btn-sm" (click)="showTimeSettings.set(true)" title="Configure time slots">
             ⏰ Time Settings
           </button>
         </div>
         @if (selectedClass && selectedSection) {
           <div class="toolbar-right">
-            <button class="btn btn-primary" (click)="saveTimetable()" [disabled]="saving()">
+            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="saveTimetable()" [disabled]="saving()">
               @if (saving()) { <span class="spinner"></span> }
               💾 Save
             </button>
@@ -133,7 +135,7 @@ interface TeacherScheduleConflict {
                 <div class="tt-cell" 
                      [class.break]="slot.isBreak"
                      [class.has-data]="getEntry(day.value, slot.periodNumber)?.subject"
-                     (click)="!slot.isBreak && editCell(day.value, slot)">
+                     (click)="!slot.isBreak && canEditTimetable() && editCell(day.value, slot)">
                   @if (slot.isBreak) {
                     <span class="break-label">{{ slot.breakName || 'Break' }}</span>
                   } @else {
@@ -141,7 +143,7 @@ interface TeacherScheduleConflict {
                       <div class="cell-content filled">
                         <span class="subject">{{ getSubjectName(getEntry(day.value, slot.periodNumber)?.subject) }}</span>
                         <span class="teacher">{{ getTeacherName(getEntry(day.value, slot.periodNumber)?.teacher) }}</span>
-                        <button class="clear-btn" (click)="clearEntry(day.value, slot.periodNumber, $event)">✕</button>
+                        <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="clear-btn" (click)="clearEntry(day.value, slot.periodNumber, $event)">✕</button>
                       </div>
                     } @else {
                       <div class="cell-content empty">
@@ -199,7 +201,7 @@ interface TeacherScheduleConflict {
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="showEditModal.set(false)">Cancel</button>
-            <button class="btn btn-primary" (click)="saveEntry()" [disabled]="!editForm.subject">Save</button>
+            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="saveEntry()" [disabled]="!editForm.subject">Save</button>
           </div>
         </div>
       </div>
@@ -234,7 +236,7 @@ interface TeacherScheduleConflict {
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="cancelConflictOverride()">Cancel</button>
-            <button class="btn btn-danger" (click)="confirmConflictOverride()" [disabled]="saving()">
+            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-danger" (click)="confirmConflictOverride()" [disabled]="saving()">
               @if (saving()) { <span class="spinner"></span> }
               Save Anyway
             </button>
@@ -275,7 +277,7 @@ interface TeacherScheduleConflict {
                       Break
                     </label>
                     @if (timeSlots.length > 1) {
-                      <button class="btn btn-ghost btn-sm" (click)="removeSlot(i)">🗑️</button>
+                      <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-ghost btn-sm" (click)="removeSlot(i)">🗑️</button>
                     }
                   </div>
                 </div>
@@ -286,7 +288,7 @@ interface TeacherScheduleConflict {
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="showTimeSettings.set(false)">Close</button>
-            <button class="btn btn-primary" (click)="applyTimeSettings()">Apply</button>
+            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="applyTimeSettings()">Apply</button>
           </div>
         </div>
       </div>
@@ -495,6 +497,7 @@ interface TeacherScheduleConflict {
 export class TimetableComponent implements OnInit {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private auth = inject(AuthService);
 
   classes = signal<ClassModel[]>([]);
   subjects = signal<any[]>([]);
@@ -666,6 +669,10 @@ export class TimetableComponent implements OnInit {
     if (typeof teacherId === 'object') return `${teacherId.firstName || ''} ${teacherId.lastName || ''}`.trim();
     const t = this.teachers().find(tc => tc._id === teacherId);
     return t ? `${t.firstName || ''} ${t.lastName || ''}`.trim() : '';
+  }
+
+  canEditTimetable(): boolean {
+    return this.auth.hasPermission(this.existingTimetableId ? 'timetable:update' : 'timetable:create');
   }
 
   editCell(day: string, slot: TimeSlot): void {

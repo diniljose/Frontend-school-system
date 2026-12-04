@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-class-teacher-assignment',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, HasPermissionDirective],
   template: `
     <div class="modal-overlay" *ngIf="isOpen()" (click)="onClose()">
       <div class="modal-content" (click)="$event.stopPropagation()">
@@ -35,7 +36,7 @@ import { ToastService } from '../../core/services/toast.service';
                   <span class="teacher-email">{{ currentAssignment().teacher?.email }}</span>
                   <span class="assignment-date">Assigned: {{ currentAssignment().assignedAt | date:'mediumDate' }}</span>
                 </div>
-                <button class="btn btn-outline btn-sm" (click)="removeCurrentAssignment()">
+                <button *appHasPermission="'class-assignment:delete'" class="btn btn-outline btn-sm" (click)="removeCurrentAssignment()">
                   Remove
                 </button>
               </div>
@@ -109,6 +110,7 @@ import { ToastService } from '../../core/services/toast.service';
         <div class="modal-footer">
           <button class="btn btn-secondary" (click)="onClose()">Cancel</button>
           <button 
+            *appHasPermission="['class-assignment:create', 'class-assignment:update']"
             class="btn btn-primary" 
             (click)="onAssign()" 
             [disabled]="!canAssign() || saving()">

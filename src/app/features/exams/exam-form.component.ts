@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { ClassModel, Subject } from '../../core/models';
 
 interface ExamScheduleItem {
@@ -24,7 +25,7 @@ interface ExamScheduleItem {
 @Component({
   selector: 'app-exam-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -182,7 +183,7 @@ interface ExamScheduleItem {
                   <input type="number" class="form-input" [(ngModel)]="item.passingMarks" [name]="'schedPass'+i" placeholder="Pass" min="0" title="Starts from the subject's assessment setup for this class. You can adjust it for this exam." />
                 </div>
                 <input type="text" class="form-input" [(ngModel)]="item.room" [name]="'schedRoom'+i" placeholder="Room" />
-                <button type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeScheduleItem(i)">🗑️</button>
+                <button *appHasPermission="'exam:update'" type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeScheduleItem(i)">🗑️</button>
               </div>
             }
           </div>
@@ -197,7 +198,7 @@ interface ExamScheduleItem {
           @for (day of studyLeaveDays(); track $index; let i = $index) {
             <div class="study-day-row">
               <input type="date" class="form-input" [(ngModel)]="studyLeaveDays()[i]" [name]="'studyDay'+i" />
-              <button type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeStudyDay(i)">🗑️</button>
+              <button *appHasPermission="'exam:update'" type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeStudyDay(i)">🗑️</button>
             </div>
           }
           <button type="button" class="btn btn-ghost btn-sm" (click)="addStudyDay()">+ Add Study Day</button>
@@ -207,7 +208,7 @@ interface ExamScheduleItem {
       <!-- Actions -->
       <div class="form-actions">
         <a routerLink="/exams" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary" [disabled]="saving()">
+        <button *appHasPermission="isEdit() ? 'exam:update' : 'exam:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
           @if (saving()) { <span class="spinner"></span> }
           {{ isEdit() ? 'Update Exam' : 'Create Exam' }}
         </button>

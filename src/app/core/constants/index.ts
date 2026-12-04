@@ -7,7 +7,7 @@ export interface MenuItem {
   translationKey: string;
   /**
    * Permission required to view this menu item
-   * - '*' = visible to all authenticated users
+   * - '*' = requires an explicit wildcard permission (normally platform admin)
    * - 'admin' = platform admin only
    * - 'module:action' = requires specific permission (e.g., 'student:view', 'academic-year:view')
    */
@@ -54,8 +54,8 @@ export const NAV_GROUPS: NavGroup[] = [
     gradient: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
     defaultExpanded: true,
     items: [
-      { label: 'Dashboard', icon: 'grid', route: '/dashboard', translationKey: 'nav.dashboard', permission: '*', accent: '#6366f1' },
-      { label: 'Notifications', icon: 'bell', route: '/notifications', translationKey: 'nav.notifications', permission: '*', accent: '#8b5cf6' },
+      { label: 'Dashboard', icon: 'grid', route: '/dashboard', translationKey: 'nav.dashboard', permission: 'dashboard:view', accent: '#6366f1' },
+      { label: 'Notifications', icon: 'bell', route: '/notifications', translationKey: 'nav.notifications', permission: 'notification:view', accent: '#8b5cf6' },
         { label: 'Pending Approvals', icon: 'clock', route: '/schools/pending', translationKey: 'nav.pending_approvals', permission: 'admin' },
   { label: 'Subscriptions', icon: 'package', route: '/subscriptions', translationKey: 'nav.subscriptions', permission: 'admin' },    ]
   },

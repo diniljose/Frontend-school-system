@@ -5,17 +5,18 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Transport } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-vehicle-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule],
+  imports: [CommonModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>🚌 Transport</h1><p>Manage vehicles and routes</p></div>
       <div class="header-actions">
         <a routerLink="/transport/tracking" class="btn btn-secondary">📍 GPS Tracking</a>
-        <a routerLink="/transport/new" class="btn btn-primary">+ Add Vehicle</a>
+        <a *appHasPermission="'transport:create'" routerLink="/transport/new" class="btn btn-primary">+ Add Vehicle</a>
       </div>
     </div>
     <div class="card">
@@ -39,8 +40,8 @@ import { Transport } from '../../core/models';
                 <span>💺 {{ v.capacity || 0 }} seats</span>
               </div>
               <div class="vehicle-actions">
-                <a [routerLink]="['/transport', v._id]" class="btn btn-ghost btn-sm">Edit</a>
-                <button class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(v._id)">Delete</button>
+                <a *appHasPermission="'transport:update'" [routerLink]="['/transport', v._id]" class="btn btn-ghost btn-sm">Edit</a>
+                <button *appHasPermission="'transport:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(v._id)">Delete</button>
               </div>
             </div>
           } @empty { <div class="empty-state">No vehicles registered</div> }

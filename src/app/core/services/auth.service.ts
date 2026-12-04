@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { Observable, tap, catchError, throwError, of, switchMap } from 'rxjs';
 import { ApiService } from './api.service';
 import { User, AuthResponse, LoginRequest, RegisterRequest, RegisterSchoolRequest, SchoolInfo, UserRole } from '../models';
+import { NAV_GROUPS } from '../constants';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -42,28 +43,22 @@ export class AuthService {
     const permissions = this.userPermissions();
     const role = this.userRole();
     
-    // Platform admin, Principal and Vice Principal have all permissions for their scope
-    if (role === UserRole.PLATFORM_ADMIN || role === UserRole.PRINCIPAL || role === UserRole.VICE_PRINCIPAL || permissions.includes('*')) {
+    // Keep UI permission checks aligned with the backend guard.
+    if (role === UserRole.PLATFORM_ADMIN || permissions.includes('*')) {
       return true;
     }
-    
-    // Check exact match
-    if (permissions.includes(permission)) {
-      return true;
-    }
-    
-    // Check if user has any permission for this module (e.g., 'student:view' for 'student:*')
-    const [module] = permission.split(':');
-    return permissions.some(p => p.startsWith(`${module}:`));
+
+    return permissions.includes(permission);
   }
 
   /**
    * Check if user can view a menu item based on its permission config
    */
   canViewMenuItem(permission: string): boolean {
-    // '*' = visible to all authenticated users
+    // Menu entries must name their actual permission. Do not treat '*' as
+    // authenticated-only access because the backend may protect the endpoint.
     if (permission === '*') {
-      return this.isAuthenticated();
+      return this.isAuthenticated() && this.hasPermission('*');
     }
     
     // 'admin' = platform admin only
@@ -73,6 +68,13 @@ export class AuthService {
     
     // Check specific permission
     return this.hasPermission(permission);
+  }
+
+  defaultRoute(): string {
+    const firstVisibleItem = NAV_GROUPS
+      .flatMap(group => group.items)
+      .find(item => this.canViewMenuItem(item.permission));
+    return firstVisibleItem?.route ?? '/access-denied';
   }
 
   private loadFromStorage(): void {

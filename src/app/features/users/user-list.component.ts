@@ -6,15 +6,16 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { User, UserRole } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-user-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule],
+  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.users' | translate }}</h1><p>Manage system users and roles</p></div>
-      <button class="btn btn-primary" routerLink="/users/new">+ Add User</button>
+      <button *appHasPermission="'user:create'" class="btn btn-primary" routerLink="/users/new">+ Add User</button>
     </div>
     <div class="card">
       <div class="table-toolbar">
@@ -45,8 +46,8 @@ import { User, UserRole } from '../../core/models';
                 <td data-label="Role"><span class="badge badge-primary">{{ u.role }}</span></td>
                 <td data-label="Status"><span class="badge" [class]="u.isActive ? 'badge-success' : 'badge-warning'">{{ u.isActive ? 'Active' : 'Inactive' }}</span></td>
                 <td data-label="Actions" class="action-btns">
-                  <a [routerLink]="['/users', u._id]" class="btn btn-ghost btn-sm">Edit</a>
-                  <button class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(u._id)">Delete</button>
+                  <a *appHasPermission="'user:update'" [routerLink]="['/users', u._id]" class="btn btn-ghost btn-sm">Edit</a>
+                  <button *appHasPermission="'user:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(u._id)">Delete</button>
                 </td>
               </tr>
             } @empty { <tr><td colspan="5" class="empty-state">No users found</td></tr> }

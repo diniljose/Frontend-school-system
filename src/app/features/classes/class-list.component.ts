@@ -6,18 +6,19 @@ import { ApiService } from '../../core/services/api.service';
 import { ClassModel } from '../../core/models';
 import { ClassTeacherAssignmentComponent } from './class-teacher-assignment.component';
 import { SectionSubjectTeachersComponent } from './section-subject-teachers.component';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-class-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule, ClassTeacherAssignmentComponent, SectionSubjectTeachersComponent],
+  imports: [CommonModule, RouterLink, TranslateModule, ClassTeacherAssignmentComponent, SectionSubjectTeachersComponent, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>{{ 'nav.classes' | translate }}</h1>
         <p class="page-subtitle">Manage classes, sections, and assignments</p>
       </div>
-      <button class="btn btn-primary" routerLink="/classes/new">+ Add Class</button>
+      <button *appHasPermission="'class:create'" class="btn btn-primary" routerLink="/classes/new">+ Add Class</button>
     </div>
 
     <!-- Stats -->
@@ -71,7 +72,7 @@ import { SectionSubjectTeachersComponent } from './section-subject-teachers.comp
           <div class="empty-icon">🏫</div>
           <h3>No classes yet</h3>
           <p>Create your first class to get started</p>
-          <a routerLink="/classes/new" class="btn btn-primary">+ Add Class</a>
+          <a *appHasPermission="'class:create'" routerLink="/classes/new" class="btn btn-primary">+ Add Class</a>
         </div>
       } @else {
         @for (c of classes(); track c._id) {
@@ -94,7 +95,7 @@ import { SectionSubjectTeachersComponent } from './section-subject-teachers.comp
                 </div>
               </div>
               <div class="class-actions">
-                <a [routerLink]="['/classes', c._id]" class="btn btn-ghost btn-sm" (click)="$event.stopPropagation()">
+                <a *appHasPermission="'class:update'" [routerLink]="['/classes', c._id]" class="btn btn-ghost btn-sm" (click)="$event.stopPropagation()">
                   ✏️ Edit
                 </a>
                 <button class="expand-btn" [class.rotated]="expandedClass === c._id">
@@ -131,7 +132,7 @@ import { SectionSubjectTeachersComponent } from './section-subject-teachers.comp
                           } @else {
                             <span class="unassigned">Not assigned</span>
                           }
-                          <button class="btn btn-ghost btn-sm" (click)="openAssignModal(c, s)">
+                          <button *appHasPermission="['class-assignment:create', 'class-assignment:update']" class="btn btn-ghost btn-sm" (click)="openAssignModal(c, s)">
                             {{ getAssignmentForSection(c._id, s.name) ? 'Change' : 'Assign' }}
                           </button>
                         </div>
@@ -152,23 +153,23 @@ import { SectionSubjectTeachersComponent } from './section-subject-teachers.comp
                               <span class="unassigned">No subjects</span>
                             }
                           </div>
-                          <button class="btn btn-ghost btn-sm" (click)="openSubjectTeachersModal(c, s)">
+                          <button *appHasPermission="'teacher:update'" class="btn btn-ghost btn-sm" (click)="openSubjectTeachersModal(c, s)">
                             Manage
                           </button>
                         </div>
 
                         <!-- Section Actions -->
                         <div class="section-actions">
-                          <a [routerLink]="['/students']" [queryParams]="{classId: c._id, section: s.name}" class="action-link">
+                          <a *appHasPermission="'student:view'" [routerLink]="['/students']" [queryParams]="{classId: c._id, section: s.name}" class="action-link">
                             👨‍🎓 Students
                           </a>
-                          <a [routerLink]="['/enrollments']" [queryParams]="{classId: c._id, section: s.name}" class="action-link">
+                          <a *appHasPermission="'enrollment:view'" [routerLink]="['/enrollments']" [queryParams]="{classId: c._id, section: s.name}" class="action-link">
                             📋 Enrollments
                           </a>
-                          <a [routerLink]="['/exams']" [queryParams]="{classId: c._id, section: s.name}" class="action-link">
+                          <a *appHasPermission="'exam:view'" [routerLink]="['/exams']" [queryParams]="{classId: c._id, section: s.name}" class="action-link">
                             📝 Exams
                           </a>
-                          <a [routerLink]="['/attendance']" [queryParams]="{classId: c._id, section: s.name}" class="action-link">
+                          <a *appHasPermission="'attendance:view'" [routerLink]="['/attendance']" [queryParams]="{classId: c._id, section: s.name}" class="action-link">
                             ✅ Attendance
                           </a>
                         </div>
@@ -178,7 +179,7 @@ import { SectionSubjectTeachersComponent } from './section-subject-teachers.comp
                 } @else {
                   <div class="no-sections">
                     <p>No sections in this class. Add sections to organize students.</p>
-                    <a [routerLink]="['/classes', c._id]" class="btn btn-secondary btn-sm">+ Add Sections</a>
+                    <a *appHasPermission="'class:update'" [routerLink]="['/classes', c._id]" class="btn btn-secondary btn-sm">+ Add Sections</a>
                   </div>
                 }
               </div>

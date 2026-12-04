@@ -7,6 +7,7 @@ import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration, ChartData } from 'chart.js';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import {
   StudentPerformanceInsights,
   StudentPerformanceInsightsComponent,
@@ -81,6 +82,7 @@ interface AnalyticsData {
     RouterLink,
     FormsModule,
     TranslateModule,
+    HasPermissionDirective,
     BaseChartDirective,
     StudentPerformanceInsightsComponent,
   ],
@@ -108,7 +110,7 @@ interface AnalyticsData {
         <p>No examination results have been entered for this student yet.</p>
         <p class="text-muted">Analytics will be available once results are entered for completed exams.</p>
         <div class="empty-actions">
-          <a routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
+          <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
           <a [routerLink]="['/students', studentId]" class="btn btn-secondary">View Student Profile</a>
         </div>
       </div>

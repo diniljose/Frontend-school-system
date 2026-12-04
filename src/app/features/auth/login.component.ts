@@ -1555,6 +1555,6 @@ export class LoginComponent {
     
     // Reload auth state and navigate via Angular router (avoids full page reload)
     this.auth.loadUser();
-    this.router.navigate(['/dashboard']);
+    this.router.navigateByUrl(this.auth.defaultRoute());
   }
 }

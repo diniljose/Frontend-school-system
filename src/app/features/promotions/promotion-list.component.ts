@@ -6,15 +6,16 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ClassModel, Promotion } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-promotion-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.promotions' | translate }}</h1><p>Promote students to next class</p></div>
-      <button class="btn btn-primary" (click)="openPromoteModal()">+ Bulk Promote</button>
+      <button *appHasPermission="'promotion:create'" class="btn btn-primary" (click)="openPromoteModal()">+ Bulk Promote</button>
     </div>
 
     <div class="card">
@@ -67,7 +68,7 @@ import { ClassModel, Promotion } from '../../core/models';
             </div>
             <div class="form-actions">
               <button type="button" class="btn btn-secondary" (click)="closePromoteModal()">Cancel</button>
-              <button type="submit" class="btn btn-primary" [disabled]="saving()">
+              <button *appHasPermission="'promotion:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
                 @if (saving()) { <span class="spinner"></span> }
                 Promote Students
               </button>

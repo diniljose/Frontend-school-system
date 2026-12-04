@@ -43,8 +43,17 @@ export class CommandPaletteService {
     commands.push(
       { id: 'action-logout', label: 'Sign Out', icon: 'log-out', category: 'Account', action: () => { this.auth.logout(); this.close(); }, keywords: ['logout', 'sign out', 'exit'] },
       { id: 'action-theme', label: 'Toggle Dark Mode', icon: 'moon', category: 'Preferences', action: () => { this.close(); }, keywords: ['dark', 'light', 'theme', 'mode'] },
-      { id: 'action-profile', label: 'My Profile', icon: 'user', category: 'Account', action: () => { this.router.navigate(['/settings/profile']); this.close(); }, keywords: ['profile', 'account'] },
     );
+    if (this.auth.hasPermission('settings:view')) {
+      commands.push({
+        id: 'action-profile',
+        label: 'My Profile',
+        icon: 'user',
+        category: 'Account',
+        action: () => { this.router.navigate(['/settings/profile']); this.close(); },
+        keywords: ['profile', 'account'],
+      });
+    }
 
     return commands;
   }

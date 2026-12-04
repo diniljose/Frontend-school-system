@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 interface Role {
   _id: string;
@@ -25,14 +26,14 @@ interface PermissionModule {
 @Component({
   selector: 'app-roles',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>🔐 Roles & Permissions</h1>
         <p>Create custom roles with granular access control for your school staff</p>
       </div>
-      <button class="btn btn-primary" (click)="openAddModal()">
+      <button *appHasPermission="'role:create'" class="btn btn-primary" (click)="openAddModal()">
         <span class="btn-icon">+</span> Create Role
       </button>
     </div>
@@ -93,11 +94,11 @@ interface PermissionModule {
                 <button class="btn btn-ghost btn-sm" (click)="viewRole(role)">
                   <span>👁️</span> View
                 </button>
-                <button class="btn btn-ghost btn-sm" (click)="editRole(role)">
+                <button *appHasPermission="'role:update'" class="btn btn-ghost btn-sm" (click)="editRole(role)">
                   <span>✏️</span> Edit
                 </button>
                 @if (!role.isSystemRole) {
-                  <button class="btn btn-ghost btn-sm btn-danger" (click)="deleteRole(role._id)">
+                  <button *appHasPermission="'role:delete'" class="btn btn-ghost btn-sm btn-danger" (click)="deleteRole(role._id)">
                     <span>🗑️</span> Delete
                   </button>
                 }
@@ -108,7 +109,7 @@ interface PermissionModule {
               <div class="empty-icon">🎭</div>
               <h3>No Roles Defined</h3>
               <p>Get started by initializing the default roles for your school</p>
-              <button class="btn btn-primary" (click)="initializeDefaults()">
+              <button *appHasPermission="'role:create'" class="btn btn-primary" (click)="initializeDefaults()">
                 Initialize Default Roles
               </button>
             </div>
@@ -235,11 +236,11 @@ interface PermissionModule {
               {{ modalMode() === 'view' ? 'Close' : 'Cancel' }}
             </button>
             @if (modalMode() !== 'view') {
-              <button class="btn btn-primary" (click)="saveRole()" [disabled]="saving()">
+              <button *appHasPermission="editingRole() ? 'role:update' : 'role:create'" class="btn btn-primary" (click)="saveRole()" [disabled]="saving()">
                 {{ saving() ? 'Saving...' : (editingRole() ? 'Update Role' : 'Create Role') }}
               </button>
             } @else {
-              <button class="btn btn-primary" (click)="editRole(editingRole()!)">
+              <button *appHasPermission="'role:update'" class="btn btn-primary" (click)="editRole(editingRole()!)">
                 Edit Role
               </button>
             }

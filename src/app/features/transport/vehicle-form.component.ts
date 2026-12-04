@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-vehicle-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ isEdit() ? 'Edit Vehicle' : 'Add Vehicle' }}</h1></div>
@@ -29,7 +30,7 @@ import { ToastService } from '../../core/services/toast.service';
       </div>
       <div class="form-actions">
         <a routerLink="/transport" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary" [disabled]="saving()">{{ isEdit() ? 'Update' : 'Create' }}</button>
+        <button *appHasPermission="isEdit() ? 'transport:update' : 'transport:create'" type="submit" class="btn btn-primary" [disabled]="saving()">{{ isEdit() ? 'Update' : 'Create' }}</button>
       </div>
     </form>
   `,

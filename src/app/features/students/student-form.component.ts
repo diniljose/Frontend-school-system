@@ -6,11 +6,12 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Student, ClassModel, AcademicYear } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 @Component({
   selector: 'app-student-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -131,7 +132,7 @@ import { Student, ClassModel, AcademicYear } from '../../core/models';
 
       <div class="form-actions">
         <a routerLink="/students" class="btn btn-secondary">Cancel</a>
-        <button type="submit" class="btn btn-primary" [disabled]="saving()">
+        <button *appHasPermission="isEdit() ? 'student:update' : 'student:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
           @if (saving()) { <span class="spinner"></span> }
           {{ isEdit() ? 'Update Student' : 'Create Student' }}
         </button>

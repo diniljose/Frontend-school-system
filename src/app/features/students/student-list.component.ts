@@ -4,8 +4,10 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Student, ClassModel, AcademicYear } from '../../core/models';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 interface StudentActionOption {
   action: string;
@@ -28,7 +30,7 @@ interface StudentStatusOption {
 @Component({
   selector: 'app-student-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule],
+  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -37,24 +39,24 @@ interface StudentStatusOption {
       </div>
       <div class="header-actions">
         @if (selectedIds.length > 0) {
-          <div class="dropdown">
+          <div *appHasPermission="['student:update', 'enrollment:bulk']" class="dropdown">
             <button class="btn btn-success" (click)="showBulkActionMenu = !showBulkActionMenu">
               ⚡ Bulk Actions ({{ selectedIds.length }}) ▾
             </button>
             @if (showBulkActionMenu) {
               <div class="dropdown-menu" (click)="showBulkActionMenu = false">
-                <div class="dropdown-item" (click)="openBulkEnroll()">📋 Enroll in Class</div>
-                <div class="dropdown-item" (click)="openBulkAction('promote')">⬆️ Promote</div>
-                <div class="dropdown-item" (click)="openBulkAction('pass')">✅ Mark as Passed</div>
-                <div class="dropdown-item" (click)="openBulkAction('fail')">❌ Mark as Failed</div>
-                <div class="dropdown-item" (click)="openBulkAction('retain')">🔄 Retain</div>
+                <div *appHasPermission="'enrollment:bulk'" class="dropdown-item" (click)="openBulkEnroll()">📋 Enroll in Class</div>
+                <div *appHasPermission="'student:update'" class="dropdown-item" (click)="openBulkAction('promote')">⬆️ Promote</div>
+                <div *appHasPermission="'student:update'" class="dropdown-item" (click)="openBulkAction('pass')">✅ Mark as Passed</div>
+                <div *appHasPermission="'student:update'" class="dropdown-item" (click)="openBulkAction('fail')">❌ Mark as Failed</div>
+                <div *appHasPermission="'student:update'" class="dropdown-item" (click)="openBulkAction('retain')">🔄 Retain</div>
                 <div class="dropdown-divider"></div>
-                <div class="dropdown-item text-danger" (click)="openBulkAction('withdraw')">🚪 Withdraw</div>
+                <div *appHasPermission="'student:update'" class="dropdown-item text-danger" (click)="openBulkAction('withdraw')">🚪 Withdraw</div>
               </div>
             }
           </div>
         }
-        <button class="btn btn-primary" routerLink="/students/new">+ Add Student</button>
+        <button *appHasPermission="'student:create'" class="btn btn-primary" routerLink="/students/new">+ Add Student</button>
       </div>
     </div>
 
@@ -121,7 +123,7 @@ interface StudentStatusOption {
           <table class="data-table">
             <thead>
               <tr>
-                <th class="th-check">
+                <th *appHasPermission="['student:update', 'enrollment:bulk']" class="th-check">
                   <input type="checkbox" [checked]="isAllSelected()" (change)="toggleSelectAll()" title="Select all on this page" />
                 </th>
                 <th>Student</th>
@@ -139,8 +141,8 @@ interface StudentStatusOption {
                 <tr
                   class="selection-row"
                   [class.selected-row]="isSelected(student._id)"
-                  (click)="toggleSelectionFromRow($event, student._id)">
-                  <td class="td-check">
+                  (click)="canSelectStudents() && toggleSelectionFromRow($event, student._id)">
+                  <td *appHasPermission="['student:update', 'enrollment:bulk']" class="td-check">
                     <input type="checkbox" [checked]="isSelected(student._id)" (click)="$event.stopPropagation()" (change)="toggleSelect(student._id)" />
                   </td>
                   <td data-label="Student">
@@ -165,8 +167,8 @@ interface StudentStatusOption {
                   <td data-label="Actions">
                     <div class="action-btns">
                       <a [routerLink]="['/students', student._id]" class="btn btn-ghost btn-sm" title="View Details">👁️</a>
-                      <a [routerLink]="['/students', student._id, 'edit']" class="btn btn-ghost btn-sm" title="Edit">✏️</a>
-                      <div class="dropdown action-dropdown">
+                      <a *appHasPermission="'student:update'" [routerLink]="['/students', student._id, 'edit']" class="btn btn-ghost btn-sm" title="Edit">✏️</a>
+                      <div *appHasPermission="'student:update'" class="dropdown action-dropdown">
                         <button class="btn btn-ghost btn-sm" (click)="toggleActionMenu(student._id, $event)" title="Actions">⋯</button>
                         @if (openActionMenuId === student._id) {
                           <div class="dropdown-menu" [style.top.px]="dropdownPosition.top" [style.left.px]="dropdownPosition.left">
@@ -185,7 +187,7 @@ interface StudentStatusOption {
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="9" class="empty-state">No students found</td></tr>
+                <tr><td [attr.colspan]="canSelectStudents() ? 9 : 8" class="empty-state">No students found</td></tr>
               }
             </tbody>
           </table>
@@ -193,7 +195,7 @@ interface StudentStatusOption {
 
         <!-- Footer: Pagination + bulk hint -->
         <div class="table-footer">
-          @if (students().length > 0 && selectedIds.length === 0) {
+          @if (students().length > 0 && selectedIds.length === 0 && canSelectStudents()) {
             <div class="bulk-hint">💡 Click anywhere on a student row to select it for bulk actions. Links and action buttons remain unchanged.</div>
           }
           @if (totalPages() > 1) {
@@ -460,11 +462,11 @@ interface StudentStatusOption {
             }
             <button class="btn btn-secondary" (click)="showBulkModal = false">Cancel</button>
             @if (bulkStep < 3) {
-              <button class="btn btn-primary" (click)="nextBulkStep()" [disabled]="!canProceedBulk()">
+              <button *appHasPermission="'student:update'" class="btn btn-primary" (click)="nextBulkStep()" [disabled]="!canProceedBulk()">
                 Next →
               </button>
             } @else {
-              <button class="btn btn-success" (click)="submitBulkEnroll()" [disabled]="bulkSaving()">
+              <button *appHasPermission="'enrollment:bulk'" class="btn btn-success" (click)="submitBulkEnroll()" [disabled]="bulkSaving()">
                 @if (bulkSaving()) { <span class="spinner"></span> }
                 Enroll {{ selectedIds.length }} Students
               </button>
@@ -626,6 +628,7 @@ interface StudentStatusOption {
 })
 export class StudentListComponent implements OnInit {
   private api = inject(ApiService);
+  private auth = inject(AuthService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
 
@@ -799,12 +802,14 @@ export class StudentListComponent implements OnInit {
   isSelected(id: string): boolean { return this.selectedIds.includes(id); }
 
   toggleSelect(id: string): void {
+    if (!this.canSelectStudents()) return;
     const idx = this.selectedIds.indexOf(id);
     if (idx >= 0) this.selectedIds.splice(idx, 1);
     else this.selectedIds.push(id);
   }
 
   toggleSelectionFromRow(event: MouseEvent, studentId: string): void {
+    if (!this.canSelectStudents()) return;
     const target = event.target as Element | null;
     if (
       !target ||
@@ -821,6 +826,7 @@ export class StudentListComponent implements OnInit {
   }
 
   toggleSelectAll(): void {
+    if (!this.canSelectStudents()) return;
     if (this.isAllSelected()) {
       // Deselect all on this page
       const pageIds = new Set(this.students().map(s => s._id));
@@ -830,6 +836,10 @@ export class StudentListComponent implements OnInit {
       const currentIds = new Set(this.selectedIds);
       this.students().forEach(s => { if (!currentIds.has(s._id)) this.selectedIds.push(s._id); });
     }
+  }
+
+  canSelectStudents(): boolean {
+    return this.auth.hasPermission('student:update') || this.auth.hasPermission('enrollment:bulk');
   }
 
   clearSelection(): void { this.selectedIds = []; }

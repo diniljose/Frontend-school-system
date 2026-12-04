@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 // Event Type options
 const EVENT_TYPES = [
@@ -60,11 +61,11 @@ interface Event {
 @Component({
   selector: 'app-event-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>📅 Event Management</h1><p>Organize and manage school events, assign teachers and students</p></div>
-      <button class="btn btn-primary" (click)="openModal()">+ Add Event</button>
+      <button *appHasPermission="'event:create'" class="btn btn-primary" (click)="openModal()">+ Add Event</button>
     </div>
 
     <!-- Filters -->
@@ -152,8 +153,8 @@ interface Event {
             </div>
             <div class="event-actions">
               <button class="btn btn-ghost btn-sm" (click)="viewEvent(event)">👁️ View</button>
-              <button class="btn btn-ghost btn-sm" (click)="editEvent(event)">✏️ Edit</button>
-              <button class="btn btn-ghost btn-sm" (click)="manageParticipants(event)">👥 Participants</button>
+              <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="editEvent(event)">✏️ Edit</button>
+              <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="manageParticipants(event)">👥 Participants</button>
             </div>
           </div>
         } @empty {
@@ -161,7 +162,7 @@ interface Event {
             <div class="empty-icon">📅</div>
             <h3>No Events Found</h3>
             <p>Create your first event to get started</p>
-            <button class="btn btn-primary" (click)="openModal()">+ Add Event</button>
+            <button *appHasPermission="'event:create'" class="btn btn-primary" (click)="openModal()">+ Add Event</button>
           </div>
         }
       }
@@ -294,7 +295,7 @@ interface Event {
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="closeModal()">Cancel</button>
-            <button class="btn btn-primary" (click)="saveEvent()" [disabled]="saving()">
+            <button *appHasPermission="editingEvent ? 'event:update' : 'event:create'" class="btn btn-primary" (click)="saveEvent()" [disabled]="saving()">
               @if (saving()) { <span class="spinner"></span> }
               {{ editingEvent ? 'Update Event' : 'Create Event' }}
             </button>
@@ -337,7 +338,7 @@ interface Event {
                         <span class="name">{{ t.firstName || 'Teacher' }} {{ t.lastName || '' }}</span>
                         <span class="email">{{ t.email || '' }}</span>
                       </div>
-                      <button class="btn btn-ghost btn-sm" (click)="removeTeacher(t)">✕</button>
+                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeTeacher(t)">✕</button>
                     </div>
                   } @empty {
                     <div class="no-participants">No teachers assigned yet</div>
@@ -376,7 +377,7 @@ interface Event {
                       <button class="btn btn-ghost btn-sm leader-btn" (click)="toggleLeader(s)" [class.is-leader]="isLeader(s)" title="Toggle Leader">
                         {{ isLeader(s) ? '⭐' : '☆' }}
                       </button>
-                      <button class="btn btn-ghost btn-sm" (click)="removeStudent(s)">✕</button>
+                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeStudent(s)">✕</button>
                     </div>
                   } @empty {
                     <div class="no-participants">No students assigned yet</div>
@@ -399,7 +400,7 @@ interface Event {
                         <span class="name">{{ l.firstName || 'Leader' }} {{ l.lastName || '' }}</span>
                         <span class="role">{{ l.leaderRole || 'Team Leader' }}</span>
                       </div>
-                      <button class="btn btn-ghost btn-sm" (click)="removeLeader(l)">✕</button>
+                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeLeader(l)">✕</button>
                     </div>
                   } @empty {
                     <div class="no-participants">No leaders assigned. Mark students as leaders from the Students tab.</div>
@@ -410,7 +411,7 @@ interface Event {
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="closeParticipantsModal()">Close</button>
-            <button class="btn btn-primary" (click)="saveParticipants()" [disabled]="savingParticipants()">
+            <button *appHasPermission="'event:update'" class="btn btn-primary" (click)="saveParticipants()" [disabled]="savingParticipants()">
               @if (savingParticipants()) { <span class="spinner"></span> }
               Save Changes
             </button>
@@ -477,7 +478,7 @@ interface Event {
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="closeViewModal()">Close</button>
-            <button class="btn btn-primary" (click)="closeViewModal(); editEvent(selectedEvent!)">Edit Event</button>
+            <button *appHasPermission="'event:update'" class="btn btn-primary" (click)="closeViewModal(); editEvent(selectedEvent!)">Edit Event</button>
           </div>
         </div>
       </div>

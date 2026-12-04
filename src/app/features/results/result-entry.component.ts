@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { ToastService } from '../../core/services/toast.service';
 
 interface ExamScheduleSubject {
@@ -73,7 +74,7 @@ interface StudentMark {
 @Component({
   selector: 'app-result-entry',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -328,7 +329,7 @@ interface StudentMark {
               <button class="btn btn-secondary" (click)="resetChanges()" [disabled]="getModifiedCount() === 0">
                 Reset Changes
               </button>
-              <button class="btn btn-primary" (click)="saveMarks()" [disabled]="saving() || getModifiedCount() === 0">
+              <button *appHasPermission="'result:create'" class="btn btn-primary" (click)="saveMarks()" [disabled]="saving() || getModifiedCount() === 0">
                 @if (saving()) {
                   <span class="spinner"></span> Saving...
                 } @else {

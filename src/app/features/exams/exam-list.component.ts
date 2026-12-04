@@ -5,16 +5,17 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { Exam } from '../../core/models';
 
 @Component({
   selector: 'app-exam-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule],
+  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>📝 {{ 'nav.exams' | translate }}</h1><p>Schedule and manage examinations</p></div>
-      <button class="btn btn-primary" routerLink="/exams/new">+ Create Exam</button>
+      <button *appHasPermission="'exam:create'" class="btn btn-primary" routerLink="/exams/new">+ Create Exam</button>
     </div>
 
     <!-- Filters and Tabs -->
@@ -127,9 +128,9 @@ import { Exam } from '../../core/models';
               <a [routerLink]="['/exams', exam._id]" class="btn btn-ghost btn-sm">✏️ Edit</a>
               <a [routerLink]="['/exams', exam._id, 'schedule']" class="btn btn-ghost btn-sm">📅 Schedule</a>
               @if (isCompleted(exam)) {
-                <a [routerLink]="['/results/entry']" [queryParams]="{examId: exam._id}" class="btn btn-primary btn-sm">📝 Enter Marks</a>
+                <a *appHasPermission="'result:create'" [routerLink]="['/results/entry']" [queryParams]="{examId: exam._id}" class="btn btn-primary btn-sm">📝 Enter Marks</a>
               }
-              <button class="btn btn-ghost btn-sm text-danger" (click)="delete(exam._id)">🗑️ Delete</button>
+              <button *appHasPermission="'exam:delete'" class="btn btn-ghost btn-sm text-danger" (click)="delete(exam._id)">🗑️ Delete</button>
             </div>
           </div>
         } @empty { 
@@ -137,7 +138,7 @@ import { Exam } from '../../core/models';
             <span class="empty-icon">📝</span>
             <h3>No exams found</h3>
             <p>{{ activeTab() === 'all' ? 'Create your first exam to get started.' : 'No exams in this category.' }}</p>
-            <button class="btn btn-primary" routerLink="/exams/new">+ Create Exam</button>
+            <button *appHasPermission="'exam:create'" class="btn btn-primary" routerLink="/exams/new">+ Create Exam</button>
           </div>
         }
       </div>
