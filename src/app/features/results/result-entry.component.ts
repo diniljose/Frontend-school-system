@@ -12,7 +12,26 @@ interface ExamScheduleSubject {
   date: string;
   maxMarks: number;
   passingMarks: number;
+  assessmentComponents: AssessmentComponentMark[];
   status: string;
+}
+
+interface AssessmentComponentMark {
+  name: string;
+  category: string;
+  maxMarks: number;
+  obtainedMarks: number | null;
+}
+
+interface EntrySubject {
+  subjectId: string;
+  subjectName: string;
+  maxMarks: number;
+  passingMarks: number;
+  obtainedMarks: number | null;
+  assessmentComponents: AssessmentComponentMark[];
+  grade: string;
+  isPassed: boolean | null;
 }
 
 interface ClassSchedule {
@@ -43,15 +62,7 @@ interface StudentMark {
   rollNumber: string;
   photo?: string;
   resultId: string | null;
-  subjects: {
-    subjectId: string;
-    subjectName: string;
-    maxMarks: number;
-    passingMarks: number;
-    obtainedMarks: number | null;
-    grade: string;
-    isPassed: boolean | null;
-  }[];
+  subjects: EntrySubject[];
   totalMarks: number | null;
   obtainedMarks: number | null;
   percentage: number | null;
@@ -221,35 +232,73 @@ interface StudentMark {
                     @if (!selectedSubjectId) {
                       @for (sub of student.subjects; track sub.subjectId; let j = $index) {
                         <td class="marks-col">
-                          <input 
-                            type="number" 
-                            class="marks-input"
-                            [class.pass]="isPass(sub)"
-                            [class.fail]="isFail(sub)"
-                            [min]="0" 
-                            [max]="sub.maxMarks"
-                            [value]="sub.obtainedMarks ?? ''"
-                            (input)="updateMark(i, j, $event)"
-                            placeholder="-">
+                          @if (sub.assessmentComponents.length) {
+                            <div class="component-inputs">
+                              @for (component of sub.assessmentComponents; track component.name; let k = $index) {
+                                <label>
+                                  {{ component.name }} ({{ component.maxMarks }})
+                                  <input
+                                    type="number"
+                                    class="marks-input"
+                                    [min]="0"
+                                    [max]="component.maxMarks"
+                                    [value]="component.obtainedMarks ?? ''"
+                                    (input)="updateComponentMark(i, j, k, $event)"
+                                    placeholder="-">
+                                </label>
+                              }
+                              <small>Total: {{ sub.obtainedMarks ?? '-' }} / {{ sub.maxMarks }}</small>
+                            </div>
+                          } @else {
+                            <input
+                              type="number"
+                              class="marks-input"
+                              [class.pass]="isPass(sub)"
+                              [class.fail]="isFail(sub)"
+                              [min]="0"
+                              [max]="sub.maxMarks"
+                              [value]="sub.obtainedMarks ?? ''"
+                              (input)="updateMark(i, j, $event)"
+                              placeholder="-">
+                          }
                         </td>
                       }
                       <td class="total-col">{{ calculateStudentTotal(student) }}</td>
                       <td>{{ calculateStudentPercentage(student) }}%</td>
                       <td><span class="badge" [class]="getGradeBadge(calculateStudentGrade(student))">{{ calculateStudentGrade(student) }}</span></td>
                     } @else {
-                      @for (sub of student.subjects; track sub.subjectId) {
+                      @for (sub of student.subjects; track sub.subjectId; let j = $index) {
                         @if (sub.subjectId === selectedSubjectId) {
                           <td class="marks-col">
-                            <input 
-                              type="number" 
-                              class="marks-input wide"
-                              [class.pass]="isPass(sub)"
-                              [class.fail]="isFail(sub)"
-                              [min]="0" 
-                              [max]="sub.maxMarks"
-                              [value]="sub.obtainedMarks ?? ''"
-                              (input)="updateMarkForSubject(i, sub.subjectId, $event)"
-                              placeholder="Enter marks">
+                            @if (sub.assessmentComponents.length) {
+                              <div class="component-inputs">
+                                @for (component of sub.assessmentComponents; track component.name; let k = $index) {
+                                  <label>
+                                    {{ component.name }} ({{ component.maxMarks }})
+                                    <input
+                                      type="number"
+                                      class="marks-input wide"
+                                      [min]="0"
+                                      [max]="component.maxMarks"
+                                      [value]="component.obtainedMarks ?? ''"
+                                      (input)="updateComponentMark(i, j, k, $event)"
+                                      placeholder="Enter marks">
+                                  </label>
+                                }
+                                <small>Total: {{ sub.obtainedMarks ?? '-' }} / {{ sub.maxMarks }}</small>
+                              </div>
+                            } @else {
+                              <input
+                                type="number"
+                                class="marks-input wide"
+                                [class.pass]="isPass(sub)"
+                                [class.fail]="isFail(sub)"
+                                [min]="0"
+                                [max]="sub.maxMarks"
+                                [value]="sub.obtainedMarks ?? ''"
+                                (input)="updateMarkForSubject(i, sub.subjectId, $event)"
+                                placeholder="Enter marks">
+                            }
                           </td>
                           <td>{{ sub.passingMarks }}</td>
                           <td>
@@ -399,6 +448,10 @@ interface StudentMark {
     .marks-input:focus { outline: none; border-color: var(--primary); }
     .marks-input.pass { background: rgba(34, 197, 94, 0.1); border-color: #22c55e; }
     .marks-input.fail { background: rgba(239, 68, 68, 0.1); border-color: #ef4444; }
+    .component-inputs { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; white-space: normal; }
+    .component-inputs label { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; font-size: 11px; }
+    .component-inputs .marks-input { width: 72px; }
+    .component-inputs small { color: var(--text-secondary); font-weight: 600; }
     
     .total-col { font-weight: 600; }
     
@@ -446,7 +499,7 @@ export class ResultEntryComponent implements OnInit {
     exam: any;
     classId: string;
     section: string;
-    subjects: any[];
+    subjects: EntrySubject[];
     students: StudentMark[];
     totalStudents: number;
     resultsEntered: number;
@@ -580,6 +633,44 @@ export class ResultEntryComponent implements OnInit {
     this.studentsData.set({ ...data });
   }
 
+  updateComponentMark(
+    studentIndex: number,
+    subjectIndex: number,
+    componentIndex: number,
+    event: Event,
+  ): void {
+    const input = event.target as HTMLInputElement;
+    const value = input.value === '' ? null : parseFloat(input.value);
+    const data = this.studentsData();
+    if (!data) return;
+
+    const student = data.students[studentIndex];
+    const subject = student.subjects[subjectIndex];
+    const component = subject.assessmentComponents[componentIndex];
+    if (!component) return;
+
+    if (value !== null && (value < 0 || value > component.maxMarks)) {
+      this.toast.warning(
+        `Marks for ${component.name} must be between 0 and ${component.maxMarks}`,
+      );
+      input.value = component.obtainedMarks?.toString() ?? '';
+      return;
+    }
+
+    component.obtainedMarks = value;
+    subject.obtainedMarks = subject.assessmentComponents.every(
+      (assessmentComponent) => assessmentComponent.obtainedMarks !== null,
+    )
+      ? subject.assessmentComponents.reduce(
+          (total, assessmentComponent) =>
+            total + (assessmentComponent.obtainedMarks || 0),
+          0,
+        )
+      : null;
+    this.modifiedStudents.add(student.studentId);
+    this.studentsData.set({ ...data });
+  }
+
   updateMarkForSubject(studentIndex: number, subjectId: string, event: Event): void {
     const input = event.target as HTMLInputElement;
     const value = input.value === '' ? null : parseFloat(input.value);
@@ -673,7 +764,13 @@ export class ResultEntryComponent implements OnInit {
           .filter(s => s.obtainedMarks !== null)
           .map(s => ({
             subjectId: s.subjectId,
-            obtainedMarks: s.obtainedMarks!
+            obtainedMarks: s.obtainedMarks!,
+            componentMarks: s.assessmentComponents.length
+              ? s.assessmentComponents.map((component) => ({
+                  name: component.name,
+                  obtainedMarks: component.obtainedMarks!,
+                }))
+              : undefined,
           }))
       }))
       .filter(m => m.subjects.length > 0);

@@ -4,7 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
-import { Subject } from '../../core/models';
+import {
+  AssessmentComponent,
+  AssessmentScheme,
+  ClassModel,
+  Subject,
+} from '../../core/models';
 
 // Subject types matching backend enum
 const SUBJECT_TYPES = [
@@ -17,6 +22,31 @@ const SUBJECT_TYPES = [
   { value: 'activity', label: 'Activity', description: 'Extra-curricular activities', icon: '🎨' },
   { value: 'sports', label: 'Sports', description: 'Physical education & sports', icon: '⚽' },
 ];
+
+const ASSESSMENT_CATEGORIES: { value: AssessmentComponent['category']; label: string }[] = [
+  { value: 'theory', label: 'Theory' },
+  { value: 'assignment', label: 'Assignment' },
+  { value: 'lab', label: 'Lab / practical' },
+  { value: 'internal', label: 'Internal' },
+  { value: 'external', label: 'External' },
+  { value: 'other', label: 'Other' },
+];
+
+interface ClassSchemeForm {
+  classId: string;
+  customize: boolean;
+  components: AssessmentComponent[];
+  passingMarks: number;
+}
+
+interface SubjectForm {
+  name: string;
+  code: string;
+  type: string;
+  classes: string[];
+  assessmentScheme: AssessmentScheme;
+  classAssessmentSchemes: ClassSchemeForm[];
+}
 
 @Component({
   selector: 'app-subject-list',
@@ -125,9 +155,189 @@ const SUBJECT_TYPES = [
                 </div>
               </div>
 
+              <section class="assessment-section">
+                <div class="assessment-heading">
+                  <div>
+                    <h3>Assessment setup</h3>
+                    <p class="form-hint">This default applies to every class unless you customize a class below.</p>
+                  </div>
+                </div>
+
+                <label class="form-label">Classes that teach this subject</label>
+                @if (classes().length === 0) {
+                  <p class="form-hint">No classes found. You can save the default setup now and assign classes later.</p>
+                } @else {
+                  <div class="class-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="selectAllClasses()">Select all</button>
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="clearClasses()">Clear</button>
+                  </div>
+                  <div class="class-choice-grid">
+                    @for (classItem of classes(); track classItem._id) {
+                      <label class="class-choice">
+                        <input
+                          type="checkbox"
+                          [checked]="isClassSelected(classItem._id)"
+                          (change)="toggleClass(classItem._id)"
+                        />
+                        <span>{{ classItem.name }}</span>
+                      </label>
+                    }
+                  </div>
+                }
+
+                <div class="assessment-components">
+                  <div class="assessment-subheading">
+                    <div>
+                      <strong>Default components</strong>
+                      <span class="form-hint">Add theory, assignments, lab work, or other parts.</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="addComponent(form.assessmentScheme.components)">
+                      + Add component
+                    </button>
+                  </div>
+                  @for (component of form.assessmentScheme.components; track $index; let componentIndex = $index) {
+                    <div class="assessment-component-row">
+                      <input
+                        class="form-input"
+                        [(ngModel)]="component.name"
+                        [name]="'defaultComponentName' + componentIndex"
+                        placeholder="e.g. Written exam"
+                        aria-label="Assessment component name"
+                        required
+                      />
+                      <select
+                        class="form-select"
+                        [(ngModel)]="component.category"
+                        [name]="'defaultComponentCategory' + componentIndex"
+                        aria-label="Assessment component type"
+                      >
+                        @for (category of assessmentCategories; track category.value) {
+                          <option [value]="category.value">{{ category.label }}</option>
+                        }
+                      </select>
+                      <label class="mark-input">
+                        <span>Max marks</span>
+                        <input
+                          class="form-input"
+                          type="number"
+                          min="0"
+                          step="0.5"
+                          [(ngModel)]="component.maxMarks"
+                          [name]="'defaultComponentMarks' + componentIndex"
+                          required
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm text-danger"
+                        (click)="removeComponent(form.assessmentScheme.components, componentIndex)"
+                        [disabled]="form.assessmentScheme.components.length <= 1"
+                        aria-label="Remove assessment component"
+                      >✕</button>
+                    </div>
+                  }
+                  <div class="assessment-summary">
+                    <span>Total maximum: <strong>{{ getTotalMarks(form.assessmentScheme.components) }}</strong></span>
+                    <label class="passing-marks">
+                      Passing marks
+                      <input
+                        class="form-input"
+                        type="number"
+                        min="0"
+                        [max]="getTotalMarks(form.assessmentScheme.components)"
+                        [(ngModel)]="form.assessmentScheme.passingMarks"
+                        name="defaultPassingMarks"
+                        required
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                @for (classScheme of form.classAssessmentSchemes; track classScheme.classId; let classIndex = $index) {
+                  <div class="class-override">
+                    <label class="override-toggle">
+                      <input
+                        type="checkbox"
+                        [(ngModel)]="classScheme.customize"
+                        [name]="'customizeClass' + classIndex"
+                        (change)="toggleClassCustomization(classScheme)"
+                      />
+                      <span><strong>{{ getClassName(classScheme.classId) }}</strong> uses custom marks</span>
+                    </label>
+                    @if (classScheme.customize) {
+                      <div class="assessment-components override-components">
+                        <div class="assessment-subheading">
+                          <span class="form-hint">These marks replace the default for this class only.</span>
+                          <button type="button" class="btn btn-secondary btn-sm" (click)="addComponent(classScheme.components)">
+                            + Add component
+                          </button>
+                        </div>
+                        @for (component of classScheme.components; track $index; let componentIndex = $index) {
+                          <div class="assessment-component-row">
+                            <input
+                              class="form-input"
+                              [(ngModel)]="component.name"
+                              [name]="'class' + classIndex + 'ComponentName' + componentIndex"
+                              placeholder="e.g. Lab work"
+                              aria-label="Class assessment component name"
+                              required
+                            />
+                            <select
+                              class="form-select"
+                              [(ngModel)]="component.category"
+                              [name]="'class' + classIndex + 'ComponentCategory' + componentIndex"
+                              aria-label="Class assessment component type"
+                            >
+                              @for (category of assessmentCategories; track category.value) {
+                                <option [value]="category.value">{{ category.label }}</option>
+                              }
+                            </select>
+                            <label class="mark-input">
+                              <span>Max marks</span>
+                              <input
+                                class="form-input"
+                                type="number"
+                                min="0"
+                                step="0.5"
+                                [(ngModel)]="component.maxMarks"
+                                [name]="'class' + classIndex + 'ComponentMarks' + componentIndex"
+                                required
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-sm text-danger"
+                              (click)="removeComponent(classScheme.components, componentIndex)"
+                              [disabled]="classScheme.components.length <= 1"
+                              aria-label="Remove class assessment component"
+                            >✕</button>
+                          </div>
+                        }
+                        <div class="assessment-summary">
+                          <span>Total maximum: <strong>{{ getTotalMarks(classScheme.components) }}</strong></span>
+                          <label class="passing-marks">
+                            Passing marks
+                            <input
+                              class="form-input"
+                              type="number"
+                              min="0"
+                              [max]="getTotalMarks(classScheme.components)"
+                              [(ngModel)]="classScheme.passingMarks"
+                              [name]="'classPassingMarks' + classIndex"
+                              required
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
+              </section>
+
               <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" (click)="cancelForm()">Cancel</button>
-                <button type="submit" class="btn btn-primary" [disabled]="!form.name || !form.code || !form.type">
+                <button type="submit" class="btn btn-primary" [disabled]="!form.name || !form.code || !form.type || saving()">
+                  @if (saving()) { <span class="spinner"></span> }
                   {{ editId() ? 'Update Subject' : 'Create Subject' }}
                 </button>
               </div>
@@ -400,7 +610,7 @@ const SUBJECT_TYPES = [
 
     /* Modal Styles */
     .modal-content {
-      max-width: 640px;
+      max-width: 820px;
       width: 100%;
     }
 
@@ -464,6 +674,111 @@ const SUBJECT_TYPES = [
       font-size: var(--text-xs);
       color: var(--text-muted);
       margin-top: var(--space-1);
+    }
+
+    .assessment-section {
+      margin-top: var(--space-6);
+      padding: var(--space-4);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      background: var(--bg-muted);
+    }
+
+    .assessment-heading h3 {
+      margin: 0;
+      font-size: var(--text-base);
+    }
+
+    .assessment-heading p {
+      margin: var(--space-1) 0 var(--space-4);
+    }
+
+    .class-actions, .assessment-subheading, .assessment-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .class-actions {
+      justify-content: flex-start;
+      margin-bottom: var(--space-2);
+    }
+
+    .class-choice-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-bottom: var(--space-4);
+    }
+
+    .class-choice, .override-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: var(--space-2) var(--space-3);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      cursor: pointer;
+    }
+
+    .assessment-components {
+      margin-top: var(--space-4);
+      padding: var(--space-3);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+    }
+
+    .assessment-subheading {
+      margin-bottom: var(--space-3);
+    }
+
+    .assessment-component-row {
+      display: grid;
+      grid-template-columns: minmax(140px, 1fr) minmax(120px, 0.8fr) minmax(110px, 0.55fr) auto;
+      align-items: end;
+      gap: var(--space-2);
+      margin-bottom: var(--space-2);
+    }
+
+    .mark-input {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+    }
+
+    .assessment-summary {
+      justify-content: flex-end;
+      padding-top: var(--space-3);
+      margin-top: var(--space-3);
+      border-top: 1px solid var(--border-color);
+    }
+
+    .passing-marks {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: var(--text-sm);
+    }
+
+    .passing-marks .form-input {
+      width: 90px;
+    }
+
+    .class-override {
+      margin-top: var(--space-3);
+    }
+
+    .override-toggle {
+      width: 100%;
+    }
+
+    .override-components {
+      margin-left: var(--space-4);
     }
 
     /* Type Selector */
@@ -642,6 +957,15 @@ const SUBJECT_TYPES = [
         grid-template-columns: 1fr;
       }
 
+      .assessment-component-row {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .assessment-summary {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
       .modal-content {
         margin: var(--space-4);
         max-height: calc(100vh - var(--space-8));
@@ -682,14 +1006,18 @@ export class SubjectListComponent implements OnInit {
   
   loading = signal(true);
   subjects = signal<Subject[]>([]);
+  classes = signal<ClassModel[]>([]);
   showForm = signal(false);
   editId = signal<string | null>(null);
-  form: any = { name: '', code: '', type: 'core' };
+  saving = signal(false);
+  form: SubjectForm = this.createEmptyForm();
   
   subjectTypes = SUBJECT_TYPES;
+  assessmentCategories = ASSESSMENT_CATEGORIES;
 
   ngOnInit(): void {
     this.load();
+    this.loadClasses();
   }
 
   load(): void {
@@ -705,28 +1033,108 @@ export class SubjectListComponent implements OnInit {
   }
 
   openForm(): void {
-    this.form = { name: '', code: '', type: 'core' };
+    this.form = this.createEmptyForm();
     this.editId.set(null);
     this.showForm.set(true);
   }
 
   edit(s: Subject): void {
-    this.form = { name: s.name, code: s.code, type: s.type || 'core' };
+    const components = this.copyComponents(
+      s.assessmentScheme?.components || [
+        {
+          name: 'Written exam',
+          category: 'theory',
+          maxMarks: Number(s.maxMarks ?? 100),
+        },
+      ],
+    );
+    const selectedClassIds = (s.classes || []).map((classItem) =>
+      typeof classItem === 'string' ? classItem : classItem._id,
+    );
+    const savedOverrides = new Map(
+      (s.classAssessmentSchemes || []).map((scheme) => [
+        typeof scheme.class === 'string' ? scheme.class : scheme.class._id,
+        scheme,
+      ]),
+    );
+    this.form = {
+      name: s.name,
+      code: s.code || '',
+      type: s.type || 'core',
+      classes: selectedClassIds,
+      assessmentScheme: {
+        components,
+        passingMarks: Number(
+          s.assessmentScheme?.passingMarks ?? (s.passingMarks || 40),
+        ),
+      },
+      classAssessmentSchemes: selectedClassIds.map((classId) => {
+        const saved = savedOverrides.get(classId);
+        return {
+          classId,
+          customize: !!saved,
+          components: this.copyComponents(saved?.components || components),
+          passingMarks: Number(
+            saved?.passingMarks ??
+              s.assessmentScheme?.passingMarks ??
+              (s.passingMarks || 40),
+          ),
+        };
+      }),
+    };
     this.editId.set(s._id);
     this.showForm.set(true);
   }
 
   cancelForm(): void {
-    this.form = { name: '', code: '', type: 'core' };
+    this.form = this.createEmptyForm();
     this.editId.set(null);
+    this.saving.set(false);
     this.showForm.set(false);
   }
 
   onSubmit(): void {
+    const defaultTotal = this.getTotalMarks(this.form.assessmentScheme.components);
+    if (!this.isValidScheme(this.form.assessmentScheme, defaultTotal)) {
+      this.toast.error('Check the default component names, maximum marks, and passing marks.');
+      return;
+    }
+
+    const invalidClassScheme = this.form.classAssessmentSchemes.find(
+      (scheme) =>
+        scheme.customize &&
+        !this.isValidScheme(scheme, this.getTotalMarks(scheme.components)),
+    );
+    if (invalidClassScheme) {
+      this.toast.error(`Check the assessment marks for ${this.getClassName(invalidClassScheme.classId)}.`);
+      return;
+    }
+
+    this.saving.set(true);
     const payload = { 
       name: this.form.name, 
       code: this.form.code.toUpperCase(), 
-      type: this.form.type 
+      type: this.form.type,
+      classes: this.form.classes,
+      maxMarks: defaultTotal,
+      passingMarks: Number(this.form.assessmentScheme.passingMarks),
+      assessmentScheme: {
+        components: this.form.assessmentScheme.components.map((component) => ({
+          ...component,
+          maxMarks: Number(component.maxMarks),
+        })),
+        passingMarks: Number(this.form.assessmentScheme.passingMarks),
+      },
+      classAssessmentSchemes: this.form.classAssessmentSchemes
+        .filter((scheme) => scheme.customize)
+        .map((scheme) => ({
+          classId: scheme.classId,
+          components: scheme.components.map((component) => ({
+            ...component,
+            maxMarks: Number(component.maxMarks),
+          })),
+          passingMarks: Number(scheme.passingMarks),
+        })),
     };
     const obs = this.editId() 
       ? this.api.patch(`/subjects/${this.editId()}`, payload) 
@@ -738,8 +1146,125 @@ export class SubjectListComponent implements OnInit {
         this.cancelForm();
         this.load();
       },
-      error: (err) => this.toast.error(err?.error?.message || 'Operation failed')
+      error: (err) => {
+        this.saving.set(false);
+        this.toast.error(err?.error?.message || 'Operation failed');
+      }
     });
+  }
+
+  loadClasses(): void {
+    this.api.get<any>('/classes', { limit: 1000 }).subscribe({
+      next: (res) => {
+        const data = res.data?.data || res.data?.items || res.data || [];
+        this.classes.set(Array.isArray(data) ? data : []);
+      },
+      error: (err) => this.toast.error(err?.error?.message || 'Failed to load classes'),
+    });
+  }
+
+  isClassSelected(classId: string): boolean {
+    return this.form.classes.includes(classId);
+  }
+
+  toggleClass(classId: string): void {
+    if (this.isClassSelected(classId)) {
+      this.form.classes = this.form.classes.filter((id) => id !== classId);
+      this.form.classAssessmentSchemes = this.form.classAssessmentSchemes.filter(
+        (scheme) => scheme.classId !== classId,
+      );
+      return;
+    }
+    this.form.classes = [...this.form.classes, classId];
+    this.form.classAssessmentSchemes = [
+      ...this.form.classAssessmentSchemes,
+      {
+        classId,
+        customize: false,
+        components: this.copyComponents(this.form.assessmentScheme.components),
+        passingMarks: Number(this.form.assessmentScheme.passingMarks),
+      },
+    ];
+  }
+
+  selectAllClasses(): void {
+    this.classes().forEach((classItem) => {
+      if (!this.isClassSelected(classItem._id)) {
+        this.toggleClass(classItem._id);
+      }
+    });
+  }
+
+  clearClasses(): void {
+    this.form.classes = [];
+    this.form.classAssessmentSchemes = [];
+  }
+
+  toggleClassCustomization(scheme: ClassSchemeForm): void {
+    if (scheme.customize) {
+      scheme.components = this.copyComponents(this.form.assessmentScheme.components);
+      scheme.passingMarks = Number(this.form.assessmentScheme.passingMarks);
+    }
+  }
+
+  addComponent(components: AssessmentComponent[]): void {
+    components.push({ name: '', category: 'other', maxMarks: 0 });
+  }
+
+  removeComponent(components: AssessmentComponent[], index: number): void {
+    if (components.length > 1) {
+      components.splice(index, 1);
+    }
+  }
+
+  getTotalMarks(components: AssessmentComponent[]): number {
+    return components.reduce((total, component) => total + (Number(component.maxMarks) || 0), 0);
+  }
+
+  getClassName(classId: string): string {
+    return this.classes().find((classItem) => classItem._id === classId)?.name || 'Selected class';
+  }
+
+  private createEmptyForm(): SubjectForm {
+    return {
+      name: '',
+      code: '',
+      type: 'core',
+      classes: [],
+      assessmentScheme: {
+        components: [{ name: 'Written exam', category: 'theory', maxMarks: 100 }],
+        passingMarks: 40,
+      },
+      classAssessmentSchemes: [],
+    };
+  }
+
+  private copyComponents(components: AssessmentComponent[]): AssessmentComponent[] {
+    return components.map((component) => ({
+      name: component.name,
+      category: component.category || 'other',
+      maxMarks: Number(component.maxMarks),
+    }));
+  }
+
+  private isValidScheme(
+    scheme: { components: AssessmentComponent[]; passingMarks: number },
+    totalMarks: number,
+  ): boolean {
+    const names = scheme.components.map((component) => component.name.trim().toLowerCase());
+    const passingMarks = Number(scheme.passingMarks);
+    return (
+      scheme.components.length > 0 &&
+      names.every(Boolean) &&
+      new Set(names).size === names.length &&
+      scheme.components.every((component) =>
+        Number.isFinite(Number(component.maxMarks)) && Number(component.maxMarks) >= 0,
+      ) &&
+      totalMarks > 0 &&
+      Number.isFinite(passingMarks) &&
+      passingMarks >= 0 &&
+      passingMarks <= totalMarks
+    );
   }
 
   delete(id: string): void {

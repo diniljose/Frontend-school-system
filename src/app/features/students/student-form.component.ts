@@ -90,7 +90,7 @@ import { Student, ClassModel, AcademicYear } from '../../core/models';
         </div>
         <div class="form-group">
           <label>Academic Year {{ isEdit() ? '' : '*' }}</label>
-          <select class="form-select" [(ngModel)]="selectedAcademicYear" name="academicYear" (change)="onAcademicYearChange()">
+          <select class="form-select" [(ngModel)]="selectedAcademicYear" name="academicYear" (change)="onAcademicYearChange()" [required]="!isEdit()">
             <option value="">Select Academic Year</option>
             @for (ay of academicYears(); track ay._id) {
               <option [value]="ay._id">{{ ay.name }} {{ ay.isCurrent ? '(Current)' : '' }}</option>
@@ -101,14 +101,14 @@ import { Student, ClassModel, AcademicYear } from '../../core/models';
       <div class="grid grid-3">
         <div class="form-group">
           <label>Class {{ isEdit() ? '' : '*' }}</label>
-          <select class="form-select" [(ngModel)]="selectedClass" name="class" (change)="onClassChange()">
+          <select class="form-select" [(ngModel)]="selectedClass" name="class" (change)="onClassChange()" [required]="!isEdit()">
             <option value="">Select Class</option>
             @for (c of classes(); track c._id) { <option [value]="c._id">{{ c.name }}</option> }
           </select>
         </div>
         <div class="form-group">
           <label>Section {{ !isEdit() && classHasSections() ? '*' : classHasSections() ? '' : '(no sections)' }}</label>
-          <select class="form-select" [(ngModel)]="selectedSection" name="section" [disabled]="!classHasSections()">
+          <select class="form-select" [(ngModel)]="selectedSection" name="section" [disabled]="!classHasSections()" [required]="!isEdit() && classHasSections()">
             @if (classHasSections()) {
               <option value="">Select Section</option>
               @for (s of availableSections(); track s) { <option [value]="s">{{ s }}</option> }
@@ -235,6 +235,17 @@ export class StudentFormComponent implements OnInit {
   }
 
   onSubmit(): void {
+    if (!this.isEdit()) {
+      if (!this.selectedClass || !this.selectedAcademicYear) {
+        this.toast.error('Select both an academic year and class before creating the student.');
+        return;
+      }
+      if (this.classHasSections() && !this.selectedSection) {
+        this.toast.error('Select a section for the selected class.');
+        return;
+      }
+    }
+
     this.saving.set(true);
 
     // Build clean payload with only DTO-valid fields
@@ -249,9 +260,11 @@ export class StudentFormComponent implements OnInit {
     if (this.student.admissionNumber) payload.admissionNumber = this.student.admissionNumber;
     if (this.student.rollNumber) payload.rollNumber = this.student.rollNumber;
     if (this.student.address) payload.address = typeof this.student.address === 'string' ? { street: this.student.address } : this.student.address;
-    if (this.selectedClass) payload.currentClass = this.selectedClass;
-    if (this.selectedSection) payload.currentSection = this.selectedSection;
-    if (this.selectedAcademicYear) payload.currentAcademicYear = this.selectedAcademicYear;
+    if (this.isEdit()) {
+      if (this.selectedClass) payload.currentClass = this.selectedClass;
+      if (this.selectedSection) payload.currentSection = this.selectedSection;
+      if (this.selectedAcademicYear) payload.currentAcademicYear = this.selectedAcademicYear;
+    }
 
     const obs = this.isEdit()
       ? this.api.patch(`/students/${this.student._id}`, payload)
@@ -275,14 +288,17 @@ export class StudentFormComponent implements OnInit {
                 this.saving.set(false);
                 this.router.navigate(['/students']);
               },
-              error: () => {
-                this.toast.success('Student created (enrollment may need manual setup)');
+              error: (err) => {
+                const reason = err?.error?.message?.join?.(', ') || err?.error?.message;
+                this.toast.warning(
+                  `Student was created, but enrollment failed${reason ? `: ${reason}` : '. Complete enrollment from the Enrollments page.'}`,
+                );
                 this.saving.set(false);
                 this.router.navigate(['/students']);
               }
             });
           } else {
-            this.toast.success('Student created');
+            this.toast.warning('Student was created, but enrollment could not start because its ID was missing.');
             this.saving.set(false);
             this.router.navigate(['/students']);
           }

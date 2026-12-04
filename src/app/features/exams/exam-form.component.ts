@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
-import { ClassModel } from '../../core/models';
+import { ClassModel, Subject } from '../../core/models';
 
 interface ExamScheduleItem {
   _id?: string;
@@ -155,14 +155,14 @@ interface ExamScheduleItem {
                   <span>-</span>
                   <input type="time" class="form-input" [(ngModel)]="item.endTime" [name]="'schedEnd'+i" required />
                 </div>
-                <select class="form-select" [(ngModel)]="item.subject" [name]="'schedSubj'+i" required>
+                <select class="form-select" [(ngModel)]="item.subject" [name]="'schedSubj'+i" (ngModelChange)="onScheduleSubjectChange(i)" required>
                   <option value="">Subject</option>
                   @for (s of subjects(); track s._id) {
                     <option [value]="s._id">{{ s.name }}</option>
                   }
                 </select>
                 @if (selectedClasses().length > 1) {
-                  <select class="form-select" [(ngModel)]="item.class" [name]="'schedClass'+i" required>
+                  <select class="form-select" [(ngModel)]="item.class" [name]="'schedClass'+i" (ngModelChange)="onScheduleClassChange(i)" required>
                     <option value="">Class</option>
                     @for (c of selectedClassObjects(); track c._id) {
                       <option [value]="c._id">{{ c.name }}</option>
@@ -178,8 +178,8 @@ interface ExamScheduleItem {
                   </select>
                 }
                 <div class="marks-inputs">
-                  <input type="number" class="form-input" [(ngModel)]="item.maxMarks" [name]="'schedMax'+i" placeholder="Max" min="0" />
-                  <input type="number" class="form-input" [(ngModel)]="item.passingMarks" [name]="'schedPass'+i" placeholder="Pass" min="0" />
+                  <input type="number" class="form-input" [(ngModel)]="item.maxMarks" [name]="'schedMax'+i" placeholder="Max" min="0" title="Starts from the subject's assessment setup for this class. You can adjust it for this exam." />
+                  <input type="number" class="form-input" [(ngModel)]="item.passingMarks" [name]="'schedPass'+i" placeholder="Pass" min="0" title="Starts from the subject's assessment setup for this class. You can adjust it for this exam." />
                 </div>
                 <input type="text" class="form-input" [(ngModel)]="item.room" [name]="'schedRoom'+i" placeholder="Room" />
                 <button type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeScheduleItem(i)">🗑️</button>
@@ -330,7 +330,7 @@ export class ExamFormComponent implements OnInit {
   isEdit = signal(false);
   saving = signal(false);
   classes = signal<ClassModel[]>([]);
-  subjects = signal<any[]>([]);
+  subjects = signal<Subject[]>([]);
   academicYears = signal<any[]>([]);
   selectedClasses = signal<string[]>([]);
   selectedSections = signal<string[]>([]);
@@ -492,6 +492,46 @@ export class ExamFormComponent implements OnInit {
       room: '',
     };
     this.schedule.set([...this.schedule(), newItem]);
+  }
+
+  onScheduleSubjectChange(index: number): void {
+    this.applyAssessmentDefaults(index);
+  }
+
+  onScheduleClassChange(index: number): void {
+    this.applyAssessmentDefaults(index);
+  }
+
+  private applyAssessmentDefaults(index: number): void {
+    const item = this.schedule()[index];
+    if (!item?.subject) {
+      return;
+    }
+
+    const subject = this.subjects().find((entry) => entry._id === item.subject);
+    if (!subject) {
+      return;
+    }
+
+    const classScheme = (subject.classAssessmentSchemes || []).find(
+      (scheme) => this.getId(scheme.class) === item.class,
+    );
+    const scheme = classScheme || subject.assessmentScheme;
+    if (scheme?.components?.length) {
+      item.maxMarks = scheme.components.reduce(
+        (total, component) => total + Number(component.maxMarks || 0),
+        0,
+      );
+      item.passingMarks = Number(scheme.passingMarks || 0);
+    } else {
+      item.maxMarks = Number(subject.maxMarks ?? 100);
+      item.passingMarks = Number(subject.passingMarks ?? 40);
+    }
+    this.schedule.set([...this.schedule()]);
+  }
+
+  private getId(value: string | ClassModel): string {
+    return typeof value === 'string' ? value : value._id;
   }
 
   removeScheduleItem(index: number): void {

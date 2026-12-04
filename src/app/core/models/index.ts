@@ -183,11 +183,29 @@ export interface Subject {
   name: string;
   code?: string;
   type?: string;
-  class?: string | ClassModel;
+  classes?: Array<string | ClassModel>;
   teacher?: string | Teacher;
   periodsPerWeek?: number;
   maxMarks?: number;
+  passingMarks?: number;
+  assessmentScheme?: AssessmentScheme;
+  classAssessmentSchemes?: ClassAssessmentScheme[];
   school?: string;
+}
+
+export interface AssessmentComponent {
+  name: string;
+  category: 'theory' | 'assignment' | 'lab' | 'internal' | 'external' | 'other';
+  maxMarks: number;
+}
+
+export interface AssessmentScheme {
+  components: AssessmentComponent[];
+  passingMarks: number;
+}
+
+export interface ClassAssessmentScheme extends AssessmentScheme {
+  class: string | ClassModel;
 }
 
 // ── Academic Year ──
