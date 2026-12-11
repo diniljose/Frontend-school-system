@@ -7,16 +7,17 @@ import { ToastService } from '../../core/services/toast.service';
 import { Transport } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-vehicle-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
-      <div><h1>🚌 Transport</h1><p>Manage vehicles and routes</p></div>
+      <div><h1>Transport</h1><p>Manage vehicles and routes</p></div>
       <div class="header-actions">
-        <a routerLink="/transport/tracking" class="btn btn-secondary">📍 GPS Tracking</a>
-        <a *appHasPermission="'transport:create'" routerLink="/transport/new" class="btn btn-primary">+ Add Vehicle</a>
+        <a routerLink="/transport/tracking" class="btn btn-secondary"><app-icon name="map" [size]="16" /> GPS Tracking</a>
+        <a *appHasPermission="'transport:create'" routerLink="/transport/new" class="btn btn-primary"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Vehicle</a>
       </div>
     </div>
     <div class="card">
@@ -27,7 +28,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
           @for (v of vehicles(); track v._id) {
             <div class="vehicle-card card">
               <div class="vehicle-header">
-                <span class="vehicle-icon">🚌</span>
+                <span class="vehicle-icon"><app-icon name="bus" [size]="18" /></span>
                 <div>
                   <h3>{{ v.vehicleNumber }}</h3>
                   <p class="vehicle-route">{{ v.routeName || 'No route assigned' }}</p>
@@ -38,8 +39,10 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                 <span>👤 {{ v.driver?.name || 'Unassigned' }}</span>
                 <span>📱 {{ v.driver?.phone || '—' }}</span>
                 <span>💺 {{ v.capacity || 0 }} seats</span>
+                <span>🧑‍🎓 {{ v.assignedStudents?.length || 0 }} assigned</span>
               </div>
               <div class="vehicle-actions">
+                <a *appHasPermission="'transport:view'" [routerLink]="['/transport', v._id, 'students']" class="btn btn-primary btn-sm">Manage students</a>
                 <a *appHasPermission="'transport:update'" [routerLink]="['/transport', v._id]" class="btn btn-ghost btn-sm">Edit</a>
                 <button *appHasPermission="'transport:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(v._id)">Delete</button>
               </div>
@@ -72,12 +75,22 @@ export class VehicleListComponent implements OnInit {
   ngOnInit(): void { this.load(); }
   load(): void {
     this.api.get<any>('/transport').subscribe({
-      next: (res) => { this.vehicles.set(res.data || res || []); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      next: (res) => {
+        const data = res?.data?.items || res?.data?.data || res?.data || res;
+        this.vehicles.set(Array.isArray(data) ? data : []);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.toast.error(err?.error?.message || 'Could not load transport routes.');
+      },
     });
   }
   delete(id: string): void {
     if (!confirm('Delete this vehicle?')) return;
-    this.api.delete(`/transport/${id}`).subscribe({ next: () => { this.toast.success('Deleted'); this.load(); } });
+    this.api.delete(`/transport/${id}`).subscribe({
+      next: () => { this.toast.success('Deleted'); this.load(); },
+      error: (err) => this.toast.error(err?.error?.message || 'Could not delete this route. Remove its students first.'),
+    });
   }
 }

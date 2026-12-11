@@ -9,81 +9,21 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { CurrencyService } from '../../core/services/currency.service';
 import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
+import { CommandCenterComponent } from '../../shared/components/command-center.component';
+import { FeeInsightsComponent } from '../../shared/components/fee-insights.component';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { DashboardStats, DashboardStatsApiResponse, UserRole } from '../../core/models';
 
+import { IconComponent } from '../../shared/components/icon.component';
 // Register Chart.js components
 Chart.register(...registerables);
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, SchoolCurrencyPipe, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, SchoolCurrencyPipe, HasPermissionDirective, CommandCenterComponent, FeeInsightsComponent],
   template: `
-    <!-- Modern Dashboard Header -->
-    <div class="dashboard-header">
-      <div class="header-content">
-        <div class="greeting-section">
-          <span class="greeting-badge">{{ getTodayDate() }}</span>
-          <h1 class="greeting-title">{{ getGreeting() }}, <span class="highlight">{{ auth.userName() }}</span> 👋</h1>
-          <p class="greeting-subtitle">{{ getRoleSubtitle() }}</p>
-        </div>
-        <div class="header-actions">
-          @switch (userRole()) {
-            @case ('student') {
-              <button *appHasPermission="'timetable:view'" class="action-btn secondary" routerLink="/timetable">
-                <span class="icon">📅</span>
-                <span>My Timetable</span>
-              </button>
-              <button *appHasPermission="'result:view'" class="action-btn primary" routerLink="/results">
-                <span class="icon">📊</span>
-                <span>My Results</span>
-              </button>
-            }
-            @case ('parent') {
-              <button *appHasPermission="'fee:view'" class="action-btn secondary" routerLink="/fees">
-                <span class="icon">💳</span>
-                <span>Pay Fees</span>
-              </button>
-              <button *appHasPermission="'result:view'" class="action-btn primary" routerLink="/results">
-                <span class="icon">📊</span>
-                <span>View Results</span>
-              </button>
-            }
-            @case ('teacher') {
-              <button *appHasPermission="'attendance:create'" class="action-btn secondary" routerLink="/attendance">
-                <span class="icon">📋</span>
-                <span>Mark Attendance</span>
-              </button>
-              <button *appHasPermission="'result:create'" class="action-btn primary" routerLink="/results/entry">
-                <span class="icon">📝</span>
-                <span>Enter Results</span>
-              </button>
-            }
-            @case ('class_teacher') {
-              <button *appHasPermission="'student:approve'" class="action-btn secondary" routerLink="/pending-students">
-                <span class="icon">👥</span>
-                <span>Pending Students</span>
-              </button>
-              <button *appHasPermission="'attendance:create'" class="action-btn primary" routerLink="/attendance">
-                <span class="icon">📋</span>
-                <span>Mark Attendance</span>
-              </button>
-            }
-            @default {
-              <button *appHasPermission="'report:view'" class="action-btn secondary" routerLink="/reports">
-                <span class="icon">📊</span>
-                <span>Reports</span>
-              </button>
-              <button *appHasPermission="'settings:view'" class="action-btn primary" routerLink="/settings">
-                <span class="icon">⚙️</span>
-                <span>Settings</span>
-              </button>
-            }
-          }
-        </div>
-      </div>
-    </div>
+    <app-command-center [subtitle]="getRoleSubtitle()" />
 
     @if (loading()) {
       <div class="loading-container">
@@ -105,7 +45,7 @@ Chart.register(...registerables);
               <div class="stat-content">
                 <div class="stat-header">
                   <div class="stat-icon-wrapper purple">
-                    <span class="stat-icon">📊</span>
+                    <span class="stat-icon"><app-icon name="results" [size]="22" /></span>
                   </div>
                   <div class="stat-trend" [class.positive]="(studentData()?.attendanceRate || 0) >= 75">
                     {{ getAttendanceStatus() }}
@@ -126,7 +66,7 @@ Chart.register(...registerables);
               <div class="stat-content">
                 <div class="stat-header">
                   <div class="stat-icon-wrapper green">
-                    <span class="stat-icon">🏆</span>
+                    <span class="stat-icon"><app-icon name="star" [size]="22" /></span>
                   </div>
                   <div class="stat-trend positive">
                     {{ studentData()?.gradeStatus || 'View Results' }}
@@ -147,7 +87,7 @@ Chart.register(...registerables);
               <div class="stat-content">
                 <div class="stat-header">
                   <div class="stat-icon-wrapper amber">
-                    <span class="stat-icon">📝</span>
+                    <span class="stat-icon"><app-icon name="exam" [size]="22" /></span>
                   </div>
                   <div class="stat-trend" [class.warning]="(studentData()?.upcomingExams || 0) > 0">
                     {{ (studentData()?.upcomingExams || 0) > 0 ? 'Coming soon' : 'All clear' }}
@@ -168,7 +108,7 @@ Chart.register(...registerables);
               <div class="stat-content">
                 <div class="stat-header">
                   <div class="stat-icon-wrapper rose">
-                    <span class="stat-icon">💳</span>
+                    <span class="stat-icon"><app-icon name="fees" [size]="22" /></span>
                   </div>
                   <div class="stat-trend" [class.positive]="studentData()?.feeStatus === 'Paid'" 
                        [class.negative]="studentData()?.feeStatus === 'Pending'">
@@ -195,7 +135,7 @@ Chart.register(...registerables);
             <div class="dashboard-card schedule-card animate-slide-up" style="--delay:4">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">📅</span>
+                  <span class="title-icon"><app-icon name="calendar" [size]="18" /></span>
                   <h3>Today's Schedule</h3>
                 </div>
                 <a *appHasPermission="'timetable:view'" routerLink="/timetable" class="card-link">View Full →</a>
@@ -223,7 +163,7 @@ Chart.register(...registerables);
                   </div>
                 } @empty {
                   <div class="empty-state">
-                    <span class="empty-icon">🎉</span>
+                    <span class="empty-icon"><app-icon name="sparkles" [size]="34" /></span>
                     <p>No classes scheduled for today!</p>
                     <span class="empty-hint">Enjoy your day off</span>
                   </div>
@@ -235,7 +175,7 @@ Chart.register(...registerables);
             <div class="dashboard-card exams-card animate-slide-up" style="--delay:5">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">📝</span>
+                  <span class="title-icon"><app-icon name="exam" [size]="18" /></span>
                   <h3>Upcoming Exams</h3>
                 </div>
                 <a *appHasPermission="'exam:view'" routerLink="/exams" class="card-link">See All →</a>
@@ -260,7 +200,7 @@ Chart.register(...registerables);
                   </div>
                 } @empty {
                   <div class="empty-state">
-                    <span class="empty-icon">📚</span>
+                    <span class="empty-icon"><app-icon name="book" [size]="34" /></span>
                     <p>No upcoming exams</p>
                     <span class="empty-hint">Focus on your studies</span>
                   </div>
@@ -272,33 +212,33 @@ Chart.register(...registerables);
             <div class="dashboard-card actions-card animate-slide-up" style="--delay:6">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">⚡</span>
+                  <span class="title-icon"><app-icon name="zap" [size]="18" /></span>
                   <h3>Quick Actions</h3>
                 </div>
               </div>
               <div class="quick-actions-grid">
                 <a *appHasPermission="'timetable:view'" routerLink="/timetable" class="quick-action purple">
-                  <span class="action-icon">📅</span>
+                  <span class="action-icon"><app-icon name="calendar" [size]="22" /></span>
                   <span class="action-label">Timetable</span>
                 </a>
                 <a *appHasPermission="'result:view'" routerLink="/results" class="quick-action green">
-                  <span class="action-icon">📊</span>
+                  <span class="action-icon"><app-icon name="results" [size]="22" /></span>
                   <span class="action-label">Results</span>
                 </a>
                 <a *appHasPermission="'attendance:view'" routerLink="/attendance" class="quick-action blue">
-                  <span class="action-icon">📋</span>
+                  <span class="action-icon"><app-icon name="attendance" [size]="22" /></span>
                   <span class="action-label">Attendance</span>
                 </a>
                 <a *appHasPermission="'fee:view'" routerLink="/fees" class="quick-action rose">
-                  <span class="action-icon">💳</span>
+                  <span class="action-icon"><app-icon name="fees" [size]="22" /></span>
                   <span class="action-label">Fees</span>
                 </a>
                 <a *appHasPermission="'notification:view'" routerLink="/notifications" class="quick-action amber">
-                  <span class="action-icon">🔔</span>
+                  <span class="action-icon"><app-icon name="bell" [size]="22" /></span>
                   <span class="action-label">Notices</span>
                 </a>
                 <a *appHasPermission="'event:view'" routerLink="/events" class="quick-action cyan">
-                  <span class="action-icon">🎉</span>
+                  <span class="action-icon"><app-icon name="sparkles" [size]="22" /></span>
                   <span class="action-label">Events</span>
                 </a>
               </div>
@@ -313,7 +253,7 @@ Chart.register(...registerables);
           <!-- Children Overview -->
           <div class="children-overview animate-slide-up">
             <div class="section-header">
-              <h2><span class="section-icon">👨‍👩‍👧‍👦</span> Your Children</h2>
+              <h2><span class="section-icon"><app-icon name="parents" [size]="20" /></span> Your Children</h2>
               <span class="children-count">{{ children()?.length || 0 }} enrolled</span>
             </div>
             
@@ -374,7 +314,7 @@ Chart.register(...registerables);
                 </div>
               } @empty {
                 <div class="empty-state large">
-                  <span class="empty-icon">👨‍👩‍👧‍👦</span>
+                  <span class="empty-icon"><app-icon name="parents" [size]="34" /></span>
                   <h3>No Children Enrolled</h3>
                   <p>Children linked to your account will appear here</p>
                 </div>
@@ -387,7 +327,7 @@ Chart.register(...registerables);
             <div class="dashboard-card animate-slide-up" style="--delay:4">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">💰</span>
+                  <span class="title-icon"><app-icon name="wallet" [size]="18" /></span>
                   <h3>Fee Summary</h3>
                 </div>
                 <a *appHasPermission="'fee:view'" routerLink="/fees" class="card-link">Pay Now →</a>
@@ -400,7 +340,7 @@ Chart.register(...registerables);
                       <span>{{ child.firstName }}</span>
                     </div>
                     <div class="fee-amount" [class.pending]="child.pendingFees > 0" [class.paid]="!child.pendingFees">
-                      {{ child.pendingFees ? ('$' + child.pendingFees + ' Due') : '✓ Paid' }}
+                      {{ child.pendingFees ? ((child.pendingFees | schoolCurrency:'symbol':'1.0-0') + ' due') : 'Paid' }}
                     </div>
                   </div>
                 } @empty {
@@ -412,7 +352,7 @@ Chart.register(...registerables);
             <div class="dashboard-card animate-slide-up" style="--delay:5">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">📅</span>
+                  <span class="title-icon"><app-icon name="calendar" [size]="18" /></span>
                   <h3>Upcoming Events</h3>
                 </div>
                 <a *appHasPermission="'event:view'" routerLink="/events" class="card-link">See All →</a>
@@ -462,9 +402,9 @@ Chart.register(...registerables);
               <div class="stat-content">
                 <div class="stat-header">
                   <div class="stat-icon-wrapper purple">
-                    <span class="stat-icon">🎓</span>
+                    <span class="stat-icon"><app-icon name="students" [size]="22" /></span>
                   </div>
-                  <div class="stat-trend positive">+12% this month</div>
+                  @if (stats()?.activeStudents) { <div class="stat-trend positive">{{ stats()?.activeStudents | number }} active</div> }
                 </div>
                 <div class="stat-body">
                   <span class="stat-value">{{ stats()?.totalStudents | number }}</span>
@@ -478,9 +418,9 @@ Chart.register(...registerables);
               <div class="stat-content">
                 <div class="stat-header">
                   <div class="stat-icon-wrapper green">
-                    <span class="stat-icon">👨‍🏫</span>
+                    <span class="stat-icon"><app-icon name="teacher" [size]="22" /></span>
                   </div>
-                  <div class="stat-trend positive">+3 new</div>
+                  @if (stats()?.activeTeachers) { <div class="stat-trend positive">{{ stats()?.activeTeachers | number }} active</div> }
                 </div>
                 <div class="stat-body">
                   <span class="stat-value">{{ stats()?.totalTeachers | number }}</span>
@@ -494,9 +434,9 @@ Chart.register(...registerables);
               <div class="stat-content">
                 <div class="stat-header">
                   <div class="stat-icon-wrapper amber">
-                    <span class="stat-icon">🏫</span>
+                    <span class="stat-icon"><app-icon name="school" [size]="22" /></span>
                   </div>
-                  <div class="stat-trend neutral">Active</div>
+                  @if (stats()?.activeClasses) { <div class="stat-trend neutral">{{ stats()?.activeClasses | number }} active</div> }
                 </div>
                 <div class="stat-body">
                   <span class="stat-value">{{ stats()?.totalClasses | number }}</span>
@@ -510,13 +450,19 @@ Chart.register(...registerables);
               <div class="stat-content">
                 <div class="stat-header">
                   <div class="stat-icon-wrapper rose">
-                    <span class="stat-icon">💰</span>
+                    <span class="stat-icon"><app-icon name="wallet" [size]="22" /></span>
                   </div>
-                  <div class="stat-trend positive">+8.2%</div>
+                  @if (stats()?.feeMonthChange !== null && stats()?.feeMonthChange !== undefined) {
+                    <div class="stat-trend" [class.positive]="stats()!.feeMonthChange! >= 0" [class.negative]="stats()!.feeMonthChange! < 0"
+                         title="Money received this month vs last month">
+                      {{ stats()!.feeMonthChange! >= 0 ? '+' : '' }}{{ stats()!.feeMonthChange }}%
+                    </div>
+                  }
                 </div>
                 <div class="stat-body">
                   <span class="stat-value">{{ stats()?.totalFeeCollected | schoolCurrency:'symbol':'1.0-0' }}</span>
                   <span class="stat-label">{{ 'dashboard.revenue' | translate }}</span>
+                  <span class="stat-sub">This month {{ (stats()?.feeReceivedThisMonth || 0) | schoolCurrency:'symbol':'1.0-0' }} · Pending {{ (stats()?.totalFeePending || 0) | schoolCurrency:'symbol':'1.0-0' }}</span>
                 </div>
               </div>
             </div>
@@ -527,7 +473,7 @@ Chart.register(...registerables);
             <div class="dashboard-card chart-card animate-slide-up" style="--delay:4">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">📈</span>
+                  <span class="title-icon"><app-icon name="trending" [size]="18" /></span>
                   <h3>Attendance Overview</h3>
                 </div>
                 <div class="chart-filters">
@@ -557,47 +503,8 @@ Chart.register(...registerables);
               </div>
             </div>
 
-            <div class="dashboard-card chart-card animate-slide-up" style="--delay:5">
-              <div class="card-header">
-                <div class="card-title">
-                  <span class="title-icon">💰</span>
-                  <h3>Fee Collection</h3>
-                </div>
-                <div class="chart-filters">
-                  <select class="chart-select" [(ngModel)]="feeChartView" (change)="loadFeeChartData()">
-                    <option value="total">Total Summary</option>
-                    <option value="classwise">Class-wise</option>
-                    <option value="monthly">Monthly Trend</option>
-                  </select>
-                  @if (feeChartView === 'classwise') {
-                    <select class="chart-select" [(ngModel)]="feeClassFilter" (change)="loadFeeChartData()">
-                      <option value="">All Classes</option>
-                      @for (cls of classes(); track cls._id) {
-                        <option [value]="cls._id">{{ cls.name }}</option>
-                      }
-                    </select>
-                  }
-                  <span class="collection-badge">{{ stats()?.feeCollectionRate || 0 }}%</span>
-                </div>
-              </div>
-              <div class="chart-container">
-                <canvas baseChart [datasets]="feeChartData.datasets" [labels]="feeChartData.labels"
-                  [options]="feeChartOptions" type="bar"></canvas>
-              </div>
-              <div class="chart-summary">
-                <div class="summary-item">
-                  <span class="summary-label">Total Collected</span>
-                  <span class="summary-value collected">{{ feeSummary().collected | schoolCurrency:'symbol':'1.0-0' }}</span>
-                </div>
-                <div class="summary-item">
-                  <span class="summary-label">Total Pending</span>
-                  <span class="summary-value pending">{{ feeSummary().pending | schoolCurrency:'symbol':'1.0-0' }}</span>
-                </div>
-                <div class="summary-item">
-                  <span class="summary-label">Total Expected</span>
-                  <span class="summary-value">{{ feeSummary().total | schoolCurrency:'symbol':'1.0-0' }}</span>
-                </div>
-              </div>
+            <div *appHasPermission="'fee:view'" class="dashboard-card chart-card animate-slide-up" style="--delay:5">
+              <app-fee-insights />
             </div>
           </div>
 
@@ -606,23 +513,23 @@ Chart.register(...registerables);
             <div class="dashboard-card animate-slide-up" style="--delay:6">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">🕒</span>
+                  <span class="title-icon"><app-icon name="clock" [size]="18" /></span>
                   <h3>Recent Activities</h3>
                 </div>
                 <a *appHasPermission="'activity-log:view'" routerLink="/activity-logs" class="view-all-link">View All →</a>
               </div>
               <div class="activities-list">
                 @for (activity of recentActivities(); track activity.id) {
-                  <a *appHasPermission="'activity-log:view'" routerLink="/activity-logs" class="activity-item clickable" [class]="'activity-type-' + activity.type">
+                  <a [routerLink]="canViewActivityLogs ? '/activity-logs' : null" class="activity-item" [class.clickable]="canViewActivityLogs" [ngClass]="'activity-type-' + activity.type">
                     <div class="activity-icon-wrapper">
-                      <span>{{ activity.icon }}</span>
+                      <app-icon [name]="activity.icon" [size]="18" />
                     </div>
                     <div class="activity-content">
                       <span class="activity-title">{{ activity.title }}</span>
                       <p class="activity-message">{{ activity.message }}</p>
                       <span class="activity-time">{{ activity.time }}</span>
                     </div>
-                    <span class="activity-arrow">→</span>
+                    @if (canViewActivityLogs) { <span class="activity-arrow"><app-icon name="chevron-right" [size]="16" /></span> }
                   </a>
                 } @empty {
                   <div class="empty-state small">No recent activities</div>
@@ -633,7 +540,7 @@ Chart.register(...registerables);
             <div class="dashboard-card animate-slide-up" style="--delay:7">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">📅</span>
+                  <span class="title-icon"><app-icon name="calendar" [size]="18" /></span>
                   <h3>Upcoming Events</h3>
                 </div>
                 <a *appHasPermission="'event:view'" routerLink="/events" class="view-all-link">View All →</a>
@@ -660,33 +567,33 @@ Chart.register(...registerables);
             <div class="dashboard-card animate-slide-up" style="--delay:8">
               <div class="card-header">
                 <div class="card-title">
-                  <span class="title-icon">⚡</span>
+                  <span class="title-icon"><app-icon name="zap" [size]="18" /></span>
                   <h3>Quick Actions</h3>
                 </div>
               </div>
               <div class="quick-actions-grid small">
                 <a *appHasPermission="'student:create'" routerLink="/students/new" class="quick-action purple">
-                  <span class="action-icon">🎓</span>
+                  <span class="action-icon"><app-icon name="students" [size]="22" /></span>
                   <span class="action-label">Add Student</span>
                 </a>
                 <a *appHasPermission="'student:approve'" routerLink="/pending-students" class="quick-action amber">
-                  <span class="action-icon">👥</span>
+                  <span class="action-icon"><app-icon name="users" [size]="22" /></span>
                   <span class="action-label">Approvals</span>
                 </a>
                 <a *appHasPermission="'teacher:approve'" routerLink="/pending-teachers" class="quick-action green">
-                  <span class="action-icon">👨‍🏫</span>
+                  <span class="action-icon"><app-icon name="teacher" [size]="22" /></span>
                   <span class="action-label">Teachers</span>
                 </a>
                 <a *appHasPermission="'attendance:create'" routerLink="/attendance" class="quick-action blue">
-                  <span class="action-icon">📋</span>
+                  <span class="action-icon"><app-icon name="attendance" [size]="22" /></span>
                   <span class="action-label">Attendance</span>
                 </a>
                 <a *appHasPermission="'exam:create'" routerLink="/exams/new" class="quick-action rose">
-                  <span class="action-icon">📝</span>
+                  <span class="action-icon"><app-icon name="exam" [size]="22" /></span>
                   <span class="action-label">Create Exam</span>
                 </a>
                 <a *appHasPermission="'notification:create'" routerLink="/notifications" class="quick-action cyan">
-                  <span class="action-icon">📣</span>
+                  <span class="action-icon"><app-icon name="megaphone" [size]="22" /></span>
                   <span class="action-label">Notify</span>
                 </a>
               </div>
@@ -705,7 +612,7 @@ Chart.register(...registerables);
           <div class="stat-content">
             <div class="stat-header">
               <div class="stat-icon-wrapper purple">
-                <span class="stat-icon">👨‍🎓</span>
+                <span class="stat-icon"><app-icon name="students" [size]="22" /></span>
               </div>
               <div class="stat-trend neutral">Your Classes</div>
             </div>
@@ -721,7 +628,7 @@ Chart.register(...registerables);
           <div class="stat-content">
             <div class="stat-header">
               <div class="stat-icon-wrapper green">
-                <span class="stat-icon">📊</span>
+                <span class="stat-icon"><app-icon name="results" [size]="22" /></span>
               </div>
               <div class="stat-trend" [class.positive]="teacherData()?.presentToday">
                 {{ teacherData()?.presentToday ?? 0 }} present
@@ -743,7 +650,7 @@ Chart.register(...registerables);
             <div class="stat-content">
               <div class="stat-header">
                 <div class="stat-icon-wrapper amber">
-                  <span class="stat-icon">⏳</span>
+                  <span class="stat-icon"><app-icon name="clock" [size]="22" /></span>
                 </div>
                 <div class="stat-trend" [class.warning]="(teacherData()?.pendingApprovals ?? 0) > 0">
                   {{ (teacherData()?.pendingApprovals ?? 0) > 0 ? 'Needs review' : 'All clear' }}
@@ -761,7 +668,7 @@ Chart.register(...registerables);
             <div class="stat-content">
               <div class="stat-header">
                 <div class="stat-icon-wrapper amber">
-                  <span class="stat-icon">📖</span>
+                  <span class="stat-icon"><app-icon name="book" [size]="22" /></span>
                 </div>
                 <div class="stat-trend neutral">Across classes</div>
               </div>
@@ -778,7 +685,7 @@ Chart.register(...registerables);
           <div class="stat-content">
             <div class="stat-header">
               <div class="stat-icon-wrapper rose">
-                <span class="stat-icon">📝</span>
+                <span class="stat-icon"><app-icon name="exam" [size]="22" /></span>
               </div>
               <div class="stat-trend" [class.warning]="(teacherData()?.pendingEvaluations ?? 0) > 0">
                 {{ (teacherData()?.pendingEvaluations ?? 0) > 0 ? 'Due this week' : 'All done' }}
@@ -797,7 +704,7 @@ Chart.register(...registerables);
         <div class="dashboard-card schedule-card animate-slide-up" style="--delay:4">
           <div class="card-header">
             <div class="card-title">
-              <span class="title-icon">📅</span>
+              <span class="title-icon"><app-icon name="calendar" [size]="18" /></span>
               <h3>Today's Schedule</h3>
             </div>
             <a *appHasPermission="'timetable:view'" routerLink="/timetable" class="card-link">View Full →</a>
@@ -825,7 +732,7 @@ Chart.register(...registerables);
               </div>
             } @empty {
               <div class="empty-state">
-                <span class="empty-icon">🎉</span>
+                <span class="empty-icon"><app-icon name="sparkles" [size]="34" /></span>
                 <p>No classes scheduled for today</p>
               </div>
             }
@@ -835,7 +742,7 @@ Chart.register(...registerables);
         <div class="dashboard-card exams-card animate-slide-up" style="--delay:5">
           <div class="card-header">
             <div class="card-title">
-              <span class="title-icon">📝</span>
+              <span class="title-icon"><app-icon name="exam" [size]="18" /></span>
               <h3>Upcoming Exams</h3>
             </div>
             <a *appHasPermission="'exam:view'" routerLink="/exams" class="card-link">Manage →</a>
@@ -857,7 +764,7 @@ Chart.register(...registerables);
               </div>
             } @empty {
               <div class="empty-state">
-                <span class="empty-icon">📚</span>
+                <span class="empty-icon"><app-icon name="book" [size]="34" /></span>
                 <p>No upcoming exams</p>
               </div>
             }
@@ -869,35 +776,35 @@ Chart.register(...registerables);
       <div class="dashboard-card actions-card full-width animate-slide-up mt-6" style="--delay:6">
         <div class="card-header">
           <div class="card-title">
-            <span class="title-icon">⚡</span>
+            <span class="title-icon"><app-icon name="zap" [size]="18" /></span>
             <h3>Quick Actions</h3>
           </div>
         </div>
         <div class="quick-actions-grid wide">
           <a *appHasPermission="'attendance:create'" routerLink="/attendance" class="quick-action blue">
-            <span class="action-icon">📋</span>
+            <span class="action-icon"><app-icon name="attendance" [size]="22" /></span>
             <span class="action-label">Mark Attendance</span>
           </a>
           <a *appHasPermission="'result:create'" routerLink="/results/entry" class="quick-action purple">
-            <span class="action-icon">📝</span>
+            <span class="action-icon"><app-icon name="exam" [size]="22" /></span>
             <span class="action-label">Enter Marks</span>
           </a>
           @if (userRole() === 'class_teacher') {
             <a *appHasPermission="'student:approve'" routerLink="/pending-students" class="quick-action amber">
-              <span class="action-icon">👥</span>
+              <span class="action-icon"><app-icon name="users" [size]="22" /></span>
               <span class="action-label">Approve Students</span>
             </a>
           }
           <a *appHasPermission="'exam:view'" routerLink="/exams" class="quick-action rose">
-            <span class="action-icon">📅</span>
+            <span class="action-icon"><app-icon name="calendar" [size]="22" /></span>
             <span class="action-label">Schedule Exam</span>
           </a>
           <a *appHasPermission="'notification:create'" routerLink="/notifications" class="quick-action cyan">
-            <span class="action-icon">📣</span>
+            <span class="action-icon"><app-icon name="megaphone" [size]="22" /></span>
             <span class="action-label">Send Notice</span>
           </a>
           <a *appHasPermission="'student:view'" routerLink="/students" class="quick-action green">
-            <span class="action-icon">🎓</span>
+            <span class="action-icon"><app-icon name="students" [size]="22" /></span>
             <span class="action-label">View Students</span>
           </a>
         </div>
@@ -905,6 +812,8 @@ Chart.register(...registerables);
     </ng-template>
   `,
   styles: [`
+    .stat-sub { display: block; margin-top: 4px; font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
+    .stat-trend.negative { color: var(--danger-base); background: color-mix(in srgb, var(--danger-base) 12%, transparent); }
     /* ═══════════════════════════════════════════════════════════════ */
     /* MODERN DASHBOARD STYLES */
     /* ═══════════════════════════════════════════════════════════════ */
@@ -919,9 +828,9 @@ Chart.register(...registerables);
     .dashboard-header {
       margin-bottom: var(--space-8);
       padding: var(--space-6) var(--space-8);
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.1) 0%, rgba(139, 92, 246, 0.05) 100%);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 10%, transparent) 0%, color-mix(in srgb, var(--brand-2) 5%, transparent) 100%);
       border-radius: var(--radius-2xl);
-      border: 1px solid rgba(99, 102, 241, 0.1);
+      border: 1px solid color-mix(in srgb, var(--brand) 10%, transparent);
     }
     .header-content {
       display: flex;
@@ -939,7 +848,7 @@ Chart.register(...registerables);
       display: inline-flex;
       align-items: center;
       padding: var(--space-1) var(--space-3);
-      background: rgba(99, 102, 241, 0.1);
+      background: color-mix(in srgb, var(--brand) 10%, transparent);
       border-radius: var(--radius-full);
       font-size: var(--text-xs);
       font-weight: 500;
@@ -953,7 +862,7 @@ Chart.register(...registerables);
       margin: 0;
     }
     .greeting-title .highlight {
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
@@ -981,13 +890,13 @@ Chart.register(...registerables);
       cursor: pointer;
     }
     .action-btn.primary {
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
       color: white;
-      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.3);
+      box-shadow: 0 4px 14px color-mix(in srgb, var(--brand) 30%, transparent);
     }
     .action-btn.primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4);
+      box-shadow: 0 6px 20px color-mix(in srgb, var(--brand) 40%, transparent);
     }
     .action-btn.secondary {
       background: var(--bg-surface);
@@ -1073,7 +982,7 @@ Chart.register(...registerables);
     .stat-card:hover .stat-glow {
       opacity: 0.25;
     }
-    .gradient-purple .stat-glow { background: #6366f1; }
+    .gradient-purple .stat-glow { background: var(--brand); }
     .gradient-green .stat-glow { background: #10b981; }
     .gradient-amber .stat-glow { background: #f59e0b; }
     .gradient-rose .stat-glow { background: #f43f5e; }
@@ -1099,7 +1008,7 @@ Chart.register(...registerables);
       border-radius: var(--radius-lg);
       font-size: 1.5rem;
     }
-    .stat-icon-wrapper.purple { background: rgba(99, 102, 241, 0.15); }
+    .stat-icon-wrapper.purple { background: color-mix(in srgb, var(--brand) 15%, transparent); }
     .stat-icon-wrapper.green { background: rgba(16, 185, 129, 0.15); }
     .stat-icon-wrapper.amber { background: rgba(245, 158, 11, 0.15); }
     .stat-icon-wrapper.rose { background: rgba(244, 63, 94, 0.15); }
@@ -1126,7 +1035,7 @@ Chart.register(...registerables);
     .stat-value {
       font-size: var(--text-3xl);
       font-weight: 700;
-      font-family: var(--font-mono);
+      font-family: var(--font-heading);
       color: var(--text-primary);
       line-height: 1.2;
     }
@@ -1158,7 +1067,7 @@ Chart.register(...registerables);
       border-radius: var(--radius-full);
       transition: width 1s ease-out;
     }
-    .progress-bar.purple { background: linear-gradient(90deg, #6366f1, #8b5cf6); }
+    .progress-bar.purple { background: linear-gradient(90deg, var(--brand), var(--brand-2)); }
     .progress-bar.green { background: linear-gradient(90deg, #10b981, #34d399); }
     .progress-bar.amber { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
     .progress-bar.rose { background: linear-gradient(90deg, #f43f5e, #fb7185); }
@@ -1256,7 +1165,7 @@ Chart.register(...registerables);
     .timeline-item.current .marker-dot {
       background: var(--color-primary);
       border-color: var(--color-primary);
-      box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.2);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 20%, transparent);
     }
     .timeline-item.completed .marker-dot {
       background: var(--color-success);
@@ -1281,8 +1190,8 @@ Chart.register(...registerables);
       border-radius: var(--radius-lg);
     }
     .timeline-item.current .timeline-content {
-      background: rgba(99, 102, 241, 0.1);
-      border: 1px solid rgba(99, 102, 241, 0.2);
+      background: color-mix(in srgb, var(--brand) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--brand) 20%, transparent);
     }
     .schedule-time {
       font-weight: 600;
@@ -1390,7 +1299,7 @@ Chart.register(...registerables);
       font-size: var(--text-xs);
       font-weight: 600;
       padding: 4px 10px;
-      background: rgba(99, 102, 241, 0.1);
+      background: color-mix(in srgb, var(--brand) 10%, transparent);
       color: var(--color-primary);
       border-radius: var(--radius-full);
     }
@@ -1436,7 +1345,7 @@ Chart.register(...registerables);
       font-weight: 500;
       color: var(--text-primary);
     }
-    .quick-action.purple:hover { background: rgba(99, 102, 241, 0.15); border-color: rgba(99, 102, 241, 0.3); }
+    .quick-action.purple:hover { background: color-mix(in srgb, var(--brand) 15%, transparent); border-color: color-mix(in srgb, var(--brand) 30%, transparent); }
     .quick-action.green:hover { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3); }
     .quick-action.blue:hover { background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.3); }
     .quick-action.amber:hover { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.3); }
@@ -1614,7 +1523,7 @@ Chart.register(...registerables);
       color: #f59e0b;
     }
     .stat-circle.green .stat-value-inner { color: #10b981; }
-    .stat-circle.purple .stat-value-inner { color: #6366f1; }
+    .stat-circle.purple .stat-value-inner { color: var(--brand); }
     .stat-circle.amber .stat-value-inner { color: #f59e0b; }
 
     .child-actions {
@@ -1665,7 +1574,7 @@ Chart.register(...registerables);
       width: 28px;
       height: 28px;
       border-radius: var(--radius-md);
-      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
       color: white;
       display: flex;
       align-items: center;
@@ -1757,7 +1666,7 @@ Chart.register(...registerables);
       font-size: var(--text-xs);
       font-weight: 500;
     }
-    .event-type-badge.type-primary { background: rgba(99, 102, 241, 0.1); color: #6366f1; }
+    .event-type-badge.type-primary { background: color-mix(in srgb, var(--brand) 10%, transparent); color: var(--brand); }
     .event-type-badge.type-warning { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
     .event-type-badge.type-info { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
     .event-type-badge.type-success { background: rgba(16, 185, 129, 0.1); color: #10b981; }
@@ -1827,6 +1736,7 @@ Chart.register(...registerables);
       line-height: 1;
       font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
     }
+    .activity-icon-wrapper { color: var(--brand); }
     .activity-icon-wrapper span {
       display: flex;
       align-items: center;
@@ -1838,12 +1748,12 @@ Chart.register(...registerables);
     }
     /* Activity type colors */
     .activity-type-student_registered .activity-icon-wrapper,
-    .activity-type-STUDENT .activity-icon-wrapper { background: rgba(99, 102, 241, 0.15); }
+    .activity-type-STUDENT .activity-icon-wrapper { background: color-mix(in srgb, var(--brand) 15%, transparent); }
     .activity-type-enrollment .activity-icon-wrapper,
     .activity-type-ENROLLMENT .activity-icon-wrapper { background: rgba(16, 185, 129, 0.15); }
     .activity-type-event_created .activity-icon-wrapper,
     .activity-type-EVENT .activity-icon-wrapper { background: rgba(245, 158, 11, 0.15); }
-    .activity-type-SUBJECT .activity-icon-wrapper { background: rgba(139, 92, 246, 0.15); }
+    .activity-type-SUBJECT .activity-icon-wrapper { background: color-mix(in srgb, var(--brand-2) 15%, transparent); }
     .activity-type-CLASS .activity-icon-wrapper { background: rgba(59, 130, 246, 0.15); }
     .activity-type-TEACHER .activity-icon-wrapper { background: rgba(236, 72, 153, 0.15); }
     .activity-type-EXAM .activity-icon-wrapper { background: rgba(239, 68, 68, 0.15); }
@@ -1930,7 +1840,7 @@ Chart.register(...registerables);
     .summary-value {
       font-size: var(--text-lg);
       font-weight: 600;
-      font-family: var(--font-mono);
+      font-family: var(--font-heading);
     }
     .summary-value.collected {
       color: #10b981;
@@ -2202,20 +2112,27 @@ export class DashboardComponent implements OnInit {
   recentActivities = signal<any[]>([]);
   upcomingEvents = signal<any[]>([]);
 
+  /** Brand colours read from the live theme so charts follow the school's branding. */
+  private brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#0faaa1';
+  private accent = getComputedStyle(document.documentElement).getPropertyValue('--brand-2').trim() || '#f28b5b';
+  private brandA = (a: number) => `color-mix(in srgb, ${this.brand} ${Math.round(a * 100)}%, transparent)`;
+  private gridColor = document.documentElement.classList.contains('dark') ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
+
   attendanceChartData: ChartConfiguration<'line'>['data'] = {
     labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
     datasets: [
       { 
         data: [], 
         label: 'Present %', 
-        borderColor: '#6366f1', 
-        backgroundColor: 'rgba(99,102,241,0.1)', 
+        borderColor: this.brand, 
+        backgroundColor: this.brandA(0.12), 
         fill: true, 
         tension: 0.4,
-        pointBackgroundColor: '#6366f1',
+        pointBackgroundColor: this.brand,
         pointBorderColor: '#fff',
         pointBorderWidth: 2,
-        pointRadius: 4
+        pointRadius: 6,
+        pointHoverRadius: 8
       },
     ]
   };
@@ -2232,7 +2149,7 @@ export class DashboardComponent implements OnInit {
         min: 0, 
         max: 100, 
         ticks: { callback: v => v + '%' },
-        grid: { color: 'rgba(0,0,0,0.05)' }
+        grid: { color: this.gridColor }
       },
       x: {
         grid: { display: false }
@@ -2246,13 +2163,13 @@ export class DashboardComponent implements OnInit {
       { 
         data: [], 
         label: 'Collected', 
-        backgroundColor: '#6366f1',
+        backgroundColor: this.brand,
         borderRadius: 6
       },
       { 
         data: [], 
         label: 'Pending', 
-        backgroundColor: 'rgba(99,102,241,0.2)',
+        backgroundColor: this.brandA(0.22),
         borderRadius: 6
       },
     ]
@@ -2271,7 +2188,7 @@ export class DashboardComponent implements OnInit {
         ticks: { 
           callback: (v) => this.currencyService.formatShort(Number(v))
         },
-        grid: { color: 'rgba(0,0,0,0.05)' }
+        grid: { color: this.gridColor }
       },
       x: {
         grid: { display: false }
@@ -2303,7 +2220,7 @@ export class DashboardComponent implements OnInit {
             ticks: {
               callback: (v: any) => this.currencyService.formatShort(Number(v))
             },
-            grid: { color: 'rgba(0,0,0,0.05)' }
+            grid: { color: this.gridColor }
           },
           x: {
             grid: { display: false }
@@ -2312,6 +2229,9 @@ export class DashboardComponent implements OnInit {
       };
     }
   }
+
+  /** Rows always show; they only link to the full log when the person may open it. */
+  get canViewActivityLogs(): boolean { return this.auth.hasPermission('activity-log:view'); }
 
   ngOnInit(): void {
     this.loadReferenceData();
@@ -2368,7 +2288,7 @@ export class DashboardComponent implements OnInit {
 
   getAvatarGradient(index: number): string {
     const gradients = [
-      'linear-gradient(135deg, #6366f1, #8b5cf6)',
+      `linear-gradient(135deg, ${this.brand}, ${this.accent})`,
       'linear-gradient(135deg, #10b981, #34d399)',
       'linear-gradient(135deg, #f59e0b, #fbbf24)',
       'linear-gradient(135deg, #f43f5e, #fb7185)',
@@ -2461,8 +2381,10 @@ export class DashboardComponent implements OnInit {
           totalParents: apiData?.totalParents || 0,
           attendanceRate: parseFloat(apiData?.attendance?.today?.percentage || apiData?.attendanceRate || '0'),
           feeCollectionRate: parseFloat(apiData?.fees?.thisMonth?.collectionPercentage || apiData?.feeCollectionRate || '0'),
-          totalFeeCollected: apiData?.fees?.thisMonth?.collected || apiData?.totalFeeCollected || 0,
-          totalFeePending: apiData?.fees?.thisMonth?.pending || apiData?.totalFeePending || 0,
+          totalFeeCollected: apiData?.fees?.overall?.collected ?? apiData?.fees?.thisMonth?.collected ?? apiData?.totalFeeCollected ?? 0,
+          totalFeePending: apiData?.fees?.overall?.outstanding ?? apiData?.fees?.thisMonth?.pending ?? apiData?.totalFeePending ?? 0,
+          feeReceivedThisMonth: apiData?.fees?.month?.received ?? 0,
+          feeMonthChange: apiData?.fees?.month?.change ?? null,
           activeTransport: apiData?.activeTransport || 0,
           upcomingExams: apiData?.events?.upcomingCount || apiData?.upcomingExams || 0,
           activeStudents: apiData?.overview?.activeStudents || 0,
@@ -2541,19 +2463,25 @@ export class DashboardComponent implements OnInit {
   }
 
   private loadEvents(): void {
-    this.api.get('/events?limit=5&upcoming=true').subscribe({
+    // "Upcoming" = today (in the user's own time zone) + future + still-running events
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    this.api.get('/events', { limit: 5, upcoming: true, fromDate: midnight.toISOString() }).subscribe({
       next: (res: any) => {
         let rawEvents = res?.data?.items || res?.data?.data || res?.data || [];
         if (!Array.isArray(rawEvents)) rawEvents = [];
+        const today = new Date().toDateString();
         const events = rawEvents.map((e: any) => {
           const date = new Date(e.startDate || e.date);
+          const rawType = String(e.type || 'event');
+          const type = rawType.charAt(0).toUpperCase() + rawType.slice(1).replace(/_/g, ' ');
           return {
             id: e._id,
             day: date.getDate().toString(),
             month: date.toLocaleString('default', { month: 'short' }),
             title: e.title,
-            type: e.type || 'Event',
-            badgeType: e.type === 'Exam' ? 'warning' : e.type === 'Meeting' ? 'info' : 'primary'
+            type: date.toDateString() === today ? `Today · ${type}` : type,
+            badgeType: rawType === 'exam' ? 'warning' : rawType === 'meeting' ? 'info' : rawType === 'holiday' ? 'success' : 'primary'
           };
         });
         this.upcomingEvents.set(events);
@@ -2573,64 +2501,22 @@ export class DashboardComponent implements OnInit {
           const timestamp = new Date(a.timestamp || a.createdAt || new Date());
           const timeAgo = this.getTimeAgo(timestamp);
           
-          // Map backend icon names to emoji icons
-          const iconMap: Record<string, string> = {
-            // Action names
-            'create': '➕',
-            'add_circle': '➕',
-            'update': '✏️',
-            'edit': '✏️',
-            'delete': '🗑️',
-            'login': '🔐',
-            'logout': '🚪',
-            'password_change': '🔑',
-            'password_reset': '🔑',
-            'role_change': '👥',
-            'permission_change': '🔒',
-            'fee_payment': '💰',
-            'payment': '💰',
-            'attendance_mark': '✔️',
-            'result_publish': '📊',
-            'grade': '📊',
-            'promotion': '⬆️',
-            'transfer': '↔️',
-            'notification_send': '🔔',
-            'notification': '🔔',
-            'settings_change': '⚙️',
-            'settings': '⚙️',
-            'export': '📥',
-            'bulk_operation': '📦',
-            'person_add': '👤',
-            'school': '🏫',
-            'event': '📅',
-            'assignment': '📝',
-            'add': '➕',
-            'check': '✅',
-            'book': '📚',
-            'class': '🏛️',
-            'user': '👤',
-          };
-
-          // Map entity types to icons
+          // Map entity / action to a line icon
           const entityIconMap: Record<string, string> = {
-            'STUDENT': '🎓',
-            'TEACHER': '👨‍🏫',
-            'SUBJECT': '📚',
-            'CLASS': '🏛️',
-            'EXAM': '📝',
-            'FEE': '💰',
-            'RESULT': '📊',
-            'ATTENDANCE': '📋',
-            'EVENT': '📅',
-            'ENROLLMENT': '✅',
-            'USER': '👤',
-            'SYSTEM': '⚙️',
+            STUDENT: 'students', TEACHER: 'teacher', SUBJECT: 'book', CLASS: 'classes', EXAM: 'exam',
+            FEE: 'wallet', RESULT: 'results', ATTENDANCE: 'attendance', EVENT: 'calendar', ENROLLMENT: 'user-check',
+            USER: 'user', SYSTEM: 'settings', PARENT: 'parents', TRANSPORT: 'bus', NOTIFICATION: 'bell', TIMETABLE: 'clock',
           };
-          
-          const entityType = a.entityType || a.type || '';
-          const actionOrIcon = a.action || a.icon || '';
-          const icon = entityIconMap[entityType.toUpperCase()] || iconMap[actionOrIcon.toLowerCase()] || iconMap[a.icon] || '📌';
-          
+          const actionIconMap: Record<string, string> = {
+            create: 'plus', update: 'edit', delete: 'trash', login: 'logout', logout: 'logout',
+            password_change: 'shield', password_reset: 'shield', role_change: 'users', permission_change: 'shield',
+            fee_payment: 'wallet', attendance_mark: 'attendance', result_publish: 'results', promotion: 'trending',
+            transfer: 'shuffle', notification_send: 'bell', settings_change: 'settings', export: 'download', bulk_operation: 'layers',
+          };
+          const entityType = String(a.entityType || a.resource || a.type || '');
+          const action = String(a.action || '').toLowerCase();
+          const icon = entityIconMap[entityType.toUpperCase()] || actionIconMap[action] || 'sparkles';
+
           return {
             id: a._id || `activity-${index}`,
             icon: icon,
@@ -2710,186 +2596,8 @@ export class DashboardComponent implements OnInit {
     this.loadFeeChartData();
   }
   
-  /**
-   * Load fee chart data based on selected view mode
-   */
-  loadFeeChartData(): void {
-    if (this.userRole() === 'platform_admin') return;
-
-    switch (this.feeChartView) {
-      case 'total':
-        this.loadTotalFeeChart();
-        break;
-      case 'monthly':
-        this.loadMonthlyFeeChart();
-        break;
-      case 'classwise':
-      default:
-        this.loadClassWiseFeeChart();
-        break;
-    }
-  }
-  
-  private loadTotalFeeChart(): void {
-    // Show total summary
-    const stats = this.stats();
-    const collected = stats?.totalFeeCollected || 0;
-    const pending = stats?.totalFeePending || 0;
-    
-    this.feeSummary.set({ collected, pending, total: collected + pending });
-    
-    this.feeChartData = {
-      labels: ['Total Fees'],
-      datasets: [
-        { ...this.feeChartData.datasets[0], data: [collected], label: 'Collected' },
-        { ...this.feeChartData.datasets[1], data: [pending], label: 'Pending' }
-      ]
-    };
-    this.updateFeeChartScale();
-  }
-  
-  private loadMonthlyFeeChart(): void {
-    // Try to load monthly fee breakdown from API
-    this.api.get('/fees/analytics/monthly').subscribe({
-      next: (res: any) => {
-        const monthlyData = res?.data || [];
-        if (Array.isArray(monthlyData) && monthlyData.length > 0) {
-          const labels = monthlyData.map((m: any) => m.month || m.label || '');
-          const collected = monthlyData.map((m: any) => m.collected || m.paid || 0);
-          const pending = monthlyData.map((m: any) => m.pending || m.due || 0);
-          
-          const totalCollected = collected.reduce((a: number, b: number) => a + b, 0);
-          const totalPending = pending.reduce((a: number, b: number) => a + b, 0);
-          this.feeSummary.set({ collected: totalCollected, pending: totalPending, total: totalCollected + totalPending });
-          
-          this.feeChartData = {
-            labels,
-            datasets: [
-              { ...this.feeChartData.datasets[0], data: collected, label: 'Collected' },
-              { ...this.feeChartData.datasets[1], data: pending, label: 'Pending' }
-            ]
-          };
-          this.updateFeeChartScale();
-        } else {
-          // Fall back to simulated monthly
-          this.loadSimulatedMonthlyChart();
-        }
-      },
-      error: () => this.loadSimulatedMonthlyChart()
-    });
-  }
-  
-  private loadSimulatedMonthlyChart(): void {
-    const stats = this.stats();
-    const collected = stats?.totalFeeCollected || 0;
-    const pending = stats?.totalFeePending || 0;
-    
-    this.feeSummary.set({ collected, pending, total: collected + pending });
-    
-    // Generate month labels
-    const today = new Date();
-    const monthLabels = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-      monthLabels.push(d.toLocaleString('default', { month: 'short' }));
-    }
-    
-    if (collected > 0 || pending > 0) {
-      const avgCollected = Math.round(collected / 6);
-      const avgPending = Math.round(pending / 6);
-      
-      this.feeChartData = {
-        labels: monthLabels,
-        datasets: [
-          { 
-            ...this.feeChartData.datasets[0], 
-            data: monthLabels.map(() => Math.round(avgCollected * (0.8 + Math.random() * 0.4))),
-            label: 'Collected' 
-          },
-          { 
-            ...this.feeChartData.datasets[1], 
-            data: monthLabels.map(() => Math.round(avgPending * (0.6 + Math.random() * 0.8))),
-            label: 'Pending' 
-          }
-        ]
-      };
-    } else {
-      this.feeChartData = {
-        labels: monthLabels,
-        datasets: [
-          { ...this.feeChartData.datasets[0], data: [0, 0, 0, 0, 0, 0], label: 'Collected' },
-          { ...this.feeChartData.datasets[1], data: [0, 0, 0, 0, 0, 0], label: 'Pending' }
-        ]
-      };
-    }
-    this.updateFeeChartScale();
-  }
-  
-  private loadClassWiseFeeChart(): void {
-    // Build query params
-    const params: any = { limit: 1000 };
-    if (this.feeClassFilter) {
-      params.classId = this.feeClassFilter;
-    }
-    
-    // Load fee data
-    this.api.get('/fees', params).subscribe({
-      next: (res: any) => {
-        const fees = res?.data?.data || res?.data?.items || res?.data || [];
-        if (Array.isArray(fees) && fees.length > 0) {
-          // Group by class (with section if filtering by class)
-          const groupMap = new Map<string, { collected: number, pending: number }>();
-          
-          fees.forEach((fee: any) => {
-            let groupKey: string;
-            
-            if (this.feeClassFilter) {
-              // Group by section when filtering by class
-              groupKey = fee.section || 'No Section';
-            } else {
-              // Group by class name
-              const classObj = fee.class;
-              groupKey = typeof classObj === 'object' ? classObj?.name : 
-                         this.classes().find(c => c._id === classObj)?.name || 'Other';
-            }
-            
-            if (!groupMap.has(groupKey)) {
-              groupMap.set(groupKey, { collected: 0, pending: 0 });
-            }
-            
-            const data = groupMap.get(groupKey)!;
-            data.collected += fee.paidAmount || 0;
-            data.pending += fee.dueAmount || fee.balanceAmount || 0;
-          });
-          
-          // Sort and limit
-          const sorted = Array.from(groupMap.entries())
-            .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
-            .slice(0, 10);
-          
-          if (sorted.length > 0) {
-            const totalCollected = sorted.reduce((sum, [, d]) => sum + d.collected, 0);
-            const totalPending = sorted.reduce((sum, [, d]) => sum + d.pending, 0);
-            this.feeSummary.set({ collected: totalCollected, pending: totalPending, total: totalCollected + totalPending });
-            
-            this.feeChartData = {
-              labels: sorted.map(([name]) => name),
-              datasets: [
-                { ...this.feeChartData.datasets[0], data: sorted.map(([, d]) => d.collected), label: 'Collected' },
-                { ...this.feeChartData.datasets[1], data: sorted.map(([, d]) => d.pending), label: 'Pending' }
-              ]
-            };
-            this.updateFeeChartScale();
-          } else {
-            this.loadTotalFeeChart();
-          }
-        } else {
-          this.loadTotalFeeChart();
-        }
-      },
-      error: () => this.loadTotalFeeChart()
-    });
-  }
+  /** Fee charts now live in <app-fee-insights> (server-side analytics). Kept as a no-op for callers. */
+  loadFeeChartData(): void {}
 
   loadAttendanceChart(fallbackRate?: number): void {
     // Calculate date range based on period
@@ -2928,18 +2636,24 @@ export class DashboardComponent implements OnInit {
     // Try daily summary endpoint first
     this.api.get('/attendance/daily-summary', params).subscribe({
       next: (res: any) => {
-        const summaryData = res?.data || [];
+        const summaryData = this.extractArrayData(res);
         if (Array.isArray(summaryData) && summaryData.length > 0) {
           const labels = summaryData.map((d: any) => {
-            const date = new Date(d.date);
+            const dateValue = typeof d.date === 'string' ? d.date.slice(0, 10) : '';
+            const date = new Date(`${dateValue}T00:00:00Z`);
             return this.attendancePeriod === 'year' 
-              ? date.toLocaleString('default', { month: 'short' })
-              : date.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' });
+              ? date.toLocaleString('default', { month: 'short', timeZone: 'UTC' })
+              : date.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
           });
-          const rates = summaryData.map((d: any) => 
-            d.presentPercentage || d.percentage || d.attendanceRate || 
-            (d.total > 0 ? Math.round((d.present / d.total) * 100) : 0)
-          );
+          const rates = summaryData.map((d: any) => {
+            const reportedRate = d.presentPercentage ?? d.percentage ?? d.attendanceRate;
+            const total = Number(d.total);
+            const present = Number(d.present);
+            const rate = reportedRate !== null && reportedRate !== undefined
+              ? Number(reportedRate)
+              : total > 0 ? Math.round((present / total) * 100) : 0;
+            return Number.isFinite(rate) ? rate : 0;
+          });
           
           this.attendanceChartData = {
             labels,
@@ -2961,8 +2675,7 @@ export class DashboardComponent implements OnInit {
   private loadAttendanceRawData(params: any, fallbackRate?: number, fromDate?: string, toDate?: string): void {
     this.api.get('/attendance', params).subscribe({
       next: (res: any) => {
-        const data = res?.data?.data || res?.data?.items || res?.data || [];
-        const records = Array.isArray(data) ? data : [];
+        const records = this.extractArrayData(res);
         
         if (records.length > 0) {
           // Group by date and calculate daily attendance rates
@@ -2981,6 +2694,15 @@ export class DashboardComponent implements OnInit {
         this.setFallbackAttendanceChart(fallbackRate);
       }
     });
+  }
+
+  private extractArrayData(response: any): any[] {
+    if (Array.isArray(response)) return response;
+    const data = response?.data;
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.data)) return data.data;
+    if (Array.isArray(data?.items)) return data.items;
+    return [];
   }
 
   private calculateDailyAttendanceRates(records: any[], fromDate: string, toDate: string): { labels: string[], rates: number[] } {

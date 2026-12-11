@@ -8,6 +8,8 @@ import { ChartConfiguration, ChartData } from 'chart.js';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
+import { IconComponent } from '../../shared/components/icon.component';
+import { brandColor, brandAlpha } from '../../core/theme/brand-colors';
 import {
   StudentPerformanceInsights,
   StudentPerformanceInsightsComponent,
@@ -77,7 +79,7 @@ interface AnalyticsData {
 @Component({
   selector: 'app-student-analytics',
   standalone: true,
-  imports: [
+  imports: [IconComponent, 
     CommonModule,
     RouterLink,
     FormsModule,
@@ -89,12 +91,12 @@ interface AnalyticsData {
   template: `
     <div class="page-header">
       <div>
-        <h1>📊 Student Performance Analytics</h1>
+        <h1>Student Performance Analytics</h1>
         <p>Comprehensive analysis of {{ student()?.firstName }} {{ student()?.lastName }}'s academic performance</p>
       </div>
       <div class="header-actions">
-        <a [routerLink]="['/students', studentId]" class="btn btn-secondary">← Back to Profile</a>
-        <button class="btn btn-primary" (click)="loadAnalytics()">🔄 Refresh</button>
+        <a [routerLink]="['/students', studentId]" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back to Profile</a>
+        <button class="btn btn-primary" (click)="loadAnalytics()"><app-icon name="refresh" [size]="16" /> Refresh</button>
       </div>
     </div>
 
@@ -105,12 +107,12 @@ interface AnalyticsData {
       <div class="skeleton" style="height:400px;margin-top:24px"></div>
     } @else if (!analytics() || !analytics()?.examResults?.length) {
       <div class="card empty-state">
-        <div class="empty-icon">📊</div>
+        <div class="empty-icon"><app-icon name="results" [size]="34" /></div>
         <h2>No Results Available</h2>
         <p>No examination results have been entered for this student yet.</p>
         <p class="text-muted">Analytics will be available once results are entered for completed exams.</p>
         <div class="empty-actions">
-          <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
+          <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary"><app-icon name="exam" [size]="16" /> Enter Marks</a>
           <a [routerLink]="['/students', studentId]" class="btn btn-secondary">View Student Profile</a>
         </div>
       </div>
@@ -118,17 +120,17 @@ interface AnalyticsData {
       <!-- Summary Stats -->
       <div class="grid grid-4">
         <div class="stat-card">
-          <div class="stat-icon" style="background:rgba(99,102,241,0.12);color:#6366f1">📚</div>
+          <div class="stat-icon" style="background:color-mix(in srgb, var(--brand) 12%, transparent);color:var(--brand)"><app-icon name="book" [size]="22" /></div>
           <div class="stat-label">Exams Taken</div>
           <div class="stat-value">{{ analytics()?.summary?.totalExams || 0 }}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-icon" style="background:rgba(59,130,246,0.12);color:#3b82f6">📈</div>
+          <div class="stat-icon" style="background:rgba(59,130,246,0.12);color:#3b82f6"><app-icon name="trending" [size]="22" /></div>
           <div class="stat-label">Average Score</div>
           <div class="stat-value">{{ (analytics()?.summary?.averagePercentage || 0).toFixed(1) }}%</div>
         </div>
         <div class="stat-card success">
-          <div class="stat-icon" style="background:rgba(34,197,94,0.12);color:#22c55e">✅</div>
+          <div class="stat-icon" style="background:rgba(34,197,94,0.12);color:#22c55e"><app-icon name="check-circle" [size]="22" /></div>
           <div class="stat-label">Passed</div>
           <div class="stat-value">{{ analytics()?.summary?.passedExams || 0 }}</div>
         </div>
@@ -153,7 +155,7 @@ interface AnalyticsData {
       <div class="grid grid-2" style="margin-top:var(--space-6)">
         <!-- Performance Trend Chart -->
         <div class="card">
-          <h3>📈 Performance Trend</h3>
+          <h3><app-icon name="trending" [size]="18" class="h-ico" /> Performance Trend</h3>
           <p class="text-muted">Percentage scores across exams</p>
           @if (hasChartData()) {
             <div style="height:300px;margin-top:var(--space-4)">
@@ -167,7 +169,7 @@ interface AnalyticsData {
 
         <!-- Subject Performance Chart -->
         <div class="card">
-          <h3>📚 Subject-wise Performance</h3>
+          <h3><app-icon name="book" [size]="18" class="h-ico" /> Subject-wise Performance</h3>
           <p class="text-muted">Average scores by subject</p>
           @if (hasSubjectData()) {
             <div style="height:300px;margin-top:var(--space-4)">
@@ -183,7 +185,7 @@ interface AnalyticsData {
       <!-- Exam History Table -->
       @if (analytics()?.examResults?.length) {
         <div class="card" style="margin-top:var(--space-6)">
-          <h3>📅 Exam History</h3>
+          <h3><app-icon name="calendar" [size]="18" class="h-ico" /> Exam History</h3>
           <table class="data-table">
             <thead>
               <tr><th>Exam</th><th>Type</th><th>Date</th><th>Score</th><th>Percentage</th><th>Grade</th><th>Status</th><th>Rank</th></tr>
@@ -215,7 +217,7 @@ interface AnalyticsData {
       <!-- Exam Comparisons -->
       @if (analytics()?.examComparisons?.length) {
         <div class="card" style="margin-top:var(--space-6)">
-          <h3>🔄 Exam-to-Exam Comparison</h3>
+          <h3><app-icon name="refresh" [size]="18" class="h-ico" /> Exam-to-Exam Comparison</h3>
           <p class="text-muted">See how performance changed between consecutive exams</p>
           <div class="comparisons-list">
             @for (comp of analytics()?.examComparisons || []; track comp.currentExam?.examId) {
@@ -369,8 +371,8 @@ export class StudentAnalyticsComponent implements OnInit {
         labels: sorted.map(e => e.examName),
         datasets: [{
           data: sorted.map(e => e.percentage),
-          borderColor: '#6366f1',
-          backgroundColor: 'rgba(99,102,241,0.1)',
+          borderColor: brandColor(),
+          backgroundColor: brandAlpha(0.1),
           fill: true,
           tension: 0.3,
           pointRadius: 5,

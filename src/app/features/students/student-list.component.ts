@@ -9,6 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { Student, ClassModel, AcademicYear } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface StudentActionOption {
   action: string;
   label: string;
@@ -30,7 +31,7 @@ interface StudentStatusOption {
 @Component({
   selector: 'app-student-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -41,7 +42,7 @@ interface StudentStatusOption {
         @if (selectedIds.length > 0) {
           <div *appHasPermission="['student:update', 'enrollment:bulk']" class="dropdown">
             <button class="btn btn-success" (click)="showBulkActionMenu = !showBulkActionMenu">
-              ⚡ Bulk Actions ({{ selectedIds.length }}) ▾
+              <app-icon name="zap" [size]="16" /> Bulk Actions ({{ selectedIds.length }}) ▾
             </button>
             @if (showBulkActionMenu) {
               <div class="dropdown-menu" (click)="showBulkActionMenu = false">
@@ -56,7 +57,7 @@ interface StudentStatusOption {
             }
           </div>
         }
-        <button *appHasPermission="'student:create'" class="btn btn-primary" routerLink="/students/new">+ Add Student</button>
+        <button *appHasPermission="'student:create'" class="btn btn-primary" routerLink="/students/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Student</button>
       </div>
     </div>
 
@@ -200,7 +201,7 @@ interface StudentStatusOption {
           }
           @if (totalPages() > 1) {
             <div class="pagination">
-              <button class="btn btn-ghost btn-sm" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">← Prev</button>
+              <button class="btn btn-ghost btn-sm" [disabled]="page() <= 1" (click)="goToPage(page() - 1)"><app-icon name="chevron-left" [size]="16" /> Prev</button>
               <span class="page-info">Page {{ page() }} of {{ totalPages() }} ({{ totalCount() }} total)</span>
               <button class="btn btn-ghost btn-sm" [disabled]="page() >= totalPages()" (click)="goToPage(page() + 1)">Next →</button>
             </div>
@@ -458,7 +459,7 @@ interface StudentStatusOption {
           </div>
           <div class="modal-footer">
             @if (bulkStep > 1) {
-              <button class="btn btn-secondary" (click)="bulkStep = bulkStep - 1" style="margin-right:auto">← Back</button>
+              <button class="btn btn-secondary" (click)="bulkStep = bulkStep - 1" style="margin-right:auto"><app-icon name="chevron-left" [size]="16" /> Back</button>
             }
             <button class="btn btn-secondary" (click)="showBulkModal = false">Cancel</button>
             @if (bulkStep < 3) {
@@ -513,7 +514,7 @@ interface StudentStatusOption {
     .status-rejected { background: #fecaca; color: #991b1b; }
     .status-suspended { background: #fed7aa; color: #c2410c; }
     .status-dropped { background: #fecaca; color: #991b1b; }
-    .status-transferred_out { background: #e9d5ff; color: #7c3aed; }
+    .status-transferred_out { background: #e9d5ff; color: var(--brand-2); }
     .action-btns { display: flex; gap: var(--space-1); align-items: center; position: relative; }
     
     /* Dropdown - Fixed positioning */

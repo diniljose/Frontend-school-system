@@ -56,8 +56,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Dashboard', icon: 'grid', route: '/dashboard', translationKey: 'nav.dashboard', permission: 'dashboard:view', accent: '#6366f1' },
       { label: 'Notifications', icon: 'bell', route: '/notifications', translationKey: 'nav.notifications', permission: 'notification:view', accent: '#8b5cf6' },
-        { label: 'Pending Approvals', icon: 'clock', route: '/schools/pending', translationKey: 'nav.pending_approvals', permission: 'admin' },
-  { label: 'Subscriptions', icon: 'package', route: '/subscriptions', translationKey: 'nav.subscriptions', permission: 'admin' },    ]
+    ]
   },
 
   // ═══════════════════════════════════════════════════════════════
@@ -191,6 +190,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Users', icon: 'users-cog', route: '/users', translationKey: 'nav.users', permission: 'user:view', accent: '#64748b' },
       { label: 'Roles', icon: 'shield', route: '/roles', translationKey: 'nav.roles', permission: 'role:view', accent: '#475569' },
+      { label: 'Branding Studio', icon: 'palette', route: '/settings/branding', translationKey: 'nav.branding', permission: 'settings:update', accent: '#f28b5b' },
       { label: 'Settings', icon: 'settings', route: '/settings', translationKey: 'nav.settings', permission: 'settings:view', accent: '#94a3b8' },
     ]
   },
@@ -221,7 +221,7 @@ export const NAV_GROUPS: NavGroup[] = [
 export const MENU_ITEMS: MenuItem[] = NAV_GROUPS.flatMap(group => group.items);
 
 export const THEME_PRESETS: { name: string; key: string; primary: string; accent: string }[] = [
-  { name: 'Ocean', key: 'ocean', primary: '#3b82f6', accent: '#06b6d4' },
+  { name: 'Ocean', key: 'ocean', primary: '#0faaa1', accent: '#f28b5b' },
   { name: 'Emerald', key: 'emerald', primary: '#10b981', accent: '#34d399' },
   { name: 'Sunset', key: 'sunset', primary: '#f59e0b', accent: '#ef4444' },
   { name: 'Violet', key: 'violet', primary: '#8b5cf6', accent: '#a78bfa' },

@@ -8,14 +8,15 @@ import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { Exam } from '../../core/models';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-exam-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
-      <div><h1>📝 {{ 'nav.exams' | translate }}</h1><p>Schedule and manage examinations</p></div>
-      <button *appHasPermission="'exam:create'" class="btn btn-primary" routerLink="/exams/new">+ Create Exam</button>
+      <div><h1>{{ 'nav.exams' | translate }}</h1><p>Schedule and manage examinations</p></div>
+      <button *appHasPermission="'exam:create'" class="btn btn-primary" routerLink="/exams/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Create Exam</button>
     </div>
 
     <!-- Filters and Tabs -->
@@ -75,16 +76,16 @@ import { Exam } from '../../core/models';
             
             <div class="exam-meta">
               <div class="meta-item">
-                <span class="meta-icon">📅</span>
+                <span class="meta-icon"><app-icon name="calendar" [size]="18" /></span>
                 <span>{{ exam.startDate | date:'mediumDate' }} - {{ exam.endDate | date:'mediumDate' }}</span>
               </div>
               <div class="meta-item">
-                <span class="meta-icon">🏫</span>
+                <span class="meta-icon"><app-icon name="school" [size]="18" /></span>
                 <span>{{ getClassNames(exam) }}</span>
               </div>
               @if (exam.sections?.length) {
                 <div class="meta-item">
-                  <span class="meta-icon">📋</span>
+                  <span class="meta-icon"><app-icon name="attendance" [size]="18" /></span>
                   <span>Sections: {{ exam.sections.join(', ') }}</span>
                 </div>
               }
@@ -125,20 +126,20 @@ import { Exam } from '../../core/models';
             }
 
             <div class="exam-actions">
-              <a [routerLink]="['/exams', exam._id]" class="btn btn-ghost btn-sm">✏️ Edit</a>
-              <a [routerLink]="['/exams', exam._id, 'schedule']" class="btn btn-ghost btn-sm">📅 Schedule</a>
+              <a [routerLink]="['/exams', exam._id]" class="btn btn-ghost btn-sm"><app-icon name="edit" [size]="16" /> Edit</a>
+              <a [routerLink]="['/exams', exam._id, 'schedule']" class="btn btn-ghost btn-sm"><app-icon name="calendar" [size]="16" /> Schedule</a>
               @if (isCompleted(exam)) {
-                <a *appHasPermission="'result:create'" [routerLink]="['/results/entry']" [queryParams]="{examId: exam._id}" class="btn btn-primary btn-sm">📝 Enter Marks</a>
+                <a *appHasPermission="'result:create'" [routerLink]="['/results/entry']" [queryParams]="{examId: exam._id}" class="btn btn-primary btn-sm"><app-icon name="exam" [size]="16" /> Enter Marks</a>
               }
-              <button *appHasPermission="'exam:delete'" class="btn btn-ghost btn-sm text-danger" (click)="delete(exam._id)">🗑️ Delete</button>
+              <button *appHasPermission="'exam:delete'" class="btn btn-ghost btn-sm text-danger" (click)="delete(exam._id)"><app-icon name="trash" [size]="16" /> Delete</button>
             </div>
           </div>
         } @empty { 
           <div class="empty-state">
-            <span class="empty-icon">📝</span>
+            <span class="empty-icon"><app-icon name="exam" [size]="34" /></span>
             <h3>No exams found</h3>
             <p>{{ activeTab() === 'all' ? 'Create your first exam to get started.' : 'No exams in this category.' }}</p>
-            <button *appHasPermission="'exam:create'" class="btn btn-primary" routerLink="/exams/new">+ Create Exam</button>
+            <button *appHasPermission="'exam:create'" class="btn btn-primary" routerLink="/exams/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Create Exam</button>
           </div>
         }
       </div>
@@ -251,7 +252,7 @@ import { Exam } from '../../core/models';
 
     .badge-success { background: rgba(16,185,129,0.15); color: #10b981; }
     .badge-warning { background: rgba(245,158,11,0.15); color: #f59e0b; }
-    .badge-info { background: rgba(99,102,241,0.15); color: #6366f1; }
+    .badge-info { background: color-mix(in srgb, var(--brand) 15%, transparent); color: var(--brand); }
     .badge-secondary { background: var(--surface-hover); color: var(--text-secondary); }
 
     @media (max-width: 768px) {

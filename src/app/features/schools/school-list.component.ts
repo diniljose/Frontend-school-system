@@ -6,14 +6,15 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { School } from '../../core/models';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-school-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule],
+  imports: [IconComponent, CommonModule, RouterLink, TranslateModule],
   template: `
     <div class="page-header">
-      <div><h1>🏫 Schools</h1><p>Manage all registered schools</p></div>
-      <button class="btn btn-primary" routerLink="/schools/new">+ Add School</button>
+      <div><h1>Schools</h1><p>Manage all registered schools</p></div>
+      <button class="btn btn-primary" routerLink="/schools/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add School</button>
     </div>
     <div class="card">
       @if (loading()) {
@@ -22,7 +23,7 @@ import { School } from '../../core/models';
         <div class="school-grid">
           @for (s of schools(); track s._id) {
             <div class="school-card card" [routerLink]="['/schools', s._id]" style="cursor:pointer">
-              <div class="school-icon">🏫</div>
+              <div class="school-icon"><app-icon name="school" [size]="18" /></div>
               <h3>{{ s.name }}</h3>
               <p>{{ s.address }}</p>
               <div class="school-meta">

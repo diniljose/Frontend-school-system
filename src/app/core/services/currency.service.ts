@@ -14,15 +14,15 @@ export const SUPPORTED_CURRENCIES: CurrencyConfig[] = [
   { code: 'USD', symbol: '$', name: 'US Dollar', locale: 'en-US' },
   { code: 'EUR', symbol: '€', name: 'Euro', locale: 'de-DE' },
   { code: 'GBP', symbol: '£', name: 'British Pound', locale: 'en-GB' },
-  { code: 'AED', symbol: 'د.إ', name: 'UAE Dirham', locale: 'ar-AE' },
-  { code: 'SAR', symbol: '﷼', name: 'Saudi Riyal', locale: 'ar-SA' },
+  { code: 'AED', symbol: 'AED', name: 'UAE Dirham', locale: 'en-AE' },
+  { code: 'SAR', symbol: 'SAR', name: 'Saudi Riyal', locale: 'en-SA' },
   { code: 'CAD', symbol: 'C$', name: 'Canadian Dollar', locale: 'en-CA' },
   { code: 'AUD', symbol: 'A$', name: 'Australian Dollar', locale: 'en-AU' },
   { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', locale: 'en-SG' },
   { code: 'MYR', symbol: 'RM', name: 'Malaysian Ringgit', locale: 'ms-MY' },
-  { code: 'PKR', symbol: '₨', name: 'Pakistani Rupee', locale: 'ur-PK' },
-  { code: 'BDT', symbol: '৳', name: 'Bangladeshi Taka', locale: 'bn-BD' },
-  { code: 'LKR', symbol: 'Rs', name: 'Sri Lankan Rupee', locale: 'si-LK' },
+  { code: 'PKR', symbol: '₨', name: 'Pakistani Rupee', locale: 'en-PK' },
+  { code: 'BDT', symbol: '৳', name: 'Bangladeshi Taka', locale: 'en-BD' },
+  { code: 'LKR', symbol: 'Rs', name: 'Sri Lankan Rupee', locale: 'en-LK' },
   { code: 'NGN', symbol: '₦', name: 'Nigerian Naira', locale: 'en-NG' },
   { code: 'KES', symbol: 'KSh', name: 'Kenyan Shilling', locale: 'sw-KE' },
   { code: 'ZAR', symbol: 'R', name: 'South African Rand', locale: 'en-ZA' },
@@ -122,15 +122,23 @@ export class CurrencyService {
    * Format for chart axis (abbreviated)
    */
   formatShort(value: number): string {
-    const symbol = this.currencySymbol();
-    if (value >= 10000000) {
-      return `${symbol}${(value / 10000000).toFixed(1)}Cr`; // Crores for INR
-    } else if (value >= 100000) {
-      return `${symbol}${(value / 100000).toFixed(1)}L`; // Lakhs for INR
-    } else if (value >= 1000) {
-      return `${symbol}${(value / 1000).toFixed(1)}K`;
+    const raw = this.currencySymbol();
+    // Letter symbols (SAR, AED, RM, KSh…) read better with a space: "SAR 1.2K"
+    const symbol = /^[A-Za-z]{2,}$/.test(raw) ? raw + ' ' : raw;
+    const v = Number(value) || 0;
+    const sign = v < 0 ? '-' : '';
+    const n = Math.abs(v);
+    const trim = (x: number) => (Math.round(x * 10) / 10).toString();
+    // Lakh / Crore for South-Asian currencies, K / M / B for everything else
+    if (['INR', 'NPR', 'PKR', 'LKR', 'BDT'].includes(this.currencyCode())) {
+      if (n >= 10000000) return `${sign}${symbol}${trim(n / 10000000)}Cr`;
+      if (n >= 100000) return `${sign}${symbol}${trim(n / 100000)}L`;
+    } else {
+      if (n >= 1e9) return `${sign}${symbol}${trim(n / 1e9)}B`;
+      if (n >= 1e6) return `${sign}${symbol}${trim(n / 1e6)}M`;
     }
-    return `${symbol}${value}`;
+    if (n >= 1000) return `${sign}${symbol}${trim(n / 1000)}K`;
+    return `${sign}${symbol}${Math.round(n)}`;
   }
 
   /**

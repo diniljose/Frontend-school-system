@@ -1,3 +1,4 @@
+import { SUPPORTED_CURRENCIES } from '../../core/services/currency.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -5,6 +6,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface PendingSchool {
   _id: string;
   name: string;
@@ -24,15 +26,15 @@ interface PendingSchool {
 @Component({
   selector: 'app-pending-schools',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule],
   template: `
     <div class="page-header">
       <div>
-        <h1>⏳ Pending School Approvals</h1>
+        <h1>Pending School Approvals</h1>
         <p>Review and approve new school registrations</p>
       </div>
       <button class="btn btn-outline" (click)="loadPendingSchools()">
-        🔄 Refresh
+        <app-icon name="refresh" [size]="16" /> Refresh
       </button>
     </div>
 
@@ -44,7 +46,7 @@ interface PendingSchool {
       } @else {
         @if (pendingSchools().length === 0) {
           <div class="empty-state">
-            <div class="empty-icon">✓</div>
+            <div class="empty-icon"><app-icon name="check" [size]="34" /></div>
             <h3>All caught up!</h3>
             <p>No pending school registrations to review</p>
           </div>
@@ -112,19 +114,25 @@ interface PendingSchool {
                       </div>
                     </div>
                   } @else {
+                    <label class="cur-pick" title="Used for all fees, receipts and reports. It cannot be changed after the school starts adding fees.">
+                      <span>Currency</span>
+                      <select class="form-select" [ngModel]="currencyFor(school)" (ngModelChange)="approveCurrency[school._id] = $event">
+                        @for (c of currencies; track c.code) { <option [value]="c.code">{{ c.code }} · {{ c.name }}</option> }
+                      </select>
+                    </label>
                     <button
                       class="btn btn-success"
                       [disabled]="processingId() !== null"
                       (click)="approveSchool(school._id)"
                     >
-                      ✓ Approve
+                      <app-icon name="check" [size]="16" /> Approve
                     </button>
                     <button
                       class="btn btn-outline-danger"
                       [disabled]="processingId() !== null"
                       (click)="startReject(school._id)"
                     >
-                      ✕ Reject
+                      <app-icon name="x" [size]="16" /> Reject
                     </button>
                   }
                 </div>
@@ -136,6 +144,8 @@ interface PendingSchool {
     </div>
   `,
   styles: [`
+    .cur-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-secondary); }
+    .cur-pick select { width: auto; min-width: 170px; height: 36px; }
     .empty-state {
       text-align: center;
       padding: var(--space-12);
@@ -334,9 +344,17 @@ export class PendingSchoolsComponent implements OnInit {
     });
   }
 
+  readonly currencies = SUPPORTED_CURRENCIES;
+  approveCurrency: Record<string, string> = {};
+  currencyFor(school: any): string {
+    return this.approveCurrency[school?._id] || school?.settings?.currency || 'INR';
+  }
+
   approveSchool(schoolId: string): void {
     this.processingId.set(schoolId);
-    this.api.post(`/schools/${schoolId}/approve`, {}).subscribe({
+    const school = this.pendingSchools().find((x: any) => x._id === schoolId);
+    const currency = this.approveCurrency[schoolId] || this.currencyFor(school || {});
+    this.api.post(`/schools/${schoolId}/approve`, { currency }).subscribe({
       next: (res: any) => {
         this.toast.success(`School approved! Admin account created for ${res.data?.adminCredentials?.email || 'the administrator'}`);
         this.loadPendingSchools();

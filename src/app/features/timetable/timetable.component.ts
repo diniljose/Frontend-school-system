@@ -8,6 +8,7 @@ import { ClassModel } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { AuthService } from '../../core/services/auth.service';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface Period {
   day: string;
   periodNumber: number;
@@ -62,11 +63,11 @@ interface TeacherScheduleConflict {
 @Component({
   selector: 'app-timetable',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
-        <h1>📅 {{ 'nav.timetable' | translate }}</h1>
+        <h1>{{ 'nav.timetable' | translate }}</h1>
         <p>Manage class schedules</p>
       </div>
     </div>
@@ -102,7 +103,7 @@ interface TeacherScheduleConflict {
             </select>
           </div>
           <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-secondary btn-sm" (click)="showTimeSettings.set(true)" title="Configure time slots">
-            ⏰ Time Settings
+            <app-icon name="clock" [size]="16" /> Time Settings
           </button>
         </div>
         @if (selectedClass && selectedSection) {
@@ -158,7 +159,7 @@ interface TeacherScheduleConflict {
         </div>
       } @else {
         <div class="empty-state">
-          <div class="empty-icon">📅</div>
+          <div class="empty-icon"><app-icon name="calendar" [size]="34" /></div>
           <h3>Select Class and Section</h3>
           <p>Choose a class and section to view or create the timetable</p>
         </div>
@@ -250,7 +251,7 @@ interface TeacherScheduleConflict {
       <div class="modal-overlay" (click)="showTimeSettings.set(false)">
         <div class="modal-content modal-lg" (click)="$event.stopPropagation()">
           <div class="modal-header">
-            <h2>⏰ Time Slot Settings</h2>
+            <h2><app-icon name="clock" [size]="18" class="h-ico" /> Time Slot Settings</h2>
             <button class="close-btn" (click)="showTimeSettings.set(false)">✕</button>
           </div>
           <div class="modal-body">
@@ -284,7 +285,7 @@ interface TeacherScheduleConflict {
               }
             </div>
             
-            <button class="btn btn-secondary btn-sm" (click)="addSlot()">+ Add Time Slot</button>
+            <button class="btn btn-secondary btn-sm" (click)="addSlot()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Time Slot</button>
           </div>
           <div class="modal-footer">
             <button class="btn btn-secondary" (click)="showTimeSettings.set(false)">Close</button>

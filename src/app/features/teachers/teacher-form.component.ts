@@ -7,6 +7,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { ClassTeacherAssignmentComponent } from '../classes/class-teacher-assignment.component';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface Role {
   _id: string;
   name: string;
@@ -17,11 +18,11 @@ interface Role {
 @Component({
   selector: 'app-teacher-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ClassTeacherAssignmentComponent, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, ClassTeacherAssignmentComponent, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ isEdit() ? 'Edit Teacher' : 'Add New Teacher' }}</h1></div>
-      <a routerLink="/teachers" class="btn btn-secondary">← Back</a>
+      <a routerLink="/teachers" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
     </div>
     <form (ngSubmit)="onSubmit()" class="form-card card" style="max-width:900px">
       <h3 class="section-title" style="margin-top:0;border-top:none;padding-top:0">Personal Information</h3>
@@ -66,7 +67,7 @@ interface Role {
         <div class="section-info">
           <p><strong>⚠️ Class Teacher Role:</strong> This teacher will be assigned to manage a specific class section. You can assign the class after creating the teacher.</p>
           <button *appHasPermission="'class-assignment:create'" type="button" class="btn btn-secondary btn-sm" (click)="openClassTeacherModal()">
-            + Assign to Class Section
+            <app-icon name="plus" [size]="16" [stroke]="2.25" /> Assign to Class Section
           </button>
         </div>
       }
@@ -131,7 +132,7 @@ export class TeacherFormComponent implements OnInit {
             joiningDate: t.joiningDate ? t.joiningDate.substring(0, 10) : '',
             designation: t.designation || '',
             roleCode: t.roleCode || t.role?.code || '',
-            qualification: t.qualification || '',
+            qualification: t.qualification || t.qualifications?.[0]?.degree || '',
             address: t.address || '',
           };
         }

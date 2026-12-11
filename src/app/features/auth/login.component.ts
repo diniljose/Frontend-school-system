@@ -1,11 +1,12 @@
 import { Component, inject, signal, ElementRef, ViewChild, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, Router } from '@angular/router';
+import { RouterLink, Router, ActivatedRoute } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ApiService } from '../../core/services/api.service';
+import { ThemeService } from '../../core/services/theme.service';
 
 interface RoleOption {
   userId: string;
@@ -39,7 +40,7 @@ interface RoleOption {
           <div class="hero-wrapper">
             <div class="glow-sphere"></div>
             <div class="auth-image-card">
-              <img src="assets/mobile-Login-Image.png" alt="Login Visual" class="auth-card-image" />
+              <img src="assets/school-portal-login-hero.png" alt="A teacher and student discovering a teal school portal rising from an open book" class="auth-card-image" />
             </div>
           </div>
           <div class="floating-elements">
@@ -86,6 +87,20 @@ interface RoleOption {
 
         <!-- Glassmorphic Auth Card -->
         <div class="premium-auth-card glass-card" [class.selecting-role]="showRoleSelection()">
+      @if (schoolBrand(); as sb) {
+        <div class="portal-brand school" [attr.aria-label]="sb.displayName">
+          @if (sb.logoUrl) { <img class="school-logo" [src]="sb.logoUrl" alt="" /> }
+          <span>{{ sb.displayName }}@if (sb.tagline) {<small>{{ sb.tagline }}</small>}</span>
+        </div>
+      } @else {
+      <div class="portal-brand" aria-label="School Portal">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M5 10c7-3 13-2 19 2v27c-6-4-12-5-19-2V10Zm38 0c-7-3-13-2-19 2v27c6-4 12-5 19-2V10Z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/>
+          <path d="M24 12v12l5-4 5 4V9" fill="#f28b5b" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        </svg>
+        <span>SCHOOL<br/>PORTAL</span>
+      </div>
+      }
       <!-- Role Selection Step -->
       @if (showRoleSelection()) {
         <div class="auth-section role-selection">
@@ -154,7 +169,7 @@ interface RoleOption {
                 <circle cx="24" cy="16" r="2" fill="currentColor" opacity="0.6"/>
               </svg>
             </div>
-            <h1>{{ 'auth.welcome_back' | translate }}</h1>
+            <h1>{{ schoolBrand()?.loginWelcome || ('auth.welcome_back' | translate) }}</h1>
             <p>{{ 'auth.login_subtitle' | translate }}</p>
           </div>
 
@@ -302,8 +317,12 @@ interface RoleOption {
     ═══════════════════════════════════════════════════════════════════════════════ */
     :host {
       display: block;
-      width: 100%;
-      height: 100%;
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      z-index: 100;
       margin: 0;
       padding: 0;
     }
@@ -1460,10 +1479,207 @@ interface RoleOption {
         transition: none !important;
       }
     }
+
+    /* School Portal reference composition */
+    .auth-wrapper {
+      min-height: 100vh;
+      min-height: 100dvh;
+      height: auto;
+      overflow-x: hidden;
+      overflow-y: auto;
+      align-items: stretch;
+      background: #0d4854;
+      color: #f4fbfa;
+    }
+
+    .bg-canvas { position: fixed; background: #0d4854; }
+    .gradient-bg {
+      background:
+        radial-gradient(ellipse at 5% 12%, rgba(111, 181, 174, .78), transparent 38%),
+        radial-gradient(ellipse at 98% 18%, rgba(111, 181, 174, .72), transparent 35%),
+        radial-gradient(ellipse at 56% 80%, rgba(12, 83, 97, .94), transparent 56%),
+        linear-gradient(125deg, #39858a 0%, #155a68 43%, #0b4655 100%);
+      background-size: auto;
+      animation: none;
+    }
+    .particle, .floating-elements, .connection-lines { display: none; }
+
+    .content-container {
+      width: 100%;
+      max-width: 1680px;
+      min-height: 100vh;
+      min-height: 100dvh;
+      height: auto;
+      margin-inline: auto;
+      padding: clamp(24px, 5vw, 84px) clamp(20px, 6.5vw, 112px);
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(390px, .8fr);
+      grid-template-rows: 1fr;
+      align-items: center;
+      justify-items: stretch;
+      gap: clamp(24px, 5vw, 76px);
+      overflow: visible;
+      background: transparent;
+    }
+
+    .hero-section {
+      grid-column: 1;
+      grid-row: 1;
+      width: 100%;
+      max-width: none;
+      min-height: min(68vh, 650px);
+      justify-items: stretch;
+    }
+    .hero-wrapper { min-height: min(68vh, 650px); }
+    .glow-sphere {
+      width: min(42vw, 580px);
+      height: min(42vw, 580px);
+      background: radial-gradient(circle, rgba(139, 220, 207, .3), transparent 70%);
+      filter: blur(60px);
+    }
+    .auth-image-card {
+      width: min(100%, 630px);
+      height: min(68vh, 650px);
+      aspect-ratio: auto;
+      filter: drop-shadow(0 24px 54px rgba(2, 29, 38, .38));
+    }
+    .auth-card-image { border-radius: 0; }
+
+    .premium-auth-card,
+    .premium-auth-card.glass-card {
+      grid-column: 2;
+      grid-row: 1;
+      width: 100%;
+      max-width: 510px;
+      max-height: none;
+      justify-self: end;
+      overflow: visible;
+      padding: clamp(24px, 3vw, 40px);
+      border: 1px solid rgba(221, 250, 247, .35);
+      border-radius: 24px;
+      background: rgba(9, 48, 59, .32);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 22px 60px rgba(3, 30, 39, .18);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      color: #f4fbfa;
+      animation: none;
+    }
+    .portal-brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      width: fit-content;
+      margin: 0 auto 34px;
+      color: #f4fbfa;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: .2em;
+      line-height: 1.28;
+    }
+    .portal-brand svg { width: 62px; height: 56px; }
+    .portal-brand.school .school-logo { width: 56px; height: 56px; border-radius: 14px; object-fit: contain; background: #fff; padding: 4px; }
+    .portal-brand.school:not(:has(img)) span { border-left: 0; padding-left: 0; text-align: center; }
+    .portal-brand.school span { display: flex; flex-direction: column; gap: 4px; text-transform: none; letter-spacing: -.01em; }
+    .portal-brand.school small { font-size: .62em; font-weight: 500; opacity: .8; letter-spacing: 0; }
+    .portal-brand span { border-left: 1px solid rgba(244,251,250,.72); padding-left: 17px; }
+    .card-header { margin-bottom: 26px; text-align: center; }
+    .card-header > .header-icon { display: none; }
+    .card-header h1 {
+      color: #f6fbfb;
+      font-size: clamp(1.6rem, 2.2vw, 2rem);
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+    .card-header p { color: rgba(239, 249, 248, .76); font-size: 14px; }
+    .premium-form { gap: 14px; }
+    .premium-input {
+      height: 54px;
+      color: #f6fbfb;
+      background: rgba(220, 246, 244, .10);
+      border: 1px solid rgba(220, 246, 244, .48);
+      border-radius: 999px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+      padding-top: 15px;
+      padding-bottom: 12px;
+    }
+    .premium-input::placeholder { opacity: 1; color: rgba(244,251,250,.72); }
+    .floating-label { color: rgba(244,251,250,.76); background: transparent; }
+    .premium-input-group.focused .floating-label,
+    .premium-input-group.has-value .floating-label { background: #125260; color: #75d9cd; }
+    .premium-input-group .input-icon { color: rgba(242, 251, 250, .86); }
+    .premium-input-group.focused .premium-input,
+    .premium-input:focus { border-color: #73d8ce; box-shadow: 0 0 0 3px rgba(79, 196, 183, .16); }
+    .form-options { display: flex; justify-content: space-between; gap: 12px; }
+    .checkbox-text, .premium-checkbox .checkbox-text { color: rgba(244,251,250,.84); }
+    .forgot-link, .auth-footer .register-link { color: #8de1d5; }
+    .premium-checkbox .checkbox-indicator { border-color: rgba(230,250,247,.6); }
+    .premium-submit-btn {
+      height: 54px;
+      margin-top: 2px;
+      border: 1px solid rgba(130, 236, 223, .7);
+      border-radius: 999px;
+      background: linear-gradient(180deg, #21b7aa, #087f7c 68%, #06676d);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 8px 22px rgba(0, 48, 56, .25);
+      font-size: 17px;
+    }
+    .premium-submit-btn:hover:not(:disabled) { box-shadow: 0 12px 28px rgba(0, 38, 47, .35); }
+    .premium-divider { margin: 20px 0; }
+    .premium-divider span { color: rgba(240,250,249,.7); }
+    .cta-card {
+      padding: 11px 12px;
+      border-color: rgba(220,246,244,.25);
+      background: rgba(220,246,244,.08);
+    }
+    .cta-content .cta-title { color: #f2fbfa; }
+    .cta-content .cta-description { color: rgba(240,250,249,.7); }
+    .cta-card:hover { background: rgba(220,246,244,.14); border-color: #67d2c5; }
+    .auth-footer { color: rgba(240,250,249,.82); margin-top: 22px; }
+    .role-option-card { background: rgba(220,246,244,.08); border-color: rgba(220,246,244,.3); }
+    .role-details .role-name { color: #f6fbfb; }
+    .role-details .role-school { color: rgba(240,250,249,.72); }
+    .back-button { color: rgba(240,250,249,.84); }
+
+    @media (max-width: 900px) {
+      .content-container {
+        min-height: 100dvh;
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(160px, 30vh) auto;
+        gap: 4px;
+        padding: 24px 20px 32px;
+      }
+      .hero-section { grid-column: 1; grid-row: 1; min-height: 0; }
+      .hero-wrapper { min-height: 0; }
+      .auth-image-card { width: min(78vw, 340px); height: min(30vh, 260px); }
+      .premium-auth-card, .premium-auth-card.glass-card {
+        grid-column: 1; grid-row: 2; justify-self: center; max-width: 480px;
+      }
+      .portal-brand { margin-bottom: 22px; }
+    }
+    @media (max-width: 520px) {
+      .content-container { grid-template-rows: 125px auto; padding: 16px 14px 24px; }
+      .auth-image-card { width: min(65vw, 230px); height: 120px; }
+      .premium-auth-card, .premium-auth-card.glass-card { padding: 22px 18px; border-radius: 20px; }
+      .portal-brand { font-size: 13px; gap: 12px; margin-bottom: 20px; }
+      .portal-brand svg { width: 48px; height: 44px; }
+      .portal-brand span { padding-left: 12px; }
+      .card-header { margin-bottom: 20px; }
+      .registration-cta-grid { grid-template-columns: 1fr; }
+    }
   `]
 })
 export class LoginComponent {
+  private theme = inject(ThemeService);
+  /** Branding for /auth/login?school=CODE — each school's own login page. */
+  readonly schoolBrand = signal<any | null>(null);
+  private route = inject(ActivatedRoute);
   private auth = inject(AuthService);
+  constructor() {
+    const code = this.route.snapshot.queryParamMap.get('school');
+    if (code) {
+      localStorage.setItem('lastSchoolCode', code);
+      this.theme.loadPublic(code).subscribe(b => b && this.schoolBrand.set(b));
+    }
+  }
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private router = inject(Router);

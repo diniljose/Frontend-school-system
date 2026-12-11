@@ -8,10 +8,11 @@ import { ToastService } from '../../core/services/toast.service';
 import { Enrollment, Student, ClassModel, AcademicYear } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-enrollment-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -19,22 +20,22 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
         <p>Manage student enrollments by academic year, class and section</p>
       </div>
       <div class="header-actions">
-        <button *appHasPermission="'enrollment:bulk'" class="btn btn-secondary" (click)="showBulkModal = true">📋 Bulk Enroll</button>
-        <button *appHasPermission="'enrollment:create'" class="btn btn-primary" (click)="showEnrollModal = true">+ New Enrollment</button>
+        <button *appHasPermission="'enrollment:bulk'" class="btn btn-secondary" (click)="showBulkModal = true"><app-icon name="attendance" [size]="16" /> Bulk Enroll</button>
+        <button *appHasPermission="'enrollment:create'" class="btn btn-primary" (click)="showEnrollModal = true"><app-icon name="plus" [size]="16" [stroke]="2.25" /> New Enrollment</button>
       </div>
     </div>
 
     <!-- Stats Row -->
     <div class="stats-row">
       <div class="stat-card">
-        <div class="stat-icon" style="background:#dbeafe;color:#3b82f6">📊</div>
+        <div class="stat-icon" style="background:#dbeafe;color:#3b82f6"><app-icon name="results" [size]="22" /></div>
         <div class="stat-info">
           <div class="stat-value">{{ stats().totalEnrollments }}</div>
           <div class="stat-label">Total</div>
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon" style="background:#dcfce7;color:#22c55e">✓</div>
+        <div class="stat-icon" style="background:#dcfce7;color:#22c55e"><app-icon name="check" [size]="22" /></div>
         <div class="stat-info">
           <div class="stat-value">{{ stats().activeEnrollments }}</div>
           <div class="stat-label">Active</div>
@@ -169,7 +170,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                 </tr>
               } @empty {
                 <tr><td colspan="8" class="empty-state">
-                  <div class="empty-icon">📋</div>
+                  <div class="empty-icon"><app-icon name="attendance" [size]="34" /></div>
                   <h3>No enrollments found</h3>
                   <p>Select an academic year and class to view enrollments, or enroll new students.</p>
                 </td></tr>
@@ -179,7 +180,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
         </div>
         @if (totalPages() > 1) {
           <div class="pagination">
-            <button class="btn btn-ghost btn-sm" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">← Prev</button>
+            <button class="btn btn-ghost btn-sm" [disabled]="page() <= 1" (click)="goToPage(page() - 1)"><app-icon name="chevron-left" [size]="16" /> Prev</button>
             <span class="page-info">Page {{ page() }} of {{ totalPages() }}</span>
             <button class="btn btn-ghost btn-sm" [disabled]="page() >= totalPages()" (click)="goToPage(page() + 1)">Next →</button>
           </div>
@@ -389,11 +390,11 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
               <div class="grid grid-2">
                 <div class="form-group">
                   <label>Percentage</label>
-                  <input type="number" class="form-input" [(ngModel)]="editForm.percentage" min="0" max="100" placeholder="0-100" />
+                  <input type="number" class="form-input" [(ngModel)]="editForm.percentage" min="0" max="100" step="any" placeholder="0-100" />
                 </div>
                 <div class="form-group">
                   <label>Rank</label>
-                  <input type="number" class="form-input" [(ngModel)]="editForm.rank" min="1" placeholder="Class rank" />
+                  <input type="number" class="form-input" [(ngModel)]="editForm.rank" min="1" step="1" placeholder="Class rank" />
                 </div>
               </div>
               <div class="form-group">
@@ -458,7 +459,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     .status-promoted { background: #dbeafe; color: #1e40af; }
     .status-retained { background: #fef3c7; color: #92400e; }
     .status-withdrawn { background: #fee2e2; color: #991b1b; }
-    .status-transferred { background: #f3e8ff; color: #7c3aed; }
+    .status-transferred { background: #f3e8ff; color: var(--brand-2); }
     .row-failed { background: #fef2f2; }
     .row-passed { background: #f0fdf4; }
     .action-btns { display: flex; gap: var(--space-1); }
@@ -775,6 +776,16 @@ export class EnrollmentListComponent implements OnInit {
 
   submitEditEnrollment(): void {
     if (!this.selectedEnrollment) return;
+    const percentage = this.editForm.percentage;
+    if (percentage !== null && percentage !== undefined && (!Number.isFinite(Number(percentage)) || percentage < 0 || percentage > 100)) {
+      this.toast.error('Percentage must be between 0 and 100');
+      return;
+    }
+    const rank = this.editForm.rank;
+    if (rank !== null && rank !== undefined && (!Number.isInteger(Number(rank)) || rank < 1)) {
+      this.toast.error('Rank must be a positive whole number');
+      return;
+    }
     this.editSaving.set(true);
     const payload: any = {};
     if (this.editForm.result) payload.result = this.editForm.result;

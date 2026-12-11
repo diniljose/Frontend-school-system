@@ -5,10 +5,11 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Subscription } from '../../core/models';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-subscription-list',
   standalone: true,
-  imports: [CommonModule, TranslateModule],
+  imports: [IconComponent, CommonModule, TranslateModule],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.subscriptions' | translate }}</h1><p>Manage school subscriptions and plans</p></div>
@@ -34,7 +35,7 @@ import { Subscription } from '../../core/models';
     </div>
 
     <div class="card" style="margin-top:var(--space-6)">
-      <h3 style="margin-bottom:var(--space-4)">📋 Active Subscriptions</h3>
+      <h3 style="margin-bottom:var(--space-4)"><app-icon name="attendance" [size]="18" class="h-ico" /> Active Subscriptions</h3>
       @if (loading()) {
         @for (i of [1,2,3]; track i) { <div class="skeleton" style="height:52px;margin-bottom:8px"></div> }
       } @else {

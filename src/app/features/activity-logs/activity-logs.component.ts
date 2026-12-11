@@ -7,6 +7,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface ActivityLog {
   _id: string;
   action: string;
@@ -56,11 +57,11 @@ interface Stats {
 @Component({
   selector: 'app-activity-logs',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule],
   template: `
     <div class="page-header">
       <div>
-        <h1>📋 Activity Logs</h1>
+        <h1>Activity Logs</h1>
         <p>Track and monitor all system activities</p>
       </div>
       <div class="header-actions">
@@ -389,7 +390,7 @@ interface Stats {
       background: var(--primary-light);
       color: var(--primary);
     }
-    .stat-icon.total { background: #e0e7ff; color: #4f46e5; }
+    .stat-icon.total { background: #e0e7ff; color: var(--brand-700); }
     .stat-icon.action-create { background: #d1fae5; color: #059669; }
     .stat-icon.action-update { background: #fef3c7; color: #d97706; }
     .stat-icon.action-delete { background: #fee2e2; color: #dc2626; }
@@ -530,7 +531,7 @@ interface Stats {
     .timeline-icon.action-logout,
     .timeline-icon.action-LOGOUT { background: var(--bg-muted, rgba(0,0,0,0.05)); color: var(--text-secondary, #6b7280); }
     .timeline-icon.action-fee_payment { background: var(--success-bg, rgba(34, 197, 94, 0.15)); color: var(--success, #16a34a); }
-    .timeline-icon.action-attendance_mark { background: rgba(124, 58, 237, 0.15); color: #7c3aed; }
+    .timeline-icon.action-attendance_mark { background: rgba(124, 58, 237, 0.15); color: var(--brand-2); }
     .timeline-icon.action-result_publish { background: rgba(219, 39, 119, 0.15); color: #db2777; }
     .timeline-content { flex: 1; min-width: 0; }
     .timeline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }

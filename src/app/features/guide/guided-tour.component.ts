@@ -1,4 +1,5 @@
-import { Component, signal, computed, OnDestroy } from '@angular/core';
+import { CurrencyService } from '../../core/services/currency.service';
+import { Component, signal, computed, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
@@ -393,16 +394,16 @@ interface TourStep {
         <div class="mock-screen s-fees">
           <div class="mock-page-header"><span class="mock-h1">💰 Fee Management</span></div>
           <div class="fee-stats anim-field" style="--d:0">
-            <div class="fee-stat"><span class="fs-icon" style="background:rgba(34,197,94,0.12);color:#22c55e">💰</span><div><small>Collected</small><strong>$245,000</strong></div></div>
-            <div class="fee-stat"><span class="fs-icon" style="background:rgba(245,158,11,0.12);color:#f59e0b">⏳</span><div><small>Pending</small><strong>$38,500</strong></div></div>
-            <div class="fee-stat"><span class="fs-icon" style="background:rgba(239,68,68,0.12);color:#ef4444">⚠️</span><div><small>Overdue</small><strong>$12,300</strong></div></div>
+            <div class="fee-stat"><span class="fs-icon" style="background:rgba(34,197,94,0.12);color:#22c55e">💰</span><div><small>Collected</small><strong>{{ cur.currencySymbol() }}245,000</strong></div></div>
+            <div class="fee-stat"><span class="fs-icon" style="background:rgba(245,158,11,0.12);color:#f59e0b">⏳</span><div><small>Pending</small><strong>{{ cur.currencySymbol() }}38,500</strong></div></div>
+            <div class="fee-stat"><span class="fs-icon" style="background:rgba(239,68,68,0.12);color:#ef4444">⚠️</span><div><small>Overdue</small><strong>{{ cur.currencySymbol() }}12,300</strong></div></div>
             <div class="fee-stat"><span class="fs-icon" style="background:rgba(99,102,241,0.12);color:#6366f1">📊</span><div><small>Rate</small><strong>87%</strong></div></div>
           </div>
           <div class="mock-table anim-field" style="--d:1">
             <div class="mock-thead"><span>Student</span><span>Fee Type</span><span>Amount</span><span>Status</span><span></span></div>
-            @for (f of [['Arjun Patel','Tuition','$1,500','paid'],['Emily Chen','Tuition','$1,500','paid'],['Carlos Rodriguez','Tuition','$1,500','pending'],['Sofia Martinez','Transport','$200','overdue']]; track f[0]; let i = $index) {
+            @for (f of [['Arjun Patel','Tuition','1,500','paid'],['Emily Chen','Tuition','1,500','paid'],['Carlos Rodriguez','Tuition','1,500','pending'],['Sofia Martinez','Transport','200','overdue']]; track f[0]; let i = $index) {
               <div class="mock-trow anim-field" [style]="'--d:' + (i + 2)">
-                <span>{{ f[0] }}</span><span>{{ f[1] }}</span><span>{{ f[2] }}</span>
+                <span>{{ f[0] }}</span><span>{{ f[1] }}</span><span>{{ cur.currencySymbol() }}{{ f[2] }}</span>
                 <span class="mock-status" [class]="'st-' + f[3]">{{ f[3] }}</span>
                 <span class="mock-btn-xs">💳 Pay</span>
               </div>
@@ -923,6 +924,7 @@ interface TourStep {
   `]
 })
 export class GuidedTourComponent implements OnDestroy {
+  readonly cur = inject(CurrencyService);
   current = signal(0);
   animating = signal(true);
   private animTimer: any;
@@ -1177,7 +1179,7 @@ export class GuidedTourComponent implements OnDestroy {
     { icon: '🎓', label: 'Students', value: '1,247', bg: 'rgba(99,102,241,0.12)', color: '#6366f1' },
     { icon: '👨‍🏫', label: 'Teachers', value: '83', bg: 'rgba(16,185,129,0.12)', color: '#10b981' },
     { icon: '🏫', label: 'Classes', value: '42', bg: 'rgba(245,158,11,0.12)', color: '#f59e0b' },
-    { icon: '💰', label: 'Revenue', value: '$285K', bg: 'rgba(239,68,68,0.12)', color: '#ef4444' },
+    { icon: '💰', label: 'Revenue', value: this.cur.currencySymbol() + '285K', bg: 'rgba(239,68,68,0.12)', color: '#ef4444' },
   ];
 
   progressPercent = computed(() => ((this.current() + 1) / this.steps.length) * 100);

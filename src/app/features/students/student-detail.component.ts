@@ -1,3 +1,5 @@
+import { CurrencyService } from '../../core/services/currency.service';
+import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -10,10 +12,11 @@ import { Student, Enrollment } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { StudentPerformanceInsightsComponent } from './student-performance-insights.component';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-student-detail',
   standalone: true,
-  imports: [
+  imports: [SchoolCurrencyPipe, IconComponent, 
     CommonModule,
     FormsModule,
     RouterLink,
@@ -247,7 +250,7 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
                         }
                       </select>
                       @if (selectedExamForResults()) {
-                        <a [routerLink]="['/results/report-card', student()!._id]" [queryParams]="{examId: selectedExamForResults()}" class="btn-sm">📄 Report Card</a>
+                        <a [routerLink]="['/results/report-card', student()!._id]" [queryParams]="{examId: selectedExamForResults()}" class="btn-sm"><app-icon name="file" [size]="16" /> Report Card</a>
                       }
                     }
                   </div>
@@ -325,8 +328,8 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
                   <div class="loading-inline"><div class="loader-sm"></div></div>
                 } @else if (feeData().length > 0) {
                   <div class="fee-summary">
-                    <div class="fee-stat"><span class="fee-val">₹{{ getTotalFeePaid() | number }}</span><span class="fee-lbl">Paid</span></div>
-                    <div class="fee-stat danger"><span class="fee-val">₹{{ getTotalFeeDue() | number }}</span><span class="fee-lbl">Due</span></div>
+                    <div class="fee-stat"><span class="fee-val">{{ getTotalFeePaid() | schoolCurrency:'symbol':'1.0-0' }}</span><span class="fee-lbl">Paid</span></div>
+                    <div class="fee-stat danger"><span class="fee-val">{{ getTotalFeeDue() | schoolCurrency:'symbol':'1.0-0' }}</span><span class="fee-lbl">Due</span></div>
                   </div>
                   <div class="fee-list">
                     @for (fee of feeData(); track fee._id) {
@@ -336,9 +339,9 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
                           <span class="fee-status" [class]="'status-' + fee.status">{{ fee.status | titlecase }}</span>
                         </div>
                         <div class="fee-amounts">
-                          <span class="fee-amount">₹{{ fee.amount | number }}</span>
+                          <span class="fee-amount">{{ fee.amount | schoolCurrency:'symbol':'1.0-0' }}</span>
                           @if (fee.dueAmount > 0) {
-                            <button *appHasPermission="'fee:update'" class="pay-btn" (click)="openPaymentModal(fee)">Pay ₹{{ fee.dueAmount | number }}</button>
+                            <button *appHasPermission="'fee:update'" class="pay-btn" (click)="openPaymentModal(fee)">Pay {{ fee.dueAmount | schoolCurrency:'symbol':'1.0-0' }}</button>
                           }
                         </div>
                       </div>
@@ -389,7 +392,7 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
               <label>Amount</label>
               <input type="number" [(ngModel)]="paymentForm.amount" class="form-input">
               <div class="quick-amounts">
-                <button (click)="setPaymentAmount('full')">Full (₹{{ selectedFee()?.dueAmount }})</button>
+                <button (click)="setPaymentAmount('full')">Full ({{ selectedFee()?.dueAmount | schoolCurrency }})</button>
                 <button (click)="setPaymentAmount('half')">Half</button>
               </div>
             </div>
@@ -479,7 +482,7 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
     /* ===== Profile Card ===== */
     .profile-card { background: var(--bg-primary); border-radius: var(--radius); border: 1px solid var(--border); padding: 32px; margin-bottom: 24px; box-shadow: var(--shadow-sm); }
     .profile-main { display: flex; align-items: center; gap: 24px; margin-bottom: 32px; }
-    .avatar { position: relative; width: 88px; height: 88px; border-radius: 50%; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .avatar { position: relative; width: 88px; height: 88px; border-radius: 50%; background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .avatar-initials { color: white; font-size: 28px; font-weight: 600; letter-spacing: 1px; }
     .status-indicator { position: absolute; bottom: 4px; right: 4px; width: 16px; height: 16px; border-radius: 50%; background: #9ca3af; border: 3px solid var(--bg-primary); }
     .status-indicator.status-active { background: #22c55e; }
@@ -653,13 +656,13 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
     .history-row { display: grid; grid-template-columns: minmax(70px, 1fr) 2fr 48px; align-items: center; gap: 10px; font-size: 12px; }
     .history-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .history-track { height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-secondary); }
-    .history-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6366f1, #38bdf8); }
+    .history-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand), #38bdf8); }
     .history-row strong { text-align: right; }
     .subject-projection { margin-top: 12px; color: var(--text-muted); font-size: 12px; }
     .subject-projection strong { color: var(--accent); }
     .exploration-card, .recommendations-card { margin-top: 18px; }
     .exploration-subjects { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .exploration-chip { padding: 7px 10px; border-radius: 999px; background: rgba(99,102,241,.1); color: var(--accent); font-size: 12px; font-weight: 600; }
+    .exploration-chip { padding: 7px 10px; border-radius: 999px; background: color-mix(in srgb, var(--brand) 10%, transparent); color: var(--accent); font-size: 12px; font-weight: 600; }
 
     /* ===== Fees ===== */
     .fee-summary { display: flex; gap: 24px; margin-bottom: 24px; }
@@ -729,6 +732,7 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
   `]
 })
 export class StudentDetailComponent implements OnInit {
+  readonly currency = inject(CurrencyService);
   private api = inject(ApiService);
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
@@ -1156,7 +1160,7 @@ export class StudentDetailComponent implements OnInit {
     }).subscribe({
       next: () => {
         this.processingPayment.set(false);
-        this.toast.success(`Payment of ₹${this.paymentForm.amount} recorded successfully`);
+        this.toast.success(`Payment of ${this.currency.format(Number(this.paymentForm.amount) || 0)} recorded successfully`);
         this.closePaymentModal();
         const studentId = this.student()?._id;
         if (studentId) this.loadStudentFees(studentId);

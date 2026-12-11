@@ -8,14 +8,15 @@ import { ToastService } from '../../core/services/toast.service';
 import { Transfer, Student } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-transfer-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.transfers' | translate }}</h1><p>Manage student transfers</p></div>
-      <button *appHasPermission="'transfer:create'" class="btn btn-primary" (click)="openTransferModal()">+ New Transfer</button>
+      <button *appHasPermission="'transfer:create'" class="btn btn-primary" (click)="openTransferModal()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> New Transfer</button>
     </div>
 
     <div class="card">

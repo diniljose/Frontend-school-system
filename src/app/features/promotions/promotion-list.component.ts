@@ -5,17 +5,18 @@ import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
-import { ClassModel, Promotion } from '../../core/models';
+import { AcademicYear, ClassModel, Promotion } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-promotion-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.promotions' | translate }}</h1><p>Promote students to next class</p></div>
-      <button *appHasPermission="'promotion:create'" class="btn btn-primary" (click)="openPromoteModal()">+ Bulk Promote</button>
+      <button *appHasPermission="'promotion:create'" class="btn btn-primary" (click)="openPromoteModal()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Bulk Promote</button>
     </div>
 
     <div class="card">
@@ -63,6 +64,28 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
               </select>
             </div>
             <div class="form-group">
+              <label>Section</label>
+              <input type="text" class="form-input" [(ngModel)]="promoteData.section" name="section" placeholder="Optional section" />
+            </div>
+            <div class="form-group">
+              <label>Target Section *</label>
+              <input type="text" class="form-input" [(ngModel)]="promoteData.toSection" name="toSection" required placeholder="Target section" />
+            </div>
+            <div class="form-group">
+              <label>From Academic Year *</label>
+              <select class="form-select" [(ngModel)]="promoteData.fromAcademicYear" name="fromAcademicYear" required>
+                <option value="">Select Source Year</option>
+                @for (year of academicYears(); track year._id) { <option [value]="year._id">{{ year.name }}</option> }
+              </select>
+            </div>
+            <div class="form-group">
+              <label>To Academic Year *</label>
+              <select class="form-select" [(ngModel)]="promoteData.toAcademicYear" name="toAcademicYear" required>
+                <option value="">Select Target Year</option>
+                @for (year of academicYears(); track year._id) { <option [value]="year._id">{{ year.name }}</option> }
+              </select>
+            </div>
+            <div class="form-group">
               <label>Remarks</label>
               <input type="text" class="form-input" [(ngModel)]="promoteData.remarks" name="remarks" placeholder="Optional remarks" />
             </div>
@@ -95,11 +118,12 @@ export class PromotionListComponent implements OnInit {
   loading = signal(true);
   promotions = signal<Promotion[]>([]);
   classes = signal<ClassModel[]>([]);
+  academicYears = signal<AcademicYear[]>([]);
   showPromoteModal = signal(false);
   saving = signal(false);
   promoteData: any = {};
 
-  ngOnInit(): void { this.load(); this.loadClasses(); }
+  ngOnInit(): void { this.load(); this.loadClasses(); this.loadAcademicYears(); }
 
   load(): void {
     this.loading.set(true);
@@ -114,6 +138,12 @@ export class PromotionListComponent implements OnInit {
 
   loadClasses(): void {
     this.api.get<any>('/classes').subscribe({ next: (res) => this.classes.set(res.data?.items || res.data || []) });
+  }
+
+  loadAcademicYears(): void {
+    this.api.get<any>('/academic-years').subscribe({
+      next: (res) => this.academicYears.set(res.data?.items || res.data || []),
+    });
   }
 
   getStudentName(p: Promotion): string {
@@ -132,7 +162,7 @@ export class PromotionListComponent implements OnInit {
   }
 
   openPromoteModal(): void {
-    this.promoteData = { fromClass: '', toClass: '', remarks: '' };
+    this.promoteData = { fromClass: '', toClass: '', section: '', toSection: '', fromAcademicYear: '', toAcademicYear: '', remarks: '' };
     this.showPromoteModal.set(true);
   }
 

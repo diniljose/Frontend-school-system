@@ -7,16 +7,17 @@ import { ApiService } from '../../core/services/api.service';
 import { Result } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-result-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.results' | translate }}</h1><p>View and manage examination results</p></div>
       <div class="header-actions">
-        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
-        <a routerLink="/results/analytics" class="btn btn-secondary">📊 Analytics</a>
+        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary"><app-icon name="exam" [size]="16" /> Enter Marks</a>
+        <a routerLink="/results/analytics" class="btn btn-secondary"><app-icon name="results" [size]="16" /> Analytics</a>
       </div>
     </div>
     
@@ -78,7 +79,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
         <!-- Pagination -->
         @if (totalPages() > 1) {
           <div class="pagination">
-            <button class="btn btn-sm" [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)">← Prev</button>
+            <button class="btn btn-sm" [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)"><app-icon name="chevron-left" [size]="16" /> Prev</button>
             <span>Page {{ currentPage() }} of {{ totalPages() }}</span>
             <button class="btn btn-sm" [disabled]="currentPage() === totalPages()" (click)="goToPage(currentPage() + 1)">Next →</button>
           </div>

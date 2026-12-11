@@ -1,3 +1,4 @@
+import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +8,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 // Event Type options
 const EVENT_TYPES = [
   { value: 'academic', label: '📚 Academic', color: '#3b82f6' },
@@ -41,13 +43,14 @@ interface Event {
   venue?: string;
   organizer?: string;
   visibility?: string[];
-  targetClasses?: string[];
+  targetClasses?: Array<string | { _id?: string }>;
   isHoliday?: boolean;
   isRecurring?: boolean;
   recurringPattern?: string;
   color?: string;
   attachments?: string[];
   academicYearId?: string;
+  academicYear?: string | { _id?: string };
   status?: string;
   budget?: number;
   notes?: string;
@@ -61,11 +64,11 @@ interface Event {
 @Component({
   selector: 'app-event-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [SchoolCurrencyPipe, IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
-      <div><h1>📅 Event Management</h1><p>Organize and manage school events, assign teachers and students</p></div>
-      <button *appHasPermission="'event:create'" class="btn btn-primary" (click)="openModal()">+ Add Event</button>
+      <div><h1>Event Management</h1><p>Organize and manage school events, assign teachers and students</p></div>
+      <button *appHasPermission="'event:create'" class="btn btn-primary" (click)="openModal()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Event</button>
     </div>
 
     <!-- Filters -->
@@ -116,8 +119,14 @@ interface Event {
           <div class="card skeleton" style="height:250px"></div>
         }
       } @else {
-        @for (event of events(); track event._id) {
-          <div class="event-card card" [class]="'status-' + event.status">
+        @if (loadError()) {
+          <div class="card load-error" role="alert">
+            <p>{{ loadError() }}</p>
+            <button type="button" class="btn btn-outline" (click)="loadEvents()">Try again</button>
+          </div>
+        } @else {
+          @for (event of events(); track event._id) {
+            <div class="event-card card" [class]="'status-' + event.status">
             <div class="event-header">
               <span class="event-type-badge" [class]="'type-' + event.type">{{ getTypeLabel(event.type) }}</span>
               <span class="event-status-badge" [class]="'status-' + event.status">{{ event.status }}</span>
@@ -128,7 +137,7 @@ interface Event {
               <div class="meta-item">📅 {{ formatDate(event.startDate) }} - {{ formatDate(event.endDate) }}</div>
               <div class="meta-item">📍 {{ event.venue || 'TBD' }}</div>
               @if (event.budget) {
-                <div class="meta-item">💰 {{ event.budget | currency }}</div>
+                <div class="meta-item">💰 {{ event.budget | schoolCurrency:'symbol':'1.0-0' }}</div>
               }
             </div>
             <div class="event-participants">
@@ -152,18 +161,20 @@ interface Event {
               }
             </div>
             <div class="event-actions">
-              <button class="btn btn-ghost btn-sm" (click)="viewEvent(event)">👁️ View</button>
-              <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="editEvent(event)">✏️ Edit</button>
-              <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="manageParticipants(event)">👥 Participants</button>
+              <button class="btn btn-ghost btn-sm" (click)="viewEvent(event)"><app-icon name="eye" [size]="16" /> View</button>
+              <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="editEvent(event)"><app-icon name="edit" [size]="16" /> Edit</button>
+              <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="manageParticipants(event)"><app-icon name="users" [size]="16" /> Participants</button>
+              <button *appHasPermission="'event:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="deleteEvent(event)">Delete</button>
             </div>
-          </div>
-        } @empty {
-          <div class="empty-state card">
-            <div class="empty-icon">📅</div>
-            <h3>No Events Found</h3>
-            <p>Create your first event to get started</p>
-            <button *appHasPermission="'event:create'" class="btn btn-primary" (click)="openModal()">+ Add Event</button>
-          </div>
+            </div>
+          } @empty {
+            <div class="empty-state card">
+              <div class="empty-icon"><app-icon name="calendar" [size]="34" /></div>
+              <h3>No Events Found</h3>
+              <p>Create your first event to get started</p>
+              <button *appHasPermission="'event:create'" class="btn btn-primary" (click)="openModal()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Event</button>
+            </div>
+          }
         }
       }
     </div>
@@ -243,7 +254,7 @@ interface Event {
               </div>
               <div class="form-group">
                 <label>Budget (Optional)</label>
-                <input type="number" class="form-input" [(ngModel)]="form.budget" placeholder="0.00" />
+                <input type="number" class="form-input" [(ngModel)]="form.budget" placeholder="0.00" min="0" />
               </div>
               <div class="form-group">
                 <label>Academic Year</label>
@@ -449,7 +460,7 @@ interface Event {
               @if (selectedEvent?.budget) {
                 <div class="detail-row">
                   <span class="label">Budget:</span>
-                  <span class="value">{{ selectedEvent?.budget | currency }}</span>
+                  <span class="value">{{ selectedEvent?.budget | schoolCurrency:'symbol':'1.0-0' }}</span>
                 </div>
               }
               <div class="detail-row full">
@@ -533,6 +544,7 @@ interface Event {
     .empty-icon { font-size: 64px; margin-bottom: var(--space-4); opacity: 0.5; }
     .empty-state h3 { margin-bottom: var(--space-2); }
     .empty-state p { color: var(--text-secondary); margin-bottom: var(--space-4); }
+    .load-error { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); color: var(--text-secondary); }
 
     /* Modal styles */
     .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: var(--space-4); }
@@ -602,6 +614,7 @@ export class EventListComponent implements OnInit {
   private route = inject(ActivatedRoute);
 
   loading = signal(true);
+  loadError = signal<string | null>(null);
   saving = signal(false);
   savingParticipants = signal(false);
   events = signal<Event[]>([]);
@@ -699,6 +712,7 @@ export class EventListComponent implements OnInit {
 
   loadEvents(): void {
     this.loading.set(true);
+    this.loadError.set(null);
     const params: any = {};
     if (this.filterType) params.type = this.filterType;
     if (this.filterStatus) params.status = this.filterStatus;
@@ -714,41 +728,10 @@ export class EventListComponent implements OnInit {
         // Auto-open event details if eventId was passed via query params
         this.checkAndOpenEventFromParams();
       },
-      error: () => {
-        // Mock data for demo if API doesn't exist
-        this.events.set([
-          {
-            _id: '1',
-            title: 'Annual Sports Day',
-            description: 'Annual sports competition featuring track and field events',
-            type: 'sports',
-            startDate: '2026-03-15T09:00',
-            endDate: '2026-03-15T17:00',
-            venue: 'School Ground',
-            responsibleTeachers: [],
-            assignedStudents: [],
-            leaders: [],
-            status: 'upcoming',
-            budget: 50000
-          },
-          {
-            _id: '2',
-            title: 'Science Exhibition',
-            description: 'Students showcase their science projects',
-            type: 'academic',
-            startDate: '2026-02-28T10:00',
-            endDate: '2026-02-28T16:00',
-            venue: 'School Hall',
-            responsibleTeachers: [],
-            assignedStudents: [],
-            leaders: [],
-            status: 'upcoming'
-          }
-        ]);
+      error: (err) => {
+        this.events.set([]);
+        this.loadError.set(err?.error?.message || 'Could not load events. Try again.');
         this.loading.set(false);
-        
-        // Auto-open event details if eventId was passed via query params
-        this.checkAndOpenEventFromParams();
       }
     });
   }
@@ -836,10 +819,21 @@ export class EventListComponent implements OnInit {
 
   editEvent(event: Event): void {
     this.editingEvent = event;
-    // Map event to form, handling both 'title' and legacy 'name' fields
-    this.form = { 
+    const academicYearId = typeof event.academicYear === 'string'
+      ? event.academicYear
+      : event.academicYear?._id || event.academicYearId || '';
+    const targetClasses = (event.targetClasses || [])
+      .map(targetClass => typeof targetClass === 'string' ? targetClass : targetClass._id)
+      .filter((id): id is string => !!id);
+
+    this.form = {
+      ...this.getEmptyForm(),
       ...event,
-      title: event.title || event.name || ''  // Ensure title is populated
+      title: event.title || event.name || '',
+      startDate: event.startDate?.slice(0, 10) || '',
+      endDate: event.endDate?.slice(0, 10) || '',
+      targetClasses,
+      academicYearId,
     };
     this.showModal.set(true);
   }
@@ -855,8 +849,13 @@ export class EventListComponent implements OnInit {
   }
 
   saveEvent(): void {
-    if (!this.form.title || !this.form.type || !this.form.startDate || !this.form.endDate) {
+    if (!this.form.title?.trim() || !this.form.type || !this.form.startDate || !this.form.endDate) {
       this.toast.error('Please fill in all required fields');
+      return;
+    }
+
+    if (this.form.budget != null && this.form.budget < 0) {
+      this.toast.error('Budget cannot be negative');
       return;
     }
 
@@ -864,7 +863,7 @@ export class EventListComponent implements OnInit {
 
     // Build payload with all event fields
     const payload: any = {
-      title: this.form.title,
+      title: this.form.title.trim(),
       description: this.form.description || '',
       type: this.form.type,
       startDate: this.form.startDate,
@@ -905,7 +904,7 @@ export class EventListComponent implements OnInit {
     }
     
     // Add budget if provided
-    if (this.form.budget) {
+    if (this.form.budget != null) {
       payload.budget = this.form.budget;
     }
     
@@ -927,8 +926,9 @@ export class EventListComponent implements OnInit {
           this.loadEvents();
           this.saving.set(false);
         },
-        error: () => {
-          this.toast.error('Failed to update event');
+        error: (err) => {
+          const message = err?.error?.message;
+          this.toast.error(Array.isArray(message) ? message.join(', ') : message || 'Failed to update event');
           this.saving.set(false);
         }
       });
@@ -940,12 +940,31 @@ export class EventListComponent implements OnInit {
           this.loadEvents();
           this.saving.set(false);
         },
-        error: () => {
-          this.toast.error('Failed to create event');
+        error: (err) => {
+          const message = err?.error?.message;
+          this.toast.error(Array.isArray(message) ? message.join(', ') : message || 'Failed to create event');
           this.saving.set(false);
         }
       });
     }
+  }
+
+  deleteEvent(event: Event): void {
+    if (!event._id) {
+      this.toast.error('Cannot delete an event without an ID');
+      return;
+    }
+    if (!confirm(`Delete "${event.title || event.name || 'this event'}"?`)) return;
+    this.api.delete(`/events/${event._id}`).subscribe({
+      next: () => {
+        this.toast.success('Event deleted');
+        this.loadEvents();
+      },
+      error: (err) => {
+        const message = err?.error?.message;
+        this.toast.error(Array.isArray(message) ? message.join(', ') : message || 'Failed to delete event');
+      },
+    });
   }
 
   manageParticipants(event: Event): void {

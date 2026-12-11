@@ -241,9 +241,9 @@ export interface StudentPerformanceInsights {
   styles: [`
     :host { display: block; margin-top: var(--space-6, 24px); }
     .insights { overflow: hidden; border: 1px solid var(--border, #e2e8f0); border-radius: 20px; background: var(--surface, #fff); color: var(--text-primary, #172033); box-shadow: 0 12px 35px rgba(15, 23, 42, .06); }
-    .intro { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 26px 28px 20px; background: radial-gradient(ellipse at 92% 0%, rgba(99,102,241,.13), transparent 42%), linear-gradient(120deg, rgba(248,250,252,.9), rgba(255,255,255,.96)); }
+    .intro { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 26px 28px 20px; background: radial-gradient(ellipse at 92% 0%, color-mix(in srgb, var(--brand) 13%, transparent), transparent 42%), linear-gradient(120deg, rgba(248,250,252,.9), rgba(255,255,255,.96)); }
     .intro-copy { max-width: 760px; }
-    .eyebrow { color: #6366f1; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+    .eyebrow { color: var(--brand); font-size: 10px; font-weight: 800; letter-spacing: .14em; }
     h2 { margin: 8px 0; font-size: clamp(20px, 2.2vw, 27px); line-height: 1.2; letter-spacing: -.025em; }
     .intro p, .section-heading p { margin: 0; color: var(--text-secondary, #64748b); line-height: 1.55; }
     .status-pill { flex: 0 0 auto; border-radius: 999px; padding: 7px 11px; background: #e0e7ff; color: #4338ca; font-size: 11px; font-weight: 750; }

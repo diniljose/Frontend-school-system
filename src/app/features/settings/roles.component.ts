@@ -6,6 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface Role {
   _id: string;
   name: string;
@@ -26,16 +27,23 @@ interface PermissionModule {
 @Component({
   selector: 'app-roles',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
-        <h1>🔐 Roles & Permissions</h1>
+        <h1>Roles & Permissions</h1>
         <p>Create custom roles with granular access control for your school staff</p>
       </div>
-      <button *appHasPermission="'role:create'" class="btn btn-primary" (click)="openAddModal()">
-        <span class="btn-icon">+</span> Create Role
-      </button>
+      <div class="page-header-actions">
+          @if (roles().length > 0) {
+            <button *appHasPermission="'role:create'" class="btn btn-ghost" (click)="initializeDefaults()" [disabled]="loading()">
+              Add Missing Defaults
+            </button>
+          }
+        <button *appHasPermission="'role:create'" class="btn btn-primary" (click)="openAddModal()">
+          <span class="btn-icon">+</span> Create Role
+        </button>
+      </div>
     </div>
 
     <div class="card">
@@ -106,7 +114,7 @@ interface PermissionModule {
             </div>
           } @empty {
             <div class="empty-state">
-              <div class="empty-icon">🎭</div>
+              <div class="empty-icon"><app-icon name="sparkles" [size]="34" /></div>
               <h3>No Roles Defined</h3>
               <p>Get started by initializing the default roles for your school</p>
               <button *appHasPermission="'role:create'" class="btn btn-primary" (click)="initializeDefaults()">
@@ -251,6 +259,12 @@ interface PermissionModule {
   `,
   styles: [`
     /* Header Styles */
+    .page-header-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
     .btn-icon {
       font-weight: 600;
       margin-right: 4px;
@@ -309,12 +323,12 @@ interface PermissionModule {
 
     .role-card:hover {
       border-color: var(--primary);
-      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.1);
+      box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 10%, transparent);
       transform: translateY(-2px);
     }
 
     .role-card.system {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.03) 0%, rgba(168, 85, 247, 0.03) 100%);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 3%, transparent) 0%, rgba(168, 85, 247, 0.03) 100%);
     }
 
     .role-card.inactive {
@@ -363,7 +377,7 @@ interface PermissionModule {
     }
 
     .badge-system {
-      background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+      background: linear-gradient(135deg, var(--brand) 0%, #a855f7 100%);
       color: white;
       font-size: var(--text-xs);
       padding: 4px 8px;
@@ -414,7 +428,7 @@ interface PermissionModule {
     .perm-pill {
       font-size: var(--text-xs);
       padding: 4px 10px;
-      background: rgba(99, 102, 241, 0.1);
+      background: color-mix(in srgb, var(--brand) 10%, transparent);
       color: var(--primary);
       border-radius: 16px;
       font-weight: 500;
@@ -670,7 +684,7 @@ interface PermissionModule {
 
     .module-card.active {
       border-color: var(--primary);
-      background: rgba(99, 102, 241, 0.02);
+      background: color-mix(in srgb, var(--brand) 2%, transparent);
     }
 
     .module-card.readonly .perm-toggle {
@@ -749,7 +763,7 @@ interface PermissionModule {
 
     .perm-toggle.checked {
       border-color: var(--primary);
-      background: rgba(99, 102, 241, 0.08);
+      background: color-mix(in srgb, var(--brand) 8%, transparent);
     }
 
     .perm-toggle.disabled {
@@ -775,7 +789,7 @@ interface PermissionModule {
     .selected-summary {
       margin-top: var(--space-4);
       padding: var(--space-3);
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(168, 85, 247, 0.08) 100%);
+      background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 8%, transparent) 0%, rgba(168, 85, 247, 0.08) 100%);
       border-radius: var(--radius);
       text-align: center;
       font-size: var(--text-sm);
@@ -1062,7 +1076,7 @@ export class RolesComponent implements OnInit {
     this.loading.set(true);
     this.api.post('/roles/initialize', {}).subscribe({
       next: () => {
-        this.toast.success('Default roles initialized successfully');
+        this.toast.success('Default roles synchronized successfully');
         this.loadRoles();
       },
       error: (err) => {

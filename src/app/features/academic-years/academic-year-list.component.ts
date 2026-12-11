@@ -1,27 +1,29 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { AuthService } from '../../core/services/auth.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { AcademicYear } from '../../core/models';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface AcademicYearForm {
   name: string;
   startYear: number;
   endYear: number;
-  startMonth: string;
-  startDay: string;
-  endMonth: string;
-  endDay: string;
+  datePrecision: 'year' | 'month' | 'day';
+  startDate: string;
+  endDate: string;
   isCurrent: boolean;
 }
 
 @Component({
   selector: 'app-academic-year-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, CdkTrapFocus, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -29,7 +31,7 @@ interface AcademicYearForm {
         <p class="page-subtitle">Create and manage the academic years used throughout your school.</p>
       </div>
       <button *appHasPermission="'academic-year:create'" class="btn btn-primary" type="button" (click)="openCreateForm()">
-        + Add Academic Year
+        <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Academic Year
       </button>
     </div>
 
@@ -58,98 +60,169 @@ interface AcademicYearForm {
     </div>
 
     @if (showForm()) {
-      <section class="card form-card animate-in" aria-labelledby="year-form-title">
-        <div class="form-heading">
-          <div>
-            <h2 id="year-form-title">{{ editId() ? 'Edit academic year' : 'Add academic year' }}</h2>
-            <p>Choose a start year. The end year defaults to the next year, and you can adjust it.</p>
+      <div class="modal-backdrop" role="presentation" (click)="onBackdropClick($event)">
+        <section
+          class="year-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="year-form-title"
+          tabindex="-1"
+          cdkTrapFocus
+          [cdkTrapFocusAutoCapture]="true"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="dialog-heading">
+            <div>
+              <h2 id="year-form-title">{{ editId() ? 'Edit academic year' : 'Add academic year' }}</h2>
+              <p>Choose when your academic year begins.</p>
+            </div>
+            <button type="button" class="close-button" aria-label="Close" (click)="cancelForm()">×</button>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" aria-label="Close form" (click)="cancelForm()">✕</button>
-        </div>
 
-        <form #yearForm="ngForm" (ngSubmit)="onSubmit()">
-          <div class="form-group">
-            <label for="year-start">Start year *</label>
-            <select id="year-start" class="form-select" [(ngModel)]="form.startYear" name="startYear" required (ngModelChange)="onStartYearChange($event)">
-              @for (year of startYearOptions(); track year) {
-                <option [ngValue]="year">{{ year }}</option>
+          <form #yearForm="ngForm" (ngSubmit)="onSubmit()">
+            <div class="form-group start-year-field">
+              <label for="year-start">Starting year</label>
+              <input
+                id="year-start"
+                class="form-input year-select"
+                type="number"
+                min="1900"
+                step="1"
+                [max]="startYearMax()"
+                [(ngModel)]="form.startYear"
+                name="startYear"
+                required
+                cdkFocusInitial
+                (ngModelChange)="onStartYearChange($event)"
+              />
+            </div>
+
+            <div class="year-preview" aria-live="polite">
+              <span class="preview-label">Academic year</span>
+              <div class="preview-value">
+                <strong>{{ form.name }}</strong>
+                <button type="button" class="text-button" (click)="toggleLabelEditing()">
+                  {{ labelEditing() ? 'Done' : 'Edit label' }}
+                </button>
+              </div>
+              @if (labelEditing()) {
+                <label class="sr-only" for="custom-year-label">Academic year label</label>
+                <input
+                  id="custom-year-label"
+                  class="form-input label-input"
+                  [(ngModel)]="form.name"
+                  name="customYearLabel"
+                  maxlength="80"
+                  required
+                  (ngModelChange)="onLabelChange()"
+                />
               }
-            </select>
-          </div>
-
-          <div class="grid grid-2">
-            <div class="form-group">
-              <label for="year-end">End year *</label>
-              <select id="year-end" class="form-select" [(ngModel)]="form.endYear" name="endYear" required (ngModelChange)="onEndYearChange($event)">
-                @for (year of yearOptions(); track year) {
-                  <option [ngValue]="year">{{ year }}</option>
-                }
-              </select>
             </div>
-            <div class="form-group">
-              <label>Academic year label</label>
-              <input class="form-input" [value]="form.name" readonly />
-            </div>
-          </div>
 
-          <div class="date-refinement">
-            <h3>Optional start date</h3>
-            <p class="form-hint">Leave month and day blank to use January 1.</p>
-            <div class="grid grid-2">
-              <div class="form-group">
-                <label for="start-month">Start month</label>
-                <select id="start-month" class="form-select" [(ngModel)]="form.startMonth" name="startMonth">
-                  <option value="">January (default)</option>
-                  @for (month of monthOptions; track month.value) {
-                    <option [value]="month.value">{{ month.label }}</option>
+            <div class="dates-disclosure">
+              <button
+                type="button"
+                class="disclosure-button"
+                [attr.aria-expanded]="datesExpanded()"
+                [attr.aria-controls]="datesExpanded() ? 'academic-dates-options' : null"
+                (click)="toggleAcademicDates()"
+              >
+                <span aria-hidden="true">{{ datesExpanded() ? '−' : '+' }}</span>
+                {{ datesExpanded() ? 'Academic dates' : 'Add academic dates' }}
+              </button>
+              @if (datesExpanded()) {
+                <div id="academic-dates-options" class="date-options">
+                  <fieldset class="precision-picker">
+                    <legend>Date detail</legend>
+                    <div class="precision-options">
+                      <label>
+                        <input type="radio" name="datePrecision" [(ngModel)]="form.datePrecision" value="year" (ngModelChange)="onPrecisionChange()" />
+                        <span>Year only</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="datePrecision" [(ngModel)]="form.datePrecision" value="month" (ngModelChange)="onPrecisionChange()" />
+                        <span>Months</span>
+                      </label>
+                      <label>
+                        <input type="radio" name="datePrecision" [(ngModel)]="form.datePrecision" value="day" (ngModelChange)="onPrecisionChange()" />
+                        <span>Exact dates</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                  @if (form.datePrecision === 'year') {
+                    <div class="form-group ending-year-field">
+                      <label for="year-end">Ending year</label>
+                      <input
+                        id="year-end"
+                        class="form-input"
+                        type="number"
+                        step="1"
+                        [min]="form.startYear"
+                        [max]="endYearMax()"
+                        [(ngModel)]="form.endYear"
+                        name="endYear"
+                        required
+                        (ngModelChange)="onEndYearChange($event)"
+                      />
+                    </div>
                   }
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="start-day">Start day</label>
-                <input id="start-day" class="form-input" type="number" min="1" max="31" [(ngModel)]="form.startDay" name="startDay" placeholder="1 (default)" />
-              </div>
-            </div>
-          </div>
-
-          <div class="date-refinement">
-            <h3>Optional end date</h3>
-            <p class="form-hint">Leave month and day blank to use January 1.</p>
-            <div class="grid grid-2">
-              <div class="form-group">
-                <label for="end-month">End month</label>
-                <select id="end-month" class="form-select" [(ngModel)]="form.endMonth" name="endMonth">
-                  <option value="">January (default)</option>
-                  @for (month of monthOptions; track month.value) {
-                    <option [value]="month.value">{{ month.label }}</option>
+                  @if (form.datePrecision !== 'year') {
+                    <div class="date-range">
+                      <div class="form-group">
+                        <label for="range-start">From</label>
+                        <input
+                          id="range-start"
+                          class="form-input"
+                          [type]="form.datePrecision === 'month' ? 'month' : 'date'"
+                          [(ngModel)]="form.startDate"
+                          name="startDate"
+                          [attr.aria-describedby]="dateError() ? 'date-range-error' : null"
+                          (ngModelChange)="onDateRangeChange('start')"
+                        />
+                      </div>
+                      <span class="range-separator" aria-hidden="true">to</span>
+                      <div class="form-group">
+                        <label for="range-end">To</label>
+                        <input
+                          id="range-end"
+                          class="form-input"
+                          [type]="form.datePrecision === 'month' ? 'month' : 'date'"
+                          [(ngModel)]="form.endDate"
+                          name="endDate"
+                          [attr.aria-describedby]="dateError() ? 'date-range-error' : null"
+                          (ngModelChange)="onDateRangeChange('end')"
+                        />
+                      </div>
+                    </div>
+                    @if (dateError()) {
+                      <p id="date-range-error" class="validation-message" role="alert">{{ dateError() }}</p>
+                    }
                   }
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="end-day">End day</label>
-                <input id="end-day" class="form-input" type="number" min="1" max="31" [(ngModel)]="form.endDay" name="endDay" placeholder="1 (default)" />
-              </div>
+                </div>
+              }
             </div>
-          </div>
+            @if (yearError()) {
+              <p class="validation-message" role="alert">{{ yearError() }}</p>
+            }
 
-          <label class="checkbox-label">
-            <input type="checkbox" [(ngModel)]="form.isCurrent" name="isCurrent" />
-            Set as the current academic year
-          </label>
+            <label class="checkbox-label">
+              <input type="checkbox" [(ngModel)]="form.isCurrent" name="isCurrent" />
+              Set as current academic year
+            </label>
 
-          <div class="form-actions">
-            <button type="button" class="btn btn-secondary" (click)="cancelForm()">Cancel</button>
-            <button
-              *appHasPermission="editId() ? 'academic-year:update' : 'academic-year:create'"
-              type="submit"
-              class="btn btn-primary"
-              [disabled]="yearForm.invalid || saving()"
-            >
-              {{ saving() ? 'Saving…' : editId() ? 'Save changes' : 'Create academic year' }}
-            </button>
-          </div>
-        </form>
-      </section>
+            <div class="dialog-actions">
+              <button
+                *appHasPermission="editId() ? 'academic-year:update' : 'academic-year:create'"
+                type="submit"
+                class="btn btn-primary create-button"
+                [disabled]="yearForm.invalid || saving() || !!dateError() || !!yearError()"
+              >
+                {{ saving() ? 'Saving…' : editId() ? 'Save changes' : 'Create academic year' }}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
     }
 
     <section class="card years-card" aria-label="Academic years">
@@ -163,10 +236,10 @@ interface AcademicYearForm {
         </div>
       } @else if (years().length === 0) {
         <div class="empty-state">
-          <div class="empty-icon">📅</div>
+          <div class="empty-icon"><app-icon name="calendar" [size]="34" /></div>
           <h2>No academic years yet</h2>
           <p>Create an academic year once. It will then be available in the year dropdowns across the app.</p>
-          <button *appHasPermission="'academic-year:create'" class="btn btn-primary" type="button" (click)="openCreateForm()">+ Add Academic Year</button>
+          <button *appHasPermission="'academic-year:create'" class="btn btn-primary" type="button" (click)="openCreateForm()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Academic Year</button>
         </div>
       } @else {
         <div class="list-heading">
@@ -186,7 +259,7 @@ interface AcademicYearForm {
                     <span class="badge badge-success">Current</span>
                   }
                 </div>
-                <p>{{ year.startDate | date:'mediumDate' }} <span aria-hidden="true">—</span> {{ year.endDate | date:'mediumDate' }}</p>
+                <p>{{ getDateRangeLabel(year) }}</p>
               </div>
               <div class="year-actions">
                 <button *appHasPermission="'academic-year:update'" class="btn btn-ghost btn-sm" type="button" (click)="edit(year)">Edit</button>
@@ -213,20 +286,56 @@ interface AcademicYearForm {
     .summary-label { color: var(--text-secondary); font-size: var(--text-sm); }
     .summary-value { color: var(--text-primary); font-size: var(--text-2xl); }
     .current-summary .form-select { max-width: 360px; }
-    .form-card { max-width: 760px; margin-bottom: var(--space-6); }
-    .form-heading, .list-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); }
-    .form-heading h2, .list-heading h2 { font-size: var(--text-lg); }
-    .form-heading p, .list-heading p { color: var(--text-secondary); font-size: var(--text-sm); margin-top: var(--space-1); }
-    .form-hint { display: block; color: var(--text-secondary); font-size: var(--text-xs); margin-top: var(--space-2); }
-    .date-refinement { margin: var(--space-4) 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); }
-    .date-refinement h3 { font-size: var(--text-sm); margin-bottom: var(--space-1); }
-    .checkbox-label { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; margin-top: var(--space-3); }
-    .form-actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-6); }
+    .list-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); }
+    .list-heading h2 { font-size: var(--text-lg); }
+    .list-heading p { color: var(--text-secondary); font-size: var(--text-sm); margin-top: var(--space-1); }
+    .modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: var(--space-4); background: rgba(15, 23, 42, .48); animation: backdrop-in 160ms ease-out; }
+    .year-dialog { width: min(100%, 480px); max-height: min(90vh, 760px); overflow-y: auto; padding: clamp(20px, 5vw, 32px); border: 1px solid var(--border); border-radius: var(--radius-xl, 20px); background: var(--surface, #fff); color: var(--text-primary); box-shadow: 0 24px 70px rgba(15, 23, 42, .2); animation: dialog-in 180ms ease-out; }
+    .dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }
+    .dialog-heading h2 { font-size: var(--text-xl, 1.25rem); }
+    .dialog-heading p { margin-top: var(--space-1); color: var(--text-secondary); font-size: var(--text-sm); }
+    .close-button { display: grid; place-items: center; width: 36px; height: 36px; flex: 0 0 36px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font-size: 1.5rem; cursor: pointer; }
+    .close-button:hover { background: var(--surface-secondary); color: var(--text-primary); }
+    .close-button:focus-visible, .text-button:focus-visible, .disclosure-button:focus-visible, .precision-options label:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .start-year-field label, .date-options legend { display: block; margin-bottom: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); font-weight: 500; }
+    .year-select { width: 100%; min-height: 56px; padding-inline: var(--space-4); border-radius: var(--radius-lg); font-size: var(--text-lg); font-weight: 600; }
+    .year-preview { margin-top: var(--space-5); padding-bottom: var(--space-5); border-bottom: 1px solid var(--border); }
+    .preview-label { color: var(--text-secondary); font-size: var(--text-sm); }
+    .preview-value { display: flex; align-items: baseline; gap: var(--space-3); margin-top: var(--space-1); }
+    .preview-value strong { font-size: var(--text-lg); }
+    .text-button { padding: 2px 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+    .label-input { margin-top: var(--space-3); }
+    .dates-disclosure { padding: var(--space-4) 0; border-bottom: 1px solid var(--border); }
+    .disclosure-button { display: flex; align-items: center; gap: var(--space-2); padding: 4px 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+    .disclosure-button span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--surface-secondary); font-size: var(--text-base); }
+    .date-options { padding-top: var(--space-4); animation: disclosure-in 160ms ease-out; }
+    .precision-picker { min-width: 0; margin: 0 0 var(--space-4); padding: 0; border: 0; }
+    .precision-options { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .precision-options label { position: relative; cursor: pointer; }
+    .precision-options input { position: absolute; opacity: 0; }
+    .precision-options span { display: block; padding: 8px 12px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); font-size: var(--text-sm); }
+    .precision-options input:checked + span { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent); color: var(--primary); font-weight: 600; }
+    .precision-options input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .date-range { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: var(--space-3); }
+    .date-range .form-group { min-width: 0; margin: 0; }
+    .ending-year-field { max-width: 220px; }
+    .date-range label { display: block; margin-bottom: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); }
+    .date-range input { width: 100%; min-height: 44px; }
+    .range-separator { padding-bottom: 13px; color: var(--text-secondary); font-size: var(--text-sm); }
+    .validation-message { margin-top: var(--space-2); color: var(--danger); font-size: var(--text-sm); }
+    .checkbox-label { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-5); cursor: pointer; }
+    .checkbox-label input { width: 18px; height: 18px; accent-color: var(--primary); }
+    .dialog-actions { margin-top: var(--space-6); }
+    .create-button { width: 100%; min-height: 48px; }
+    @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes disclosure-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+    @media (prefers-reduced-motion: reduce) { .modal-backdrop, .year-dialog, .date-options { animation: none; } }
     .years-card { min-height: 180px; }
     .year-list { display: flex; flex-direction: column; }
     .year-row { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) 0; border-top: 1px solid var(--border); }
     .year-row:first-child { border-top: 0; }
-    .year-row.is-current { background: rgba(99,102,241,0.035); }
+    .year-row.is-current { background: color-mix(in srgb, var(--brand) 4%, transparent); }
     .year-icon { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border-radius: var(--radius-lg); background: var(--surface-secondary); }
     .year-details { min-width: 0; flex: 1; }
     .year-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
@@ -243,12 +352,17 @@ interface AcademicYearForm {
       .year-summary { grid-template-columns: 1fr; }
       .year-row { align-items: flex-start; flex-wrap: wrap; }
       .year-actions { width: 100%; justify-content: flex-end; }
+      .modal-backdrop { align-items: end; padding: 0; }
+      .year-dialog { width: 100%; max-height: 92vh; border-radius: var(--radius-xl, 20px) var(--radius-xl, 20px) 0 0; }
+      .date-range { grid-template-columns: 1fr; gap: var(--space-2); }
+      .range-separator { display: none; }
     }
   `],
 })
 export class AcademicYearListComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly auth = inject(AuthService);
 
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -261,14 +375,19 @@ export class AcademicYearListComponent implements OnInit {
     return Array.from({ length: currentYear - 1899 + 11 }, (_, index) => 1900 + index);
   });
   readonly startYearOptions = computed(() => this.yearOptions().slice(0, -1));
-  readonly monthOptions = Array.from({ length: 12 }, (_, index) => ({
-    value: String(index + 1),
-    label: new Date(2000, index, 1).toLocaleString(undefined, { month: 'long' }),
-  }));
+  readonly startYearMax = computed(() => this.startYearOptions()[this.startYearOptions().length - 1]);
+  readonly endYearMax = computed(() => this.yearOptions()[this.yearOptions().length - 1]);
   readonly showForm = signal(false);
+  readonly datesExpanded = signal(false);
+  readonly labelEditing = signal(false);
+  readonly dateError = signal('');
+  readonly yearError = signal('');
   readonly editId = signal<string | null>(null);
   readonly selectedCurrentYearId = signal('');
   form: AcademicYearForm = this.emptyForm();
+  private endYearOverridden = false;
+  private labelOverridden = false;
+  private datePatternApplied = false;
 
   ngOnInit(): void {
     this.load();
@@ -295,68 +414,177 @@ export class AcademicYearListComponent implements OnInit {
 
   openCreateForm(): void {
     this.form = this.emptyForm();
+    this.resetFormState();
+    this.endYearOverridden = this.form.endYear !== this.form.startYear + 1;
     this.editId.set(null);
     this.showForm.set(true);
   }
 
   edit(year: AcademicYear): void {
-    const startDate = new Date(year.startDate);
-    const endDate = new Date(year.endDate);
+    const precision = this.inferDatePrecision(year);
+    const startYear = this.yearFromValue(year.startDate) ?? this.yearFromName(year.name, false) ?? new Date().getFullYear();
+    const endYear = this.yearFromValue(year.endDate) ?? this.yearFromName(year.name, true) ?? startYear + 1;
     this.form = {
       name: year.name,
-      startYear: startDate.getUTCFullYear(),
-      endYear: endDate.getUTCFullYear(),
-      startMonth: startDate.getUTCMonth() === 0 ? '' : String(startDate.getUTCMonth() + 1),
-      startDay: startDate.getUTCDate() === 1 ? '' : String(startDate.getUTCDate()),
-      endMonth: endDate.getUTCMonth() === 0 ? '' : String(endDate.getUTCMonth() + 1),
-      endDay: endDate.getUTCDate() === 1 ? '' : String(endDate.getUTCDate()),
+      startYear,
+      endYear,
+      datePrecision: precision,
+      startDate: precision === 'year'
+        ? this.toDateInputValue(year.startDate)
+        : this.normalizeDatePrecision(year.startDate, precision),
+      endDate: precision === 'year'
+        ? this.toDateInputValue(year.endDate)
+        : this.normalizeDatePrecision(year.endDate, precision),
       isCurrent: year.isCurrent,
     };
+    this.resetFormState();
+    this.labelOverridden = this.normalizeAcademicYearLabel(year.name)
+      !== this.normalizeAcademicYearLabel(this.formatAcademicYearLabel(startYear, endYear));
+    this.endYearOverridden = endYear !== startYear + 1;
+    this.datesExpanded.set(precision !== 'year');
     this.editId.set(year._id);
     this.showForm.set(true);
   }
 
   onStartYearChange(year: number): void {
-    this.form.endYear = Number(year) + 1;
-    this.form.name = this.formatAcademicYearLabel(this.form.startYear, this.form.endYear);
+    if (!Number.isInteger(year)) {
+      this.validateYearRange();
+      return;
+    }
+    const startYear = Number(year);
+    if (!this.endYearOverridden) {
+      this.form.endYear = startYear + 1;
+      if (this.form.endDate) this.form.endDate = this.replaceDateYear(this.form.endDate, this.form.endYear);
+    }
+    if (this.form.startDate) this.form.startDate = this.replaceDateYear(this.form.startDate, startYear);
+    this.updateGeneratedLabel();
+    this.validateYearRange();
+    this.validateDateRange();
   }
 
   onEndYearChange(year: number): void {
-    this.form.name = this.formatAcademicYearLabel(this.form.startYear, Number(year));
+    if (!Number.isInteger(year)) {
+      this.validateYearRange();
+      return;
+    }
+    this.form.endYear = Number(year);
+    this.endYearOverridden = true;
+    if (this.form.endDate) this.form.endDate = this.replaceDateYear(this.form.endDate, this.form.endYear);
+    this.updateGeneratedLabel();
+    this.validateYearRange();
+    this.validateDateRange();
+  }
+
+  onDateRangeChange(side: 'start' | 'end'): void {
+    const value = side === 'start' ? this.form.startDate : this.form.endDate;
+    const year = this.yearFromValue(value);
+    if (year !== null) {
+      if (side === 'start') {
+        this.form.startYear = year;
+        if (!this.endYearOverridden && !this.form.endDate) this.form.endYear = year + 1;
+      } else {
+        this.form.endYear = year;
+        this.endYearOverridden = true;
+      }
+      this.updateGeneratedLabel();
+    }
+    this.validateYearRange();
+    this.validateDateRange();
+  }
+
+  onPrecisionChange(): void {
+    this.form.startDate = '';
+    this.form.endDate = '';
+    this.validateDateRange();
+  }
+
+  toggleAcademicDates(): void {
+    const expanded = !this.datesExpanded();
+    this.datesExpanded.set(expanded);
+    if (expanded && !this.datePatternApplied && !this.form.startDate && !this.form.endDate) {
+      this.applyCalendarPattern(this.latestAcademicYear());
+    }
+    this.datePatternApplied = true;
+  }
+
+  toggleLabelEditing(): void {
+    this.labelEditing.update((editing) => !editing);
+  }
+
+  onLabelChange(): void {
+    this.labelOverridden = true;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showForm()) this.cancelForm();
+  }
+
+  onBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.cancelForm();
+  }
+
+  getDateRangeLabel(year: AcademicYear): string {
+    const startYear = this.yearFromValue(year.startDate) ?? this.yearFromName(year.name, false);
+    const endYear = this.yearFromValue(year.endDate) ?? this.yearFromName(year.name, true);
+    const precision = year.datePrecision ?? this.inferDatePrecision(year);
+    if (precision === 'year' || (!year.startDate && !year.endDate)) {
+      return startYear && endYear ? `${startYear}–${endYear}` : year.name;
+    }
+    const start = this.formatDateValue(year.startDate, precision);
+    const end = this.formatDateValue(year.endDate, precision);
+    return start && end ? `${start} — ${end}` : year.name;
   }
 
   private formatAcademicYearLabel(startYear: number, endYear: number): string {
-    return `${startYear}-${String(endYear).slice(-2)}`;
+    if (startYear === endYear) return String(startYear);
+    return `${startYear}–${String(endYear).slice(-2)}`;
+  }
+
+  private updateGeneratedLabel(): void {
+    if (!this.labelOverridden) {
+      this.form.name = this.formatAcademicYearLabel(this.form.startYear, this.form.endYear);
+    }
   }
 
   cancelForm(): void {
     this.form = this.emptyForm();
+    this.resetFormState();
     this.editId.set(null);
     this.showForm.set(false);
   }
 
   onSubmit(): void {
-    const startDate = this.buildDate(this.form.startYear, this.form.startMonth, this.form.startDay);
-    const endDate = this.buildDate(this.form.endYear, this.form.endMonth, this.form.endDay);
-    if (!startDate || !endDate) {
-      this.toast.error('Enter a valid month and day for each date');
+    this.validateYearRange();
+    if (this.yearError()) {
+      this.toast.error(this.yearError());
       return;
     }
-    if (new Date(startDate) >= new Date(endDate)) {
-      this.toast.error('End date must be after start date');
+    this.validateDateRange();
+    if (this.dateError()) {
       return;
     }
 
-    const payload = {
+    const hasDates = !!this.form.startDate && !!this.form.endDate;
+    const payload: { name: string; isCurrent: boolean; startDate?: string; endDate?: string } = {
       name: this.form.name,
-      startDate,
-      endDate,
       isCurrent: this.form.isCurrent,
     };
+    if (hasDates) {
+      payload.startDate = this.serializeAcademicDate(this.form.startDate, this.form.datePrecision, false);
+      payload.endDate = this.serializeAcademicDate(this.form.endDate, this.form.datePrecision, true);
+    }
     const id = this.editId();
     const request = id
       ? this.api.patch(`/academic-years/${id}`, payload)
-      : this.api.post('/academic-years', payload);
+      : hasDates
+        ? this.api.post('/academic-years', payload)
+        : this.api.post('/academic-years/quick-create', {
+          name: this.form.name,
+          isCurrent: this.form.isCurrent,
+          startYear: this.form.startYear,
+          endYear: this.form.endYear,
+        });
 
     this.saving.set(true);
     request.subscribe({
@@ -414,34 +642,227 @@ export class AcademicYearListComponent implements OnInit {
   }
 
   private emptyForm(): AcademicYearForm {
-    const startYear = new Date().getFullYear();
+    const currentYear = new Date().getFullYear();
+    const suggestedYear = this.suggestedStartYear();
+    const startYear = Math.min(Math.max(suggestedYear, 1900), currentYear + 9);
+    const configuredRange = this.configuredYearRange();
+    const endYear = configuredRange?.startYear === startYear && configuredRange.endYear >= startYear
+      ? configuredRange.endYear
+      : startYear + 1;
     return {
-      name: this.formatAcademicYearLabel(startYear, startYear + 1),
+      name: this.formatAcademicYearLabel(startYear, endYear),
       startYear,
-      endYear: startYear + 1,
-      startMonth: '',
-      startDay: '',
-      endMonth: '',
-      endDay: '',
+      endYear,
+      datePrecision: 'year',
+      startDate: '',
+      endDate: '',
       isCurrent: false,
     };
   }
 
-  private buildDate(year: number, monthValue: string, dayValue: string): string | null {
-    const month = monthValue ? Number(monthValue) : 1;
-    const day = dayValue ? Number(dayValue) : 1;
-    const date = new Date(Date.UTC(year, month - 1, day));
-    if (
-      !Number.isInteger(year) ||
-      !Number.isInteger(month) ||
-      !Number.isInteger(day) ||
-      date.getUTCFullYear() !== year ||
-      date.getUTCMonth() !== month - 1 ||
-      date.getUTCDate() !== day
-    ) {
-      return null;
+  private validateDateRange(): void {
+    const start = this.form.startDate;
+    const end = this.form.endDate;
+    if (this.form.datePrecision === 'year' || (!start && !end)) {
+      this.dateError.set('');
+      return;
     }
-    return date.toISOString().slice(0, 10);
+    if (!start || !end) {
+      this.dateError.set('Choose both the start and end of the academic dates, or leave both blank.');
+      return;
+    }
+    if (!this.isValidDateValue(start, this.form.datePrecision) || !this.isValidDateValue(end, this.form.datePrecision)) {
+      this.dateError.set('Enter valid academic dates.');
+      return;
+    }
+    if (start > end) {
+      this.dateError.set('The start of the academic dates must not be after the end.');
+      return;
+    }
+    this.dateError.set('');
+  }
+
+  private isValidDateValue(value: string, precision: 'month' | 'day'): boolean {
+    const pattern = precision === 'month' ? /^(\d{4})-(\d{2})$/ : /^(\d{4})-(\d{2})-(\d{2})$/;
+    const match = value.match(pattern);
+    if (!match) return false;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    if (month < 1 || month > 12) return false;
+    if (precision === 'month') return true;
+    const day = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  }
+
+  private toDateInputValue(value: string | null | undefined): string {
+    if (!value) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+  }
+
+  private serializeAcademicDate(
+    value: string,
+    precision: 'year' | 'month' | 'day',
+    isEnd: boolean,
+  ): string {
+    if (precision === 'month') {
+      const [year, month] = value.split('-').map(Number);
+      const day = isEnd ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 1;
+      return new Date(Date.UTC(year, month - 1, day)).toISOString();
+    }
+    return new Date(`${value}T00:00:00.000Z`).toISOString();
+  }
+
+  private resetFormState(): void {
+    this.datesExpanded.set(false);
+    this.labelEditing.set(false);
+    this.dateError.set('');
+    this.yearError.set('');
+    this.endYearOverridden = false;
+    this.labelOverridden = false;
+    this.datePatternApplied = false;
+  }
+
+  private validateYearRange(): void {
+    const startMax = this.startYearMax();
+    const endMax = this.endYearMax();
+    if (!Number.isInteger(this.form.startYear) || this.form.startYear < 1900 || this.form.startYear > startMax) {
+      this.yearError.set('Choose a valid starting year.');
+    } else if (!Number.isInteger(this.form.endYear) || this.form.endYear < this.form.startYear) {
+      this.yearError.set('Ending year cannot be earlier than starting year.');
+    } else if (this.form.datePrecision === 'year' && this.form.endYear !== this.form.startYear + 1) {
+      this.yearError.set('An academic year must cover two consecutive calendar years.');
+    } else if (this.form.endYear > endMax) {
+      this.yearError.set('Choose a valid ending year.');
+    } else {
+      this.yearError.set('');
+    }
+  }
+
+  private normalizeAcademicYearLabel(label: string): string {
+    return label.trim().replace(/[–—]/g, '-');
+  }
+  private suggestedStartYear(): number {
+    const configuredRange = this.configuredYearRange();
+    if (configuredRange) return configuredRange.startYear;
+    const latest = this.latestAcademicYear();
+    if (!latest) return new Date().getFullYear();
+    return this.yearFromValue(latest.endDate) ?? this.yearFromName(latest.name, true) ?? new Date().getFullYear();
+  }
+
+  private latestAcademicYear(): AcademicYear | undefined {
+    return [...this.years()].sort((first, second) =>
+      (this.yearFromValue(second.endDate) ?? this.yearFromName(second.name, true) ?? 0)
+      - (this.yearFromValue(first.endDate) ?? this.yearFromName(first.name, true) ?? 0),
+    )[0];
+  }
+
+  private applyCalendarPattern(previous?: AcademicYear): void {
+    const configured = this.auth.school()?.settings;
+    const configuredStartMonth = configured?.academicYearStart;
+    const configuredEndMonth = configured?.academicYearEnd;
+    if (
+      Number.isInteger(configuredStartMonth) &&
+      Number.isInteger(configuredEndMonth) &&
+      configuredStartMonth! >= 1 && configuredStartMonth! <= 12 &&
+      configuredEndMonth! >= 1 && configuredEndMonth! <= 12
+    ) {
+      this.form.datePrecision = 'month';
+      this.form.startDate = `${this.form.startYear}-${String(configuredStartMonth).padStart(2, '0')}`;
+      this.form.endDate = `${this.form.endYear}-${String(configuredEndMonth).padStart(2, '0')}`;
+      this.validateDateRange();
+      return;
+    }
+    if (!previous) return;
+    const precision = this.inferDatePrecision(previous);
+    if (precision === 'year') return;
+    this.form.datePrecision = precision;
+    this.form.startDate = this.patternDate(previous.startDate, this.form.startYear, precision);
+    this.form.endDate = this.patternDate(previous.endDate, this.form.endYear, precision);
+    this.validateDateRange();
+  }
+
+  private inferDatePrecision(year: AcademicYear): 'year' | 'month' | 'day' {
+    if (year.datePrecision) return year.datePrecision;
+    const start = year.startDate ?? '';
+    const end = year.endDate ?? '';
+    if (/^\d{4}$/.test(start) && /^\d{4}$/.test(end)) return 'year';
+    if (/^\d{4}-\d{2}$/.test(start) && /^\d{4}-\d{2}$/.test(end)) return 'month';
+    const startDate = start.match(/^\d{4}-(\d{2})-(\d{2})/);
+    const endDate = end.match(/^\d{4}-(\d{2})-(\d{2})/);
+    if (!startDate || !endDate) return 'year';
+    if (startDate[1] === '01' && endDate[1] === '01' && startDate[2] === '01' && endDate[2] === '01') return 'year';
+    if (startDate[2] === '01' && endDate[2] === '01') return 'month';
+    const endYear = Number(end.match(/^\d{4}/)?.[0]);
+    const endMonth = Number(endDate[1]);
+    const lastDayOfEndMonth = new Date(Date.UTC(endYear, endMonth, 0)).getUTCDate();
+    if (startDate[2] === '01' && Number(endDate[2]) === lastDayOfEndMonth) return 'month';
+    return 'day';
+  }
+
+  private normalizeDatePrecision(value: string | null | undefined, precision: 'year' | 'month' | 'day'): string {
+    if (!value || precision === 'year') return '';
+    const match = value.match(/^\d{4}(?:-\d{2})?(?:-\d{2})?/);
+    if (!match) return '';
+    if (precision === 'month') return /^\d{4}-\d{2}$/.test(match[0]) ? match[0] : match[0].slice(0, 7);
+    return /^\d{4}-\d{2}-\d{2}$/.test(match[0]) ? match[0] : '';
+  }
+
+  private patternDate(value: string | null | undefined, year: number, precision: 'month' | 'day'): string {
+    if (!value) return '';
+    const match = value.match(/^\d{4}(-\d{2})(-\d{2})?/);
+    if (!match?.[1]) return '';
+    return precision === 'month' ? `${year}${match[1]}` : match[2] ? `${year}${match[1]}${match[2]}` : '';
+  }
+
+  private replaceDateYear(value: string, year: number): string {
+    return value.replace(/^\d{4}/, String(year));
+  }
+
+  private yearFromValue(value: string | null | undefined): number | null {
+    const match = value?.match(/^(\d{4})(?:-\d{2})?(?:-\d{2})?/);
+    return match ? Number(match[1]) : null;
+  }
+
+  private configuredYearRange(): { startYear: number; endYear: number } | null {
+    const school = this.auth.school();
+    const startYear = school?.settings?.academicYearStart ?? school?.academicYearStart;
+    const endYear = school?.settings?.academicYearEnd ?? school?.academicYearEnd;
+    const maximumYear = new Date().getFullYear() + 10;
+    if (!Number.isInteger(startYear) || startYear! < 1900 || startYear! > maximumYear) return null;
+    const configuredEnd = Number.isInteger(endYear) && endYear! >= startYear! && endYear! <= maximumYear
+      ? endYear!
+      : startYear! + 1;
+    return { startYear: startYear!, endYear: configuredEnd };
+  }
+
+  private yearFromName(name: string, end: boolean): number | null {
+    const match = name.match(/(\d{4})\D+(\d{2}|\d{4})$/);
+    if (!match) return null;
+    const startYear = Number(match[1]);
+    if (!end) return startYear;
+    let endYear = Number(match[2]);
+    if (match[2].length === 2) {
+      endYear += Math.floor(startYear / 100) * 100;
+      if (endYear < startYear) endYear += 100;
+    }
+    return endYear;
+  }
+
+  private formatDateValue(value: string | null | undefined, precision: 'year' | 'month' | 'day'): string {
+    if (!value) return '';
+    if (precision === 'year') return value.slice(0, 4);
+    const datePart = value.match(/^\d{4}-\d{2}(?:-\d{2})?/)?.[0] ?? value;
+    const dateValue = precision === 'month'
+      ? `${datePart.slice(0, 7)}-01T00:00:00Z`
+      : `${datePart.slice(0, 10)}T00:00:00Z`;
+    const date = new Date(dateValue);
+    if (Number.isNaN(date.getTime())) return value;
+    return new Intl.DateTimeFormat(undefined, precision === 'month'
+      ? { month: 'long', year: 'numeric', timeZone: 'UTC' }
+      : { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' },
+    ).format(date);
   }
 
   private getErrorMessage(error: any, fallback: string): string {

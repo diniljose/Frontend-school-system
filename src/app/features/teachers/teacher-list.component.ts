@@ -8,14 +8,15 @@ import { ToastService } from '../../core/services/toast.service';
 import { Teacher } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-teacher-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, RouterLink, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.teachers' | translate }}</h1><p>Manage teaching staff</p></div>
-      <button *appHasPermission="'teacher:create'" class="btn btn-primary" routerLink="/teachers/new">+ Add Teacher</button>
+      <button *appHasPermission="'teacher:create'" class="btn btn-primary" routerLink="/teachers/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Teacher</button>
     </div>
     <div class="card">
       <div class="table-toolbar">

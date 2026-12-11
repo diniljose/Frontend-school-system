@@ -8,16 +8,18 @@ import { ChartConfiguration } from 'chart.js';
 import { ApiService } from '../../core/services/api.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
+import { brandColor, brandAlpha } from '../../core/theme/brand-colors';
 @Component({
   selector: 'app-result-analytics',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, HasPermissionDirective],
   template: `
     <div class="page-header">
-      <div><h1>📊 Result Analytics</h1><p>Performance trends and insights</p></div>
+      <div><h1>Result Analytics</h1><p>Performance trends and insights</p></div>
       <div class="header-actions">
-        <a routerLink="/results" class="btn btn-secondary">← Back</a>
-        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
+        <a routerLink="/results" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
+        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary"><app-icon name="exam" [size]="16" /> Enter Marks</a>
       </div>
     </div>
 
@@ -64,22 +66,22 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       <!-- Stats Cards -->
       <div class="grid grid-4">
         <div class="stat-card">
-          <div class="stat-icon" style="background:rgba(99,102,241,0.12);color:#6366f1">👥</div>
+          <div class="stat-icon" style="background:color-mix(in srgb, var(--brand) 12%, transparent);color:var(--brand)"><app-icon name="users" [size]="22" /></div>
           <div class="stat-label">Total Students</div>
           <div class="stat-value">{{ analytics()?.statistics?.totalStudents || 0 }}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-icon" style="background:rgba(34,197,94,0.12);color:#22c55e">🏆</div>
+          <div class="stat-icon" style="background:rgba(34,197,94,0.12);color:#22c55e"><app-icon name="star" [size]="22" /></div>
           <div class="stat-label">Pass Rate</div>
           <div class="stat-value">{{ getPassRate() }}%</div>
         </div>
         <div class="stat-card">
-          <div class="stat-icon" style="background:rgba(59,130,246,0.12);color:#3b82f6">📈</div>
+          <div class="stat-icon" style="background:rgba(59,130,246,0.12);color:#3b82f6"><app-icon name="trending" [size]="22" /></div>
           <div class="stat-label">Average Score</div>
           <div class="stat-value">{{ analytics()?.statistics?.averagePercentage?.toFixed(1) || 0 }}%</div>
         </div>
         <div class="stat-card">
-          <div class="stat-icon" style="background:rgba(245,158,11,0.12);color:#f59e0b">⭐</div>
+          <div class="stat-icon" style="background:rgba(245,158,11,0.12);color:#f59e0b"><app-icon name="star" [size]="22" /></div>
           <div class="stat-label">Highest Score</div>
           <div class="stat-value">{{ analytics()?.statistics?.highestPercentage?.toFixed(1) || 0 }}%</div>
         </div>
@@ -88,7 +90,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       <div class="grid grid-2" style="margin-top:var(--space-6)">
         <!-- Grade Distribution -->
         <div class="card">
-          <h3 style="margin-bottom:var(--space-4)">📊 Grade Distribution</h3>
+          <h3 style="margin-bottom:var(--space-4)"><app-icon name="results" [size]="18" class="h-ico" /> Grade Distribution</h3>
           <div style="height:300px">
             @if (hasGradeData()) {
               <canvas baseChart [datasets]="gradeChartData.datasets" [labels]="gradeChartData.labels"
@@ -101,7 +103,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 
         <!-- Subject-wise Average -->
         <div class="card">
-          <h3 style="margin-bottom:var(--space-4)">📈 Subject-wise Average</h3>
+          <h3 style="margin-bottom:var(--space-4)"><app-icon name="trending" [size]="18" class="h-ico" /> Subject-wise Average</h3>
           <div style="height:300px">
             @if (hasSubjectData()) {
               <canvas baseChart [datasets]="subjectChartData.datasets" [labels]="subjectChartData.labels"
@@ -115,7 +117,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 
       <!-- Top Performers -->
       <div class="card" style="margin-top:var(--space-6)">
-        <h3 style="margin-bottom:var(--space-4)">🏅 Top Performers</h3>
+        <h3 style="margin-bottom:var(--space-4)"><app-icon name="star" [size]="18" class="h-ico" /> Top Performers</h3>
         @if (analytics()?.topPerformers?.length) {
           <table class="data-table">
             <thead><tr><th>Rank</th><th>Student</th><th>Roll No</th><th>Percentage</th><th>Grade</th><th>Actions</th></tr></thead>
@@ -141,7 +143,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 
       <!-- Subject Analysis -->
       <div class="card" style="margin-top:var(--space-6)">
-        <h3 style="margin-bottom:var(--space-4)">📚 Subject Analysis</h3>
+        <h3 style="margin-bottom:var(--space-4)"><app-icon name="book" [size]="18" class="h-ico" /> Subject Analysis</h3>
         @if (analytics()?.subjectAnalysis?.length) {
           <table class="data-table">
             <thead><tr><th>Subject</th><th>Avg %</th><th>Highest</th><th>Lowest</th><th>Pass Rate</th><th>Status</th></tr></thead>
@@ -181,7 +183,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       <!-- All Students -->
       <div class="card" style="margin-top:var(--space-6)">
         <div class="card-header">
-          <h3>📋 All Students</h3>
+          <h3><app-icon name="attendance" [size]="18" class="h-ico" /> All Students</h3>
           <span class="text-muted">{{ analytics()?.students?.length || 0 }} students</span>
         </div>
         @if (analytics()?.students?.length) {
@@ -212,7 +214,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     } @else {
       <div class="card">
         <div class="empty-state-large">
-          <div class="empty-icon">📊</div>
+          <div class="empty-icon"><app-icon name="results" [size]="34" /></div>
           <h3>Select Exam and Class</h3>
           <p>Choose an exam and class from the filters above to view analytics</p>
         </div>
@@ -279,12 +281,12 @@ export class ResultAnalyticsComponent implements OnInit {
 
   gradeChartData: ChartConfiguration<'doughnut'>['data'] = {
     labels: [],
-    datasets: [{ data: [], backgroundColor: ['#22c55e', '#3b82f6', '#6366f1', '#f59e0b', '#f97316', '#ef4444'] }]
+    datasets: [{ data: [], backgroundColor: ['#22c55e', '#3b82f6', brandColor(), '#f59e0b', '#f97316', '#ef4444'] }]
   };
 
   subjectChartData: ChartConfiguration<'bar'>['data'] = {
     labels: [],
-    datasets: [{ data: [], label: 'Average %', backgroundColor: '#6366f1' }]
+    datasets: [{ data: [], label: 'Average %', backgroundColor: brandColor() }]
   };
 
   chartOptions: ChartConfiguration<'doughnut'>['options'] = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } };
@@ -370,7 +372,7 @@ export class ResultAnalyticsComponent implements OnInit {
         labels: grades,
         datasets: [{
           data: grades.map(g => data.gradeDistribution[g]),
-          backgroundColor: ['#22c55e', '#3b82f6', '#6366f1', '#f59e0b', '#f97316', '#ef4444']
+          backgroundColor: ['#22c55e', '#3b82f6', brandColor(), '#f59e0b', '#f97316', '#ef4444']
         }]
       };
     }
@@ -382,7 +384,7 @@ export class ResultAnalyticsComponent implements OnInit {
         datasets: [{
           data: data.subjectAnalysis.map((s: any) => s.averagePercentage),
           label: 'Average %',
-          backgroundColor: '#6366f1'
+          backgroundColor: brandColor()
         }]
       };
     }

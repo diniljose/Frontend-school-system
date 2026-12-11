@@ -5,6 +5,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface PendingStudent {
   _id: string;
   firstName: string;
@@ -28,11 +29,11 @@ interface PendingStudent {
 @Component({
   selector: 'app-pending-students',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule],
   template: `
     <div class="page-header">
       <div>
-        <h1>📋 Pending Student Registrations</h1>
+        <h1>Pending Student Registrations</h1>
         <p>Review and approve student registration requests</p>
       </div>
       <div class="header-stats">
@@ -48,7 +49,7 @@ interface PendingStudent {
         </div>
       } @else if (students().length === 0) {
         <div class="empty-state">
-          <div class="empty-icon">✅</div>
+          <div class="empty-icon"><app-icon name="check-circle" [size]="34" /></div>
           <h3>No Pending Registrations</h3>
           <p>All student registrations have been processed.</p>
         </div>
@@ -76,7 +77,7 @@ interface PendingStudent {
                     }
                   </button>
                   <button class="btn btn-danger btn-sm" (click)="showRejectModal(student, $event)" [disabled]="processing() === student._id">
-                    ✕ Reject
+                    <app-icon name="x" [size]="16" /> Reject
                   </button>
                   <button class="expand-btn" (click)="toggleExpand(student._id); $event.stopPropagation()">
                     {{ expandedId === student._id ? '▲' : '▼' }}

@@ -1,0 +1,114 @@
+// Shared School Portal visual language. Components continue to use the same
+// tokens, so the teal palette reaches forms, navigation, tables and dialogs.
+:root {
+  --color-primary: #0faaa1;
+  --color-accent: #f28b5b;
+  --primary: #0faaa1;
+  --accent: #f28b5b;
+  --gradient-primary: linear-gradient(135deg, #16b5aa 0%, #0b8986 55%, #086c75 100%);
+  --gradient-accent: linear-gradient(135deg, #f5a06e 0%, #e77d53 100%);
+  --border-color: #d9e7e5;
+  --border-light: #e7f0ef;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.75rem;
+  --transition-base: 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:root.dark {
+  --bg-body: #102d35;
+  --bg-surface: #173a43;
+  --bg-surface-hover: #1d4a52;
+  --bg-surface-active: #275862;
+  --bg-elevated: #1c424b;
+  --bg-sidebar: #12343d;
+  --bg-input: #163b44;
+  --bg-muted: #193d46;
+  --border-color: rgba(177, 220, 216, 0.16);
+  --border-light: rgba(177, 220, 216, 0.1);
+  --text-primary: #eff8f7;
+  --text-secondary: #bfd5d3;
+  --text-muted: #8faeac;
+  --text-inverse: #102d35;
+  --glass-bg: rgba(18, 52, 61, 0.78);
+  --glass-border: rgba(199, 237, 232, 0.14);
+  --shadow-sm: 0 2px 8px rgba(1, 20, 26, 0.18);
+  --shadow-md: 0 8px 22px rgba(1, 20, 26, 0.22);
+  --shadow-lg: 0 16px 38px rgba(1, 20, 26, 0.27);
+  --shadow-xl: 0 24px 56px rgba(1, 20, 26, 0.32);
+}
+
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+body { background-image: radial-gradient(ellipse at 90% 0%, rgba(15, 170, 161, 0.045), transparent 36%); }
+
+a { transition: color var(--transition-fast); }
+button, input, select, textarea { accent-color: var(--color-primary); }
+
+.btn {
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+.btn-primary {
+  background: linear-gradient(180deg, #19b7ad, #0a8985);
+  border-color: #0a8985;
+  box-shadow: 0 5px 14px rgba(9, 137, 133, 0.2), inset 0 1px rgba(255,255,255,.25);
+}
+.btn-primary:hover:not(:disabled) { box-shadow: 0 8px 18px rgba(9, 137, 133, 0.28); }
+.btn-secondary { box-shadow: var(--shadow-xs); }
+
+.card, .stat-card, .modal-content {
+  border-color: var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+.card:hover { border-color: color-mix(in srgb, var(--color-primary), var(--border-color) 62%); }
+.stat-card { border-radius: var(--radius-xl); }
+.stat-icon.primary, .badge-info {
+  background: color-mix(in srgb, var(--color-primary) 13%, transparent);
+  color: var(--color-primary);
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+.table-container { border-radius: var(--radius-lg); }
+table.data-table th { letter-spacing: 0.065em; }
+table.data-table tbody tr:hover { background: color-mix(in srgb, var(--color-primary) 6%, var(--bg-surface)); }
+.modal-overlay { background: rgba(5, 30, 37, 0.58); }
+.modal-content { border-radius: var(--radius-2xl); }
+
+// The application shell uses these shared classes for navigation and controls.
+app-main-layout .header {
+  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  backdrop-filter: blur(16px);
+  border-bottom-color: var(--border-color);
+}
+app-main-layout .sidebar {
+  background: var(--bg-sidebar);
+  border-right-color: var(--border-color);
+}
+app-main-layout .nav-item.active {
+  background: color-mix(in srgb, var(--color-primary) 16%, var(--bg-surface));
+  color: var(--text-primary);
+}
+app-main-layout .nav-item:hover,
+app-main-layout .group-header:hover,
+app-main-layout .header-icon-btn:hover {
+  background: color-mix(in srgb, var(--color-primary) 9%, var(--bg-surface));
+}
+app-main-layout .group-count,
+app-main-layout .item-indicator { background-color: var(--color-primary); }
+app-main-layout .user-avatar,
+app-main-layout .user-avatar-btn .avatar {
+  background: linear-gradient(135deg, #18b7ad, #0b777d);
+}
+app-main-layout .search-btn:focus-visible,
+app-main-layout .header-icon-btn:focus-visible,
+app-main-layout .nav-item:focus-visible { outline-color: var(--color-primary); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}

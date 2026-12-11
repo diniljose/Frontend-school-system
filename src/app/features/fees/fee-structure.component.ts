@@ -5,21 +5,61 @@ import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
-import { FeeStructure, BillingCycle, SplitOption, FeeComponentDef, ClassModel, AcademicYear } from '../../core/models';
+import {
+  FeeStructure,
+  BillingCycle,
+  SplitOption,
+  FeeComponentDef,
+  FeeComponentApplicability,
+  FeeComponentPricingType,
+  FeeDistanceTier,
+  ClassModel,
+  AcademicYear,
+} from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
+
+import { IconComponent } from '../../shared/components/icon.component';
+import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
+import { FeePlanWizardComponent, FeeQuickToolsComponent } from './fee-plan-wizard.component';
+interface FeeStructurePreview {
+  totalStudents: number;
+  transportUsers: number;
+  missingDistanceCount: number;
+  components: {
+    name: string;
+    pricingType: FeeComponentPricingType;
+    eligibleStudents: number;
+    tiers: { label: string; amount: number; studentCount: number }[];
+  }[];
+}
 
 @Component({
   selector: 'app-fee-structure',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, SchoolCurrencyPipe, FeePlanWizardComponent, FeeQuickToolsComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
-        <h1>Fee Structure Management</h1>
-        <p>Define fee templates for classes and sections</p>
+        <h1>Fee Plans</h1>
+        <p>Set fees once for many classes. Students are charged automatically.</p>
       </div>
-      <button *appHasPermission="'fee:create'" class="btn btn-primary" (click)="openCreateModal()">+ Create Fee Structure</button>
+      <div class="header-actions">
+        <button *appHasPermission="'fee:create'" class="btn btn-secondary" (click)="copyOpen.set(true)" [disabled]="!structures().length">
+          <app-icon name="copy" [size]="16" /> Copy to new year
+        </button>
+        <button *appHasPermission="'fee:create'" class="btn btn-primary" (click)="openWizard()">
+          <app-icon name="plus" [size]="16" [stroke]="2.25" /> New fee plan
+        </button>
+      </div>
     </div>
+
+    @if (!loading() && classesList.length && structures().length && classesWithoutPlan().length) {
+      <div class="gap-banner">
+        <app-icon name="info" [size]="18" />
+        <span><strong>{{ classesWithoutPlan().length }} class(es)</strong> have no fee plan for {{ currentYearName() }}: {{ classesWithoutPlanNames() }}</span>
+        <button *appHasPermission="'fee:create'" class="btn btn-primary btn-sm" (click)="openWizard(null, true)">Set up now</button>
+      </div>
+    }
 
     <!-- Filters -->
     <div class="card filter-card">
@@ -46,10 +86,10 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       } @else {
         @if (structures().length === 0) {
           <div class="empty-state">
-            <div class="empty-icon">📋</div>
-            <h3>No Fee Structures Found</h3>
-            <p>Create your first fee structure to start collecting fees</p>
-            <button *appHasPermission="'fee:create'" class="btn btn-primary" (click)="openCreateModal()">Create Fee Structure</button>
+            <div class="empty-icon"><app-icon name="attendance" [size]="34" /></div>
+            <h3>No fee plans yet</h3>
+            <p>Create one plan for all your classes in about a minute.</p>
+            <button *appHasPermission="'fee:create'" class="btn btn-primary" (click)="openWizard()"><app-icon name="plus" [size]="16" /> Create your first fee plan</button>
           </div>
         } @else {
           <div class="structure-grid">
@@ -58,12 +98,12 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                 <div class="structure-header">
                   <h3>{{ structure.name }}</h3>
                   <span class="badge" [class.badge-success]="structure.isActive" [class.badge-secondary]="!structure.isActive">
-                    {{ structure.isActive ? 'Active' : 'Inactive' }}
+                    {{ structure.isActive ? 'Charging automatically' : 'Paused' }}
                   </span>
                 </div>
                 <div class="structure-meta">
-                  <span>📚 {{ getClassName(structure.class) }}{{ structure.section ? ' - ' + structure.section : '' }}</span>
-                  <span>📅 {{ getAcademicYearName(structure.academicYear) }}</span>
+                  <span><app-icon name="classes" [size]="14" /> {{ getClassName(structure.class) }}{{ structure.section ? ' - ' + structure.section : '' }}</span>
+                  <span><app-icon name="calendar" [size]="14" /> {{ getAcademicYearName(structure.academicYear) }}</span>
                 </div>
                 <div class="structure-details">
                   <div class="detail-row">
@@ -77,15 +117,23 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                     </div>
                   }
                   <div class="detail-row">
-                    <span class="label">Total Amount:</span>
-                    <span class="value amount">{{ structure.totalAmount | currency:'INR' }}</span>
+                    <span class="label">{{ hasVariablePricing(structure.components) ? 'Starting total:' : 'Total Amount:' }}</span>
+                    <span class="value amount">{{ structure.totalAmount | schoolCurrency:'symbol':'1.0-0' }}</span>
                   </div>
                 </div>
                 <div class="components-preview">
                   <strong>Components:</strong>
                   <ul>
                     @for (comp of structure.components.slice(0, 3); track comp.name) {
-                      <li>{{ comp.name }}: {{ comp.amount | currency:'INR' }}</li>
+                      <li>
+                        {{ comp.name }}:
+                        @if (comp.pricingType === 'distance_tiered') {
+                          distance-based (from {{ getComponentStartingAmount(comp) | schoolCurrency:'symbol':'1.0-0' }})
+                        } @else {
+                          {{ comp.amount | schoolCurrency:'symbol':'1.0-0' }}
+                          @if (comp.appliesTo === 'transport_users') { · bus students }
+                        }
+                      </li>
                     }
                     @if (structure.components.length > 3) {
                       <li class="more">+{{ structure.components.length - 3 }} more</li>
@@ -93,8 +141,12 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                   </ul>
                 </div>
                 <div class="structure-actions">
-                  <button *appHasPermission="'fee:update'" class="btn btn-secondary btn-sm" (click)="editStructure(structure)">Edit</button>
-                  <button *appHasPermission="'fee:create'" class="btn btn-primary btn-sm" (click)="openGenerateModal(structure)">Generate Fees</button>
+                  <button *appHasPermission="'fee:update'" class="btn btn-ghost btn-sm" (click)="editStructure(structure)"><app-icon name="edit" [size]="15" /> Edit</button>
+                  <button *appHasPermission="'fee:update'" class="btn btn-ghost btn-sm" (click)="togglePause(structure)" [title]="structure.isActive ? 'Stop adding new fees from this plan' : 'Start adding fees again'">
+                    <app-icon [name]="structure.isActive ? 'pause' : 'play'" [size]="15" /> {{ structure.isActive ? 'Pause' : 'Resume' }}
+                  </button>
+                  <button *appHasPermission="'fee:create'" class="btn btn-ghost btn-sm" (click)="openWizard(structure)" title="Use the same fees for other classes"><app-icon name="copy" [size]="15" /> Copy to classes</button>
+
                 </div>
               </div>
             }
@@ -103,7 +155,16 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       }
     </div>
 
-    <!-- Create/Edit Modal -->
+    @if (wizardOpen()) {
+      <app-fee-plan-wizard [classes]="classesList" [academicYears]="academicYearsList" [structures]="structures()"
+        [prefill]="wizardPrefill()" [preselect]="wizardPreselect()" (closed)="wizardOpen.set(false)" (saved)="load()" />
+    }
+    @if (copyOpen()) {
+      <app-fee-quick-tools [academicYears]="academicYearsList" [structures]="structures()"
+        (closed)="copyOpen.set(false)" (done)="load()" />
+    }
+
+    <!-- Create/Edit Modal (detailed editing) -->
     @if (showModal()) {
       <div class="modal-backdrop" (click)="closeModal()">
         <div class="modal-content card modal-lg" (click)="$event.stopPropagation()">
@@ -123,7 +184,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                 <p>Classes: {{ classesError() }}</p>
               }
               <button type="button" class="btn btn-secondary btn-sm" (click)="reloadDropdownData()">
-                🔄 Retry
+                <app-icon name="refresh" [size]="16" /> Retry
               </button>
             </div>
           } @else if (academicYearsList.length === 0 || classesList.length === 0) {
@@ -149,7 +210,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
               }
               @if (!loadingAcademicYears() && !loadingClasses()) {
                 <button type="button" class="btn btn-secondary btn-sm" (click)="reloadDropdownData()">
-                  🔄 Refresh Data
+                  <app-icon name="refresh" [size]="16" /> Refresh Data
                 </button>
               }
             </div>
@@ -165,7 +226,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
               
               <div class="form-group">
                 <label>Academic Year *</label>
-                <select class="form-select" [(ngModel)]="form.academicYear" name="academicYear" required>
+                <select class="form-select" [(ngModel)]="form.academicYear" name="academicYear" required [disabled]="!!editingStructure()">
                   <option value="">Select Academic Year</option>
                   <ng-container *ngFor="let ay of academicYearsList">
                     <option [value]="ay._id">{{ ay.name }}</option>
@@ -175,7 +236,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
               
               <div class="form-group">
                 <label>Class *</label>
-                <select class="form-select" [(ngModel)]="form.class" name="class" required (change)="onClassChange()">
+                <select class="form-select" [(ngModel)]="form.class" name="class" required (change)="onClassChange()" [disabled]="!!editingStructure()">
                   <option value="">Select Class</option>
                   <ng-container *ngFor="let cls of classesList">
                     <option [value]="cls._id">{{ cls.name }}</option>
@@ -185,11 +246,14 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
               
               <div class="form-group">
                 <label>Section (Optional)</label>
-                <select class="form-select" [(ngModel)]="form.section" name="section">
+                <select class="form-select" [(ngModel)]="form.section" name="section" [disabled]="!!editingStructure()">
                   <option value="">All Sections</option>
                   <option *ngFor="let sec of sectionsList" [value]="sec">{{ sec }}</option>
                 </select>
               </div>
+              @if (editingStructure()) {
+                <p class="component-help">Academic year, class, and section cannot be changed after creation.</p>
+              }
               
               <div class="form-group">
                 <label>Billing Cycle *</label>
@@ -230,27 +294,97 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
             <div class="components-section">
               <div class="section-header">
                 <h3>Fee Components</h3>
-                <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button" class="btn btn-secondary btn-sm" (click)="addComponent()">+ Add Component</button>
               </div>
-              
-              @for (comp of form.components; track $index) {
-                <div class="component-row">
-                  <input type="text" class="form-input" [(ngModel)]="comp.name" [name]="'compName'+$index" 
-                         placeholder="Component Name (e.g., Tuition Fee)" required />
-                  <input type="number" class="form-input amount-input" [(ngModel)]="comp.amount" [name]="'compAmount'+$index" 
-                         placeholder="Amount" min="0" required />
-                  <label class="checkbox-label">
-                    <input type="checkbox" [(ngModel)]="comp.isOptional" [name]="'compOptional'+$index" />
-                    Optional
-                  </label>
-                  <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button" class="btn-icon danger" (click)="removeComponent($index)" [disabled]="form.components.length === 1">🗑</button>
+              <div class="component-quick-add">
+                <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button" class="btn btn-secondary btn-sm" (click)="addComponent()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add fee component</button>
+                <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button" class="btn btn-secondary btn-sm" (click)="addBusComponent()"><app-icon name="bus" [size]="16" /> Add school bus fee</button>
+              </div>
+              <p class="component-help">Add regular fees such as tuition or lab fees. Bus charges are calculated from each enrolled student's distance.</p>
+
+              @for (comp of form.components; let componentIndex = $index; track componentIndex) {
+                <div class="component-card">
+                  <div class="component-heading">
+                    <input type="text" class="form-input" [(ngModel)]="comp.name" [name]="'compName'+componentIndex"
+                           placeholder="Component name (e.g., Tuition Fee)" required />
+                    @if (comp.pricingType === 'distance_tiered') {
+                      <span class="component-type bus-type">School bus</span>
+                    } @else {
+                      <span class="component-type">Fixed fee</span>
+                    }
+                    <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button" class="btn-icon danger"
+                            (click)="removeComponent(componentIndex)" [disabled]="form.components.length === 1" aria-label="Remove component"><app-icon name="trash" [size]="15" /></button>
+                  </div>
+                  <div class="component-config">
+                    @if (comp.pricingType === 'distance_tiered') {
+                      <div class="distance-pricing">
+                        <div class="distance-pricing-heading">
+                          <div>
+                            <strong>Distance-based bus charge</strong>
+                            <span>Only students enrolled on a bus route are charged. Add their distance during bus enrollment.</span>
+                          </div>
+                          <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button" class="btn btn-ghost btn-sm" (click)="onPricingTypeChange(comp, FeeComponentPricingType.FIXED)">Use a fixed amount</button>
+                        </div>
+                        @for (tier of comp.distanceTiers; let tierIndex = $index; track tierIndex) {
+                          <div class="distance-tier-row">
+                            <span class="tier-range">{{ getDistanceTierLabel(comp.distanceTiers, tierIndex) }}</span>
+                            @if (tier.maxDistanceKm !== null) {
+                              <label class="tier-limit">
+                                Up to
+                                <input type="number" class="form-input" [(ngModel)]="tier.maxDistanceKm"
+                                       [name]="'maxDistance'+componentIndex+'_'+tierIndex" min="0.1" step="0.1" required />
+                                km
+                              </label>
+                            } @else {
+                              <span class="tier-unlimited">Any further distance</span>
+                            }
+                            <label class="tier-amount">
+                              <span>Charge per billing period</span>
+                              <input type="number" class="form-input" [(ngModel)]="tier.amount"
+                                     [name]="'tierAmount'+componentIndex+'_'+tierIndex" min="0" step="0.01" required />
+                            </label>
+                            <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button"
+                                    class="btn-icon danger" (click)="removeDistanceTier(comp, tierIndex)"
+                                    [disabled]="comp.distanceTiers.length === 1" aria-label="Remove distance band">×</button>
+                          </div>
+                        }
+                        <button *appHasPermission="editingStructure() ? 'fee:update' : 'fee:create'" type="button"
+                                class="btn btn-ghost btn-sm" (click)="addDistanceTier(comp)"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add distance range</button>
+                      </div>
+                    } @else {
+                      <div class="fixed-pricing-row">
+                        <label class="form-group">
+                          <span>Amount</span>
+                          <input type="number" class="form-input amount-input" [(ngModel)]="comp.amount"
+                                 [name]="'compAmount'+componentIndex" min="0" step="0.01" required />
+                        </label>
+                        <label class="form-group">
+                          <span>Who is charged?</span>
+                          <select class="form-select" [(ngModel)]="comp.appliesTo" [name]="'appliesTo'+componentIndex">
+                            <option value="all_students">All students in this class</option>
+                            <option value="transport_users">Students enrolled on a bus route</option>
+                          </select>
+                        </label>
+                      </div>
+                      <button type="button" class="btn btn-ghost btn-sm distance-option"
+                              (click)="onPricingTypeChange(comp, FeeComponentPricingType.DISTANCE_TIERED)">
+                        Set this up as a distance-based bus fee
+                      </button>
+                    }
+                    <label class="checkbox-label">
+                      <input type="checkbox" [(ngModel)]="comp.isOptional" [name]="'compOptional'+componentIndex" />
+                      Optional component
+                    </label>
+                  </div>
                 </div>
               }
               
               <div class="total-row">
-                <span>Total Amount:</span>
-                <strong>{{ calculateTotal() | currency:'INR' }}</strong>
+                <span>{{ hasVariablePricing(form.components) ? 'Starting total:' : 'Total Amount:' }}</span>
+                <strong>{{ calculateTotal() | schoolCurrency:'symbol':'1.0-0' }}</strong>
               </div>
+              @if (hasVariablePricing(form.components)) {
+                <small class="total-note">The final amount includes each bus student's enrolled distance band.</small>
+              }
             </div>
             
             <div class="form-group">
@@ -271,75 +405,14 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       </div>
     }
 
-    <!-- Generate Fees Modal -->
-    @if (showGenerateModal()) {
-      <div class="modal-backdrop" (click)="closeGenerateModal()">
-        <div class="modal-content card" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <h2>Generate Fees</h2>
-            <button class="close-btn" (click)="closeGenerateModal()">×</button>
-          </div>
-          
-          <div class="generate-info">
-            <p><strong>Structure:</strong> {{ selectedStructure()?.name }}</p>
-            <p><strong>Amount:</strong> {{ selectedStructure()?.totalAmount | currency:'INR' }}</p>
-          </div>
-          
-          <form (ngSubmit)="generateFees()">
-            <div class="form-group">
-              <label>Period Type *</label>
-              <select class="form-select" [(ngModel)]="generateForm.periodType" name="periodType" required (change)="updatePeriodOptions()">
-                <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="half_yearly">Half Yearly</option>
-                <option value="yearly">Yearly</option>
-              </select>
-            </div>
-
-            <div class="form-group checkbox-group">
-              <label class="checkbox-label">
-                <input type="checkbox" [(ngModel)]="generateForm.generateAllPeriods" name="generateAllPeriods" />
-                <span>Generate all periods for the year</span>
-              </label>
-              <p class="help-text">{{ getGenerateAllDescription() }}</p>
-            </div>
-            
-            @if (!generateForm.generateAllPeriods) {
-              <div class="form-group">
-                <label>Period *</label>
-                <select class="form-select" [(ngModel)]="generateForm.periodNumber" name="periodNumber" required>
-                  @for (opt of periodOptions(); track opt.value) {
-                    <option [value]="opt.value">{{ opt.label }}</option>
-                  }
-                </select>
-              </div>
-            }
-            
-            <div class="form-group">
-              <label>Year *</label>
-              <input type="number" class="form-input" [(ngModel)]="generateForm.year" name="year" 
-                     [min]="currentYear - 1" [max]="currentYear + 1" required />
-            </div>
-            
-            <div class="form-group">
-              <label>Remarks</label>
-              <input type="text" class="form-input" [(ngModel)]="generateForm.remarks" name="remarks" 
-                     placeholder="Optional remarks" />
-            </div>
-            
-            <div class="form-actions">
-              <button type="button" class="btn btn-secondary" (click)="closeGenerateModal()">Cancel</button>
-              <button *appHasPermission="'fee:create'" type="submit" class="btn btn-primary" [disabled]="generating()">
-                @if (generating()) { <span class="spinner"></span> }
-                Generate Fees
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    }
   `,
   styles: [`
+    .gap-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: var(--space-4); border-radius: var(--radius-lg);
+      background: color-mix(in srgb, var(--warning-base) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warning-base) 30%, transparent); color: var(--text-primary); }
+    .gap-banner app-icon { color: var(--warning-base); }
+    .gap-banner span { flex: 1; min-width: 220px; font-size: 13.5px; }
+    .structure-meta span { display: inline-flex; align-items: center; gap: 5px; }
+    .structure-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .filter-card { padding: var(--space-4); margin-bottom: var(--space-4); }
     .filters { display: flex; gap: var(--space-4); flex-wrap: wrap; }
     .filters select { width: 200px; }
@@ -390,19 +463,45 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     .components-section { background: var(--bg-surface); border-radius: var(--radius-lg); padding: var(--space-4); margin-bottom: var(--space-4); }
     .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3); }
     .section-header h3 { margin: 0; }
-    .component-row { display: flex; gap: var(--space-3); align-items: center; margin-bottom: var(--space-3); }
-    .component-row input[type="text"] { flex: 2; }
+    .component-quick-add { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
+    .component-help { margin: 0 0 var(--space-4); color: var(--text-secondary); font-size: var(--text-sm); }
+    .component-card { padding: var(--space-4); margin-bottom: var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-primary); }
+    .component-heading { display: flex; align-items: center; gap: var(--space-2); }
+    .component-heading input { flex: 1; font-weight: 600; }
+    .component-type { flex: 0 0 auto; padding: 4px 8px; border-radius: 999px; background: var(--bg-surface); color: var(--text-secondary); font-size: var(--text-xs); }
+    .component-type.bus-type { background: #e0f2fe; color: #075985; }
+    .component-config { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+    .component-config .form-group { margin: 0; }
+    .component-config .form-group > span { display: block; margin-bottom: var(--space-1); font-size: var(--text-sm); color: var(--text-secondary); }
+    .fixed-pricing-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(180px, 2fr); gap: var(--space-3); }
     .amount-input { flex: 1 !important; max-width: 120px; }
     .checkbox-label { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); white-space: nowrap; }
+    .distance-pricing { padding: var(--space-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-surface); }
+    .distance-pricing-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+    .distance-pricing-heading > div { display: grid; gap: var(--space-1); }
+    .distance-pricing-heading span, .total-note { color: var(--text-secondary); font-size: var(--text-sm); }
+    .distance-option { justify-self: start; }
+    .distance-tier-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(150px, 1fr) minmax(100px, 1fr) auto; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+    .tier-range { font-size: var(--text-sm); font-weight: 600; }
+    .tier-limit { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; font-size: var(--text-sm); }
+    .tier-limit input, .tier-amount input { width: 100%; min-width: 70px; }
+    .tier-amount { display: grid; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
+    .tier-unlimited { color: var(--text-secondary); font-size: var(--text-sm); }
     .btn-icon { background: none; border: none; cursor: pointer; font-size: 1rem; padding: var(--space-2); border-radius: var(--radius-md); }
     .btn-icon.danger:hover { background: rgba(239,68,68,0.1); }
     .btn-icon:disabled { opacity: 0.5; cursor: not-allowed; }
     .total-row { display: flex; justify-content: flex-end; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-color); font-size: var(--text-lg); }
+    .total-note { display: block; margin-top: var(--space-2); text-align: right; }
     
     .form-actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-4); }
     
     .generate-info { background: var(--bg-surface); border-radius: var(--radius-md); padding: var(--space-3); margin-bottom: var(--space-4); }
     .generate-info p { margin: var(--space-1) 0; }
+    .generation-preview { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-color); font-size: var(--text-sm); }
+    .preview-component { display: grid; gap: var(--space-1); padding-left: var(--space-3); }
+    .preview-component small { color: var(--text-secondary); }
+    .preview-warning { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: #fff3cd; color: #856404; }
+    .preview-error { color: var(--color-danger, #b91c1c); }
     
     .checkbox-group { margin-bottom: var(--space-4); }
     .checkbox-group .checkbox-label { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
@@ -410,10 +509,19 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     .checkbox-group .help-text { margin: var(--space-2) 0 0 26px; font-size: var(--text-sm); color: var(--text-secondary); }
     
     .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; display: inline-block; }
+    @media (max-width: 600px) {
+      .fixed-pricing-row { grid-template-columns: 1fr; }
+      .distance-tier-row { grid-template-columns: 1fr 1fr; }
+      .tier-range { grid-column: 1 / -1; }
+      .component-heading { flex-wrap: wrap; }
+      .component-heading input { min-width: 0; flex-basis: calc(100% - 48px); }
+      .distance-pricing-heading { flex-direction: column; }
+    }
     @keyframes spin { to { transform: rotate(360deg); } }
   `]
 })
 export class FeeStructureComponent implements OnInit {
+  readonly FeeComponentPricingType = FeeComponentPricingType;
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private cdr = inject(ChangeDetectorRef);
@@ -427,6 +535,10 @@ export class FeeStructureComponent implements OnInit {
   classesError = signal<string | null>(null);
   
   structures = signal<FeeStructure[]>([]);
+  readonly wizardOpen = signal(false);
+  readonly wizardPrefill = signal<FeeStructure | null>(null);
+  readonly copyOpen = signal(false);
+  readonly wizardPreselect = signal<string[]>([]);
   
   // Using plain arrays instead of signals for dropdown data
   academicYearsList: AcademicYear[] = [];
@@ -443,6 +555,9 @@ export class FeeStructureComponent implements OnInit {
   
   showGenerateModal = signal(false);
   selectedStructure = signal<FeeStructure | null>(null);
+  previewLoading = signal(false);
+  previewError = signal<string | null>(null);
+  structurePreview = signal<FeeStructurePreview | null>(null);
   generateForm = { periodType: 'monthly', periodNumber: 1, year: new Date().getFullYear(), remarks: '', generateAllPeriods: true };
   periodOptions = signal<{value: number, label: string}[]>([]);
   currentYear = new Date().getFullYear();
@@ -528,9 +643,52 @@ export class FeeStructureComponent implements OnInit {
       splitOption: 'no_split',
       dueDay: 10,
       lateFeePenalty: 0,
-      components: [{ name: 'Tuition Fee', amount: 0, isOptional: false }],
+      components: [{
+        name: 'Tuition Fee',
+        amount: 0,
+        isOptional: false,
+        pricingType: FeeComponentPricingType.FIXED,
+        appliesTo: FeeComponentApplicability.ALL_STUDENTS,
+      }],
       description: '',
     };
+  }
+
+  /** Paused plans stop adding new fees; fees already added are not touched. */
+  togglePause(structure: FeeStructure): void {
+    const next = !structure.isActive;
+    this.api.patch(`/fees/structures/${structure._id}`, { isActive: next }).subscribe({
+      next: () => {
+        this.structures.update(list => list.map(s => s._id === structure._id ? { ...s, isActive: next } : s));
+        this.toast.success(next ? 'Plan resumed: students will be charged automatically' : 'Plan paused: no new fees will be added');
+      },
+      error: (err) => this.toast.error(err?.error?.message || 'Could not update the plan'),
+    });
+  }
+
+  /** Opens the simple 3-step wizard. Pass a plan to copy its fees to other classes. */
+  openWizard(prefill: FeeStructure | null = null, onlyMissing = false): void {
+    this.wizardPrefill.set(prefill);
+    this.wizardPreselect.set(onlyMissing ? this.classesWithoutPlan().map(c => c._id) : []);
+    this.wizardOpen.set(true);
+  }
+
+  currentYearId(): string {
+    return (this.academicYearsList.find((y: any) => y.isCurrent) || this.academicYearsList[0])?._id || '';
+  }
+  currentYearName(): string {
+    return (this.academicYearsList.find((y: any) => y._id === this.currentYearId()) as any)?.name || 'this year';
+  }
+  classesWithoutPlan(): ClassModel[] {
+    const year = this.currentYearId();
+    const covered = new Set(this.structures()
+      .filter(s => s.isActive && ((s.academicYear as any)?._id || s.academicYear) === year)
+      .map(s => (s.class as any)?._id || s.class));
+    return this.classesList.filter((c: ClassModel) => !covered.has(c._id));
+  }
+  classesWithoutPlanNames(): string {
+    const names = this.classesWithoutPlan().map(c => c.name);
+    return names.length > 5 ? names.slice(0, 5).join(', ') + ` +${names.length - 5} more` : names.join(', ');
   }
 
   openCreateModal(): void {
@@ -551,7 +709,12 @@ export class FeeStructureComponent implements OnInit {
       splitOption: structure.splitOption || 'no_split',
       dueDay: structure.dueDays?.[0] || 10,
       lateFeePenalty: structure.lateFeePenalty || 0,
-      components: [...structure.components],
+      components: structure.components.map(component => ({
+        ...component,
+        pricingType: component.pricingType || FeeComponentPricingType.FIXED,
+        appliesTo: component.appliesTo || FeeComponentApplicability.ALL_STUDENTS,
+        distanceTiers: (component.distanceTiers || []).map(tier => ({ ...tier })),
+      })),
       description: structure.description || '',
     };
     this.onClassChange();
@@ -573,7 +736,94 @@ export class FeeStructureComponent implements OnInit {
   }
 
   addComponent(): void {
-    this.form.components.push({ name: '', amount: 0, isOptional: false });
+    this.form.components.push({
+      name: '',
+      amount: 0,
+      isOptional: false,
+      pricingType: FeeComponentPricingType.FIXED,
+      appliesTo: FeeComponentApplicability.ALL_STUDENTS,
+    });
+  }
+
+  addBusComponent(): void {
+    this.form.components.push({
+      name: 'School Bus Fee',
+      amount: 0,
+      isOptional: false,
+      pricingType: FeeComponentPricingType.DISTANCE_TIERED,
+      appliesTo: FeeComponentApplicability.TRANSPORT_USERS,
+      distanceTiers: [
+        { maxDistanceKm: 5, amount: 0 },
+        { maxDistanceKm: 10, amount: 0 },
+        { maxDistanceKm: null, amount: 0 },
+      ],
+    });
+  }
+
+  onPricingTypeChange(component: FeeComponentDef, pricingType: FeeComponentPricingType): void {
+    if (pricingType === FeeComponentPricingType.DISTANCE_TIERED) {
+      component.appliesTo = FeeComponentApplicability.TRANSPORT_USERS;
+      if (!component.distanceTiers?.length) {
+        component.distanceTiers = [
+          { maxDistanceKm: 5, amount: 0 },
+          { maxDistanceKm: 10, amount: 0 },
+          { maxDistanceKm: null, amount: 0 },
+        ];
+      }
+    } else {
+      component.appliesTo = FeeComponentApplicability.ALL_STUDENTS;
+    }
+  }
+
+  addDistanceTier(component: FeeComponentDef): void {
+    component.distanceTiers ||= [];
+    const finalTier = component.distanceTiers[component.distanceTiers.length - 1];
+    if (finalTier && finalTier.maxDistanceKm == null) {
+      const previousTier = component.distanceTiers.length > 1
+        ? component.distanceTiers[component.distanceTiers.length - 2]
+        : null;
+      finalTier.maxDistanceKm = (previousTier?.maxDistanceKm || 0) + 5;
+    }
+    component.distanceTiers.push({ maxDistanceKm: null, amount: 0 });
+  }
+
+  removeDistanceTier(component: FeeComponentDef, index: number): void {
+    component.distanceTiers?.splice(index, 1);
+    if (!component.distanceTiers?.length) {
+      component.distanceTiers = [{ maxDistanceKm: null, amount: 0 }];
+    } else if (component.distanceTiers[component.distanceTiers.length - 1].maxDistanceKm != null) {
+      component.distanceTiers.push({ maxDistanceKm: null, amount: 0 });
+    }
+  }
+
+  getDistanceTierLabel(tiers: FeeDistanceTier[] = [], index: number): string {
+    const tier = tiers[index];
+    if (!tier) return '';
+    const previousMax = index > 0 ? tiers[index - 1].maxDistanceKm : null;
+    if (tier.maxDistanceKm == null) {
+      return previousMax == null ? 'All distances' : `Over ${previousMax} km`;
+    }
+    return previousMax == null
+      ? `0-${tier.maxDistanceKm} km`
+      : `Over ${previousMax}-${tier.maxDistanceKm} km`;
+  }
+
+  hasVariablePricing(components: FeeComponentDef[] = []): boolean {
+    return components.some(component => component.pricingType === FeeComponentPricingType.DISTANCE_TIERED);
+  }
+
+  hasPersonalizedComponents(components: FeeComponentDef[] = []): boolean {
+    return components.some(component =>
+      component.pricingType === FeeComponentPricingType.DISTANCE_TIERED ||
+      component.appliesTo === FeeComponentApplicability.TRANSPORT_USERS,
+    );
+  }
+
+  getComponentStartingAmount(component: FeeComponentDef): number {
+    if (component.pricingType !== FeeComponentPricingType.DISTANCE_TIERED) return component.amount || 0;
+    return component.distanceTiers?.length
+      ? Math.min(...component.distanceTiers.map(tier => tier.amount || 0))
+      : 0;
   }
 
   removeComponent(index: number): void {
@@ -583,12 +833,21 @@ export class FeeStructureComponent implements OnInit {
   }
 
   calculateTotal(): number {
-    return this.form.components.reduce((sum: number, c: any) => sum + (c.amount || 0), 0);
+    return this.form.components.reduce(
+      (sum: number, component: FeeComponentDef) => sum + this.getComponentStartingAmount(component),
+      0,
+    );
   }
 
   saveStructure(): void {
     if (!this.form.name || !this.form.academicYear || !this.form.class) {
       this.toast.error('Please fill all required fields');
+      return;
+    }
+
+    const componentError = this.getComponentValidationError();
+    if (componentError) {
+      this.toast.error(componentError);
       return;
     }
     
@@ -602,12 +861,37 @@ export class FeeStructureComponent implements OnInit {
       splitOption: this.form.billingCycle === 'yearly' ? this.form.splitOption : 'no_split',
       dueDays: [this.form.dueDay || 10],
       lateFeePenalty: this.form.lateFeePenalty || 0,
-      components: this.form.components,
+      components: this.form.components.map((component: FeeComponentDef) => {
+        const pricingType = component.pricingType || FeeComponentPricingType.FIXED;
+        return {
+          ...component,
+          amount: pricingType === FeeComponentPricingType.DISTANCE_TIERED ? 0 : Number(component.amount || 0),
+          pricingType,
+          appliesTo: pricingType === FeeComponentPricingType.DISTANCE_TIERED
+            ? FeeComponentApplicability.TRANSPORT_USERS
+            : component.appliesTo || FeeComponentApplicability.ALL_STUDENTS,
+          distanceTiers: pricingType === FeeComponentPricingType.DISTANCE_TIERED
+            ? (component.distanceTiers || []).map(tier => ({
+                maxDistanceKm: tier.maxDistanceKm == null ? null : Number(tier.maxDistanceKm),
+                amount: Number(tier.amount || 0),
+              }))
+            : [],
+        };
+      }),
       description: this.form.description,
     };
     
-    const request = this.editingStructure()
-      ? this.api.patch(`/fees/structures/${this.editingStructure()!._id}`, payload)
+    const structure = this.editingStructure();
+    const request = structure
+      ? this.api.patch(`/fees/structures/${structure._id}`, {
+          name: payload.name,
+          billingCycle: payload.billingCycle,
+          splitOption: payload.splitOption,
+          dueDays: payload.dueDays,
+          lateFeePenalty: payload.lateFeePenalty,
+          components: payload.components,
+          description: payload.description,
+        })
       : this.api.post('/fees/structures', payload);
     
     request.subscribe({
@@ -624,6 +908,38 @@ export class FeeStructureComponent implements OnInit {
     });
   }
 
+  private getComponentValidationError(): string | null {
+    for (const component of this.form.components as FeeComponentDef[]) {
+      if (!component.name?.trim()) return 'Give every fee component a name.';
+
+      if (component.pricingType !== FeeComponentPricingType.DISTANCE_TIERED) {
+        if (!Number.isFinite(Number(component.amount)) || Number(component.amount) < 0) {
+          return `Enter a valid amount for ${component.name}.`;
+        }
+        continue;
+      }
+
+      const tiers = component.distanceTiers || [];
+      if (tiers.length === 0 || tiers[tiers.length - 1].maxDistanceKm != null) {
+        return `Add an open-ended last distance band for ${component.name}.`;
+      }
+      let previousMax = 0;
+      for (let index = 0; index < tiers.length; index++) {
+        const tier = tiers[index];
+        if (!Number.isFinite(Number(tier.amount)) || Number(tier.amount) < 0) {
+          return `Enter a valid amount for every ${component.name} distance band.`;
+        }
+        if (tier.maxDistanceKm != null) {
+          if (!Number.isFinite(Number(tier.maxDistanceKm)) || Number(tier.maxDistanceKm) <= previousMax) {
+            return `Distance limits for ${component.name} must increase in order.`;
+          }
+          previousMax = Number(tier.maxDistanceKm);
+        }
+      }
+    }
+    return null;
+  }
+
   openGenerateModal(structure: FeeStructure): void {
     this.selectedStructure.set(structure);
     this.generateForm = { 
@@ -634,12 +950,30 @@ export class FeeStructureComponent implements OnInit {
       generateAllPeriods: true,
     };
     this.updatePeriodOptions();
+    this.structurePreview.set(null);
+    this.previewError.set(null);
     this.showGenerateModal.set(true);
+    if (this.hasPersonalizedComponents(structure.components || [])) {
+      this.previewLoading.set(true);
+      this.api.get<FeeStructurePreview>(`/fees/structures/${structure._id}/preview`).subscribe({
+        next: (res) => {
+          const preview = (res as any)?.data?.data || (res as any)?.data || res;
+          this.structurePreview.set(preview as FeeStructurePreview);
+          this.previewLoading.set(false);
+        },
+        error: (err) => {
+          this.previewError.set(err?.error?.message || 'Could not load the student preview.');
+          this.previewLoading.set(false);
+        },
+      });
+    }
   }
 
   closeGenerateModal(): void {
     this.showGenerateModal.set(false);
     this.selectedStructure.set(null);
+    this.structurePreview.set(null);
+    this.previewError.set(null);
   }
 
   updatePeriodOptions(): void {
@@ -675,52 +1009,46 @@ export class FeeStructureComponent implements OnInit {
     if (!structure) return;
     
     this.generating.set(true);
-    
-    if (this.generateForm.generateAllPeriods) {
-      // Generate all periods for the year
-      this.api.post('/fees/generate-from-structure', {
-        feeStructureId: structure._id,
-        periodType: this.generateForm.periodType,
-        year: this.generateForm.year,
-        remarks: this.generateForm.remarks,
-        generateAllPeriods: true,
-      }).subscribe({
-        next: (res: any) => {
-          this.generating.set(false);
-          const data = res.data || res;
-          this.toast.success(`Generated ${data.success || data.totalSuccess || 0} fees for all periods`);
-          this.closeGenerateModal();
-        },
-        error: (err) => {
-          this.generating.set(false);
-          this.toast.error(err?.error?.message || 'Failed to generate fees');
-        },
-      });
-    } else {
-      // Generate single period
-      this.api.post('/fees/generate-from-structure', {
-        feeStructureId: structure._id,
-        periodType: this.generateForm.periodType,
-        periodNumber: this.generateForm.periodNumber,
-        year: this.generateForm.year,
-        remarks: this.generateForm.remarks,
-      }).subscribe({
-        next: (res: any) => {
-          this.generating.set(false);
-          const data = res.data || res;
-          this.toast.success(`Generated ${data.success} fees (${data.failed} failed)`);
-          this.closeGenerateModal();
-        },
-        error: (err) => {
-          this.generating.set(false);
-          this.toast.error(err?.error?.message || 'Failed to generate fees');
-        },
-      });
+    const payload: any = {
+      feeStructureId: structure._id,
+      periodType: this.generateForm.periodType,
+      year: this.generateForm.year,
+      remarks: this.generateForm.remarks,
+      generateAllPeriods: this.generateForm.generateAllPeriods,
+    };
+    if (!this.generateForm.generateAllPeriods) {
+      payload.periodNumber = this.generateForm.periodNumber;
     }
+
+    this.api.post('/fees/generate-from-structure', payload).subscribe({
+      next: (res: any) => {
+        this.generating.set(false);
+        const data = res.data || res;
+        const created = data.totalSuccess ?? data.success ?? 0;
+        const failed = data.failed || 0;
+        const skipped = data.skipped || 0;
+        if (failed || skipped) {
+          this.toast.warning(`Generated ${created} fees. ${failed} need attention; ${skipped} had no applicable components.`);
+        } else {
+          this.toast.success(`Generated ${created} fees successfully.`);
+        }
+        this.closeGenerateModal();
+      },
+      error: (err) => {
+        this.generating.set(false);
+        this.toast.error(err?.error?.message || 'Failed to generate fees');
+      },
+    });
   }
 
   getGenerateAllDescription(): string {
-    const periodCount = this.getPeriodsCount();
+    if (!this.generateForm.generateAllPeriods) {
+      const selectedPeriod = this.periodOptions().find(
+        (period) => period.value === Number(this.generateForm.periodNumber),
+      );
+      return `Will generate fees for ${selectedPeriod?.label || 'the selected period'} ${this.generateForm.year}`;
+    }
+
     switch (this.generateForm.periodType) {
       case 'monthly': return `Will generate 12 monthly fee records (Jan-Dec ${this.generateForm.year})`;
       case 'quarterly': return `Will generate 4 quarterly fee records (Q1-Q4 ${this.generateForm.year})`;

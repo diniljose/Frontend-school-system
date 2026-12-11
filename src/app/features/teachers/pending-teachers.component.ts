@@ -5,6 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { TranslateModule } from '@ngx-translate/core';
 import { environment } from '../../../environments/environment';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface PendingTeacher {
   _id: string;
   firstName: string;
@@ -23,7 +24,7 @@ interface PendingTeacher {
 @Component({
   selector: 'app-pending-teachers',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule],
   template: `
     <div class="page-container">
       <div class="page-header">
@@ -32,7 +33,7 @@ interface PendingTeacher {
           <p class="subtitle">Review and approve or reject teacher registration requests</p>
         </div>
         <button class="btn btn-ghost" (click)="loadPendingTeachers()">
-          🔄 Refresh
+          <app-icon name="refresh" [size]="16" /> Refresh
         </button>
       </div>
 
@@ -43,7 +44,7 @@ interface PendingTeacher {
         </div>
       } @else if (teachers().length === 0) {
         <div class="empty-state">
-          <div class="empty-icon">✅</div>
+          <div class="empty-icon"><app-icon name="check-circle" [size]="34" /></div>
           <h3>No Pending Registrations</h3>
           <p>All teacher registrations have been processed.</p>
         </div>

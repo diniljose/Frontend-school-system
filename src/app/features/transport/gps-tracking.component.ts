@@ -3,14 +3,15 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-gps-tracking',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [IconComponent, CommonModule, RouterLink],
   template: `
     <div class="page-header">
-      <div><h1>📍 GPS Tracking</h1><p>Real-time vehicle location tracking</p></div>
-      <a routerLink="/transport" class="btn btn-secondary">← Back</a>
+      <div><h1>GPS Tracking</h1><p>Real-time vehicle location tracking</p></div>
+      <a routerLink="/transport" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
     </div>
 
     <div class="tracking-layout">
@@ -34,7 +35,7 @@ import { ApiService } from '../../core/services/api.service';
         <div id="trackingMap" class="map"></div>
         @if (selectedVehicle()) {
           <div class="vehicle-info-panel">
-            <h4>🚌 {{ selectedVehicle()!.number }}</h4>
+            <h4><app-icon name="bus" [size]="18" class="h-ico" /> {{ selectedVehicle()!.number }}</h4>
             <p>Route: {{ selectedVehicle()!.route }}</p>
             <p>Speed: {{ selectedVehicle()!.speed }} km/h</p>
             <p>Last Updated: {{ selectedVehicle()!.lastUpdate }}</p>

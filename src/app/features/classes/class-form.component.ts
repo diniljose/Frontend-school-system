@@ -7,14 +7,15 @@ import { ToastService } from '../../core/services/toast.service';
 import { Teacher } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-class-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ isEdit() ? 'Edit Class' : 'Create Class' }}</h1></div>
-      <a routerLink="/classes" class="btn btn-secondary">← Back</a>
+      <a routerLink="/classes" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
     </div>
     <form (ngSubmit)="onSubmit()" class="form-card card" style="max-width:700px">
       <div class="grid grid-2">

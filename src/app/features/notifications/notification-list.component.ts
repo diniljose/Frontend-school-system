@@ -8,14 +8,15 @@ import { ToastService } from '../../core/services/toast.service';
 import { Notification } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-notification-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.notifications' | translate }}</h1><p>Send and manage notifications</p></div>
-      <button *appHasPermission="'notification:create'" class="btn btn-primary" (click)="openCreateModal()">+ New Notification</button>
+      <button *appHasPermission="'notification:create'" class="btn btn-primary" (click)="openCreateModal()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> New Notification</button>
     </div>
 
     <div class="card">

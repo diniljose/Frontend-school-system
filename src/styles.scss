@@ -5,6 +5,7 @@
 @import 'styles/premium-enhancements';
 @import 'styles/module-identity';
 @import 'styles/premium-auth-system';
+@import 'styles/school-portal-theme';
 
 // ═══════════════════════════════════════════════════════════════
 // DESIGN TOKENS
@@ -1938,3 +1939,6 @@ html, body {
     margin-bottom: var(--space-1);
   }
 }
+
+// Aurora design system: final, brand-driven layer (must stay last)
+@import 'styles/aurora';

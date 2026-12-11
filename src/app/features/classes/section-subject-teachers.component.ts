@@ -5,6 +5,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface SubjectTeacherAssignment {
   subject: { _id: string; name: string; code: string };
   teacher: { _id: string; firstName: string; lastName: string };
@@ -17,7 +18,7 @@ interface SubjectTeacherAssignment {
 @Component({
   selector: 'app-section-subject-teachers',
   standalone: true,
-  imports: [CommonModule, FormsModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, HasPermissionDirective],
   template: `
     <div class="modal-overlay" *ngIf="isOpen()" (click)="onClose()">
       <div class="modal-content large" (click)="$event.stopPropagation()">
@@ -42,20 +43,20 @@ interface SubjectTeacherAssignment {
             <div class="assignments-section">
               <div class="section-header">
                 <div>
-                  <h3>📚 Subjects for this section</h3>
+                  <h3><app-icon name="book" [size]="18" class="h-ico" /> Subjects for this section</h3>
                   <p class="section-description">Choose a subject to assign or change its teacher.</p>
                 </div>
                 <button *appHasPermission="'teacher:update'" class="btn btn-primary btn-sm" (click)="showAddForm.set(true)" [disabled]="showAddForm()">
-                  + Assign Subject Teacher
+                  <app-icon name="plus" [size]="16" [stroke]="2.25" /> Assign Subject Teacher
                 </button>
               </div>
 
               @if (subjects().length === 0) {
                 <div class="empty-state">
-                  <span class="empty-icon">📋</span>
+                  <span class="empty-icon"><app-icon name="attendance" [size]="34" /></span>
                   <p>No subjects have been added to your school yet.</p>
                   <button *appHasPermission="'subject:create'" class="btn btn-primary btn-sm" (click)="showSubjectForm.set(true)" [disabled]="showSubjectForm()">
-                    + Add Subject
+                    <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Subject
                   </button>
                 </div>
               } @else {
@@ -97,8 +98,7 @@ interface SubjectTeacherAssignment {
                               Change teacher
                             </button>
                             <button *appHasPermission="'teacher:update'" class="btn btn-ghost btn-sm btn-danger" (click)="removeAssignment(assignment)" title="Remove teacher assignment">
-                              🗑️
-                            </button>
+                              <app-icon name="trash" [size]="16" /> </button>
                           </div>
                         </article>
                       } @else {
@@ -130,7 +130,7 @@ interface SubjectTeacherAssignment {
             @if (showSubjectForm()) {
               <form class="add-form-section" (ngSubmit)="createSubject()">
                 <div class="section-header">
-                  <h3>➕ Add Subject</h3>
+                  <h3><app-icon name="plus" [size]="18" class="h-ico" /> Add Subject</h3>
                   <button type="button" class="btn btn-ghost btn-sm" (click)="cancelSubjectForm()">✕</button>
                 </div>
                 <div class="form-grid">
@@ -221,7 +221,7 @@ interface SubjectTeacherAssignment {
             <!-- Assignment History -->
             @if (assignmentHistory().length > 0) {
               <div class="history-section">
-                <h3>📅 Assignment History</h3>
+                <h3><app-icon name="calendar" [size]="18" class="h-ico" /> Assignment History</h3>
                 <div class="history-timeline">
                   @for (h of assignmentHistory(); track h._id) {
                     <div class="history-item">
@@ -651,7 +651,7 @@ interface SubjectTeacherAssignment {
     .form-select:focus, .form-input:focus {
       outline: none;
       border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent);
     }
 
     .form-group small {

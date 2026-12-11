@@ -1,1512 +1,555 @@
-import { Component, inject, signal, computed, effect } from '@angular/core';
+import { Component, inject, signal, computed, HostListener, OnInit } from '@angular/core';
 import { RouterOutlet, RouterLink, RouterLinkActive, Router, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { filter } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { CommandPaletteService } from '../../core/services/command-palette.service';
-import { NAV_GROUPS, NavGroup, MenuItem, THEME_PRESETS } from '../../core/constants';
-import { TranslateService } from '@ngx-translate/core';
-import { filter } from 'rxjs/operators';
+import { NAV_GROUPS, NavGroup, MenuItem } from '../../core/constants';
+import { QUICK_ACTIONS, QuickAction } from '../../core/constants/quick-actions';
+import { IconComponent } from '../components/icon.component';
+
+const ALL_ROUTES = NAV_GROUPS.flatMap(g => g.items.map(i => i.route));
 
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, TranslateModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CommonModule, TranslateModule, IconComponent],
   template: `
-    <!-- ═══════════════════════════════════════════════════════════════ -->
-    <!-- ENTERPRISE SIDEBAR NAVIGATION -->
-    <!-- ═══════════════════════════════════════════════════════════════ -->
-    <aside class="sidebar" [class.collapsed]="sidebarCollapsed()" [class.mobile-open]="mobileOpen()">
-      <!-- Sidebar Header -->
-      <div class="sidebar-header">
-        <div class="logo-area" (click)="toggleSidebar()">
-          <div class="logo-icon">
-            <svg width="32" height="32" viewBox="0 0 40 40" fill="none">
-              <defs>
-                <linearGradient id="logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" style="stop-color:var(--color-primary)"/>
-                  <stop offset="100%" style="stop-color:var(--color-accent)"/>
-                </linearGradient>
-              </defs>
-              <rect width="40" height="40" rx="12" fill="url(#logoGrad)"/>
-              <path d="M12 28V16l8-5 8 5v12" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M17 28v-6h6v6" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>
-          @if (!sidebarCollapsed()) {
-            <div class="logo-text-area">
-              <span class="logo-text">EduCore</span>
-              <span class="logo-subtitle">Enterprise</span>
-            </div>
+    <!-- ═════════════ SIDEBAR ═════════════ -->
+    <aside class="sb" [class.rail]="rail()" [class.open]="mobileOpen()" aria-label="Main navigation">
+      <div class="sb-brand">
+        <a class="brand" routerLink="/dashboard" (click)="mobileOpen.set(false)" [title]="theme.schoolName()">
+          <span class="brand-mark">
+            @if (brand().logoUrl) {
+              <img [src]="brand().logoUrl" alt="" />
+            } @else {
+              {{ initials(theme.schoolName()) }}
+            }
+          </span>
+          @if (!rail()) {
+            <span class="brand-text">
+              <strong>{{ theme.schoolName() }}</strong>
+              <small>{{ brand().tagline }}</small>
+            </span>
           }
-        </div>
-        @if (!sidebarCollapsed()) {
-          <button class="collapse-toggle" (click)="toggleSidebar()" title="Collapse sidebar">
-            <span class="collapse-icon">◀</span>
-          </button>
-        }
+        </a>
+        <button class="icon-btn sb-collapse" (click)="toggleRail()" [attr.aria-label]="rail() ? 'Expand sidebar' : 'Collapse sidebar'">
+          <app-icon [name]="rail() ? 'chevron-right' : 'chevrons-left'" [size]="16" />
+        </button>
       </div>
 
-      <!-- Quick Search (Desktop) -->
-      @if (!sidebarCollapsed()) {
-        <div class="sidebar-search" (click)="commandPalette.open()">
-          <span class="search-icon">🔍</span>
-          <span class="search-text">Quick search...</span>
-          <kbd>⌘K</kbd>
-        </div>
+      @if (!rail()) {
+        <button class="sb-search" (click)="palette.open()">
+          <app-icon name="search" [size]="16" />
+          <span>Search anything</span>
+          <kbd>Ctrl K</kbd>
+        </button>
       }
 
-      <!-- Navigation Groups -->
-      <nav class="sidebar-nav">
-        @for (group of filteredGroups(); track group.id) {
-          <div class="nav-group" [class.expanded]="isGroupExpanded(group.id)" [class.has-active]="hasActiveItem(group)">
-            <!-- Group Header -->
-            <button class="group-header" 
-                    (click)="toggleGroup(group.id)"
-                    [style.--group-accent]="group.accent"
-                    [title]="sidebarCollapsed() ? group.label : ''">
-              <span class="group-icon">{{ group.icon }}</span>
-              @if (!sidebarCollapsed()) {
-                <span class="group-label">{{ group.label }}</span>
-                <span class="group-count">{{ getVisibleItemCount(group) }}</span>
-                <span class="group-chevron">
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <path d="M4 5L6 7L8 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
-                </span>
+      <nav class="sb-nav">
+        @for (group of groups(); track group.id) {
+          <div class="grp" [class.expanded]="rail() || isExpanded(group.id)">
+            @if (!rail()) {
+              <button class="grp-head" (click)="toggleGroup(group.id)" [attr.aria-expanded]="isExpanded(group.id)">
+                <span>{{ group.translationKey | translate }}</span>
+                <app-icon name="chevron-down" [size]="14" class="grp-chev" />
+              </button>
+            } @else {
+              <span class="grp-sep"></span>
+            }
+            <div class="grp-items">
+              @for (item of group.items; track item.route) {
+                <a class="nav" [routerLink]="item.route" routerLinkActive="active"
+                   [routerLinkActiveOptions]="{ exact: isExactRoute(item.route) }"
+                   (click)="mobileOpen.set(false)" [attr.title]="rail() ? (item.translationKey | translate) : null">
+                  <span class="nav-ico"><app-icon [name]="item.icon" [size]="19" /></span>
+                  @if (!rail()) { <span class="nav-label">{{ item.translationKey | translate }}</span> }
+                  @if (item.badge && !rail()) { <span class="nav-badge">{{ item.badge }}</span> }
+                </a>
               }
-            </button>
-            
-            <!-- Group Items (Collapsible) -->
-            @if (!sidebarCollapsed() && isGroupExpanded(group.id)) {
-              <div class="group-items" [style.--group-accent]="group.accent">
-                @for (item of getVisibleItems(group); track item.route) {
-                  <a class="nav-item" 
-                     [routerLink]="item.route" 
-                     routerLinkActive="active"
-                     [routerLinkActiveOptions]="{exact: item.route === '/dashboard'}"
-                     (click)="onNavItemClick()"
-                     [style.--item-accent]="item.accent || group.accent">
-                    <span class="item-indicator"></span>
-                    <span class="item-icon">{{ getIcon(item.icon) }}</span>
-                    <span class="item-label">{{ item.translationKey | translate }}</span>
-                    @if (item.badge) {
-                      <span class="item-badge">{{ item.badge }}</span>
-                    }
-                  </a>
-                }
-              </div>
-            }
-            
-            <!-- Collapsed Mode: Show items on hover -->
-            @if (sidebarCollapsed()) {
-              <div class="collapsed-tooltip">
-                <div class="tooltip-header" [style.background]="group.gradient">
-                  <span class="tooltip-icon">{{ group.icon }}</span>
-                  <span class="tooltip-title">{{ group.label }}</span>
-                </div>
-                <div class="tooltip-items">
-                  @for (item of getVisibleItems(group); track item.route) {
-                    <a class="tooltip-item" 
-                       [routerLink]="item.route"
-                       routerLinkActive="active"
-                       (click)="onNavItemClick()">
-                      <span class="tooltip-item-icon">{{ getIcon(item.icon) }}</span>
-                      <span>{{ item.translationKey | translate }}</span>
-                    </a>
-                  }
-                </div>
-              </div>
-            }
+            </div>
           </div>
         }
       </nav>
 
-      <!-- Sidebar Footer -->
-      <div class="sidebar-footer">
-        @if (!sidebarCollapsed()) {
-          <div class="user-card">
-            <div class="user-avatar">{{ auth.userName().charAt(0) }}</div>
-            <div class="user-info">
-              <span class="user-name">{{ auth.userName() }}</span>
-              <span class="user-role">{{ auth.userRole() | titlecase }}</span>
-            </div>
-            <button class="user-menu-btn" (click)="userMenuOpen.set(!userMenuOpen())">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="3" r="1.5" fill="currentColor"/>
-                <circle cx="8" cy="8" r="1.5" fill="currentColor"/>
-                <circle cx="8" cy="13" r="1.5" fill="currentColor"/>
-              </svg>
-            </button>
-          </div>
-        }
-        
-        <button class="logout-btn" (click)="auth.logout()" [title]="sidebarCollapsed() ? 'Sign Out' : ''">
-          <span class="logout-icon">🚪</span>
-          @if (!sidebarCollapsed()) {
-            <span class="logout-text">Sign Out</span>
+      <div class="sb-foot">
+        <button class="me" (click)="menu.set(menu() === 'side-user' ? null : 'side-user'); $event.stopPropagation()">
+          <span class="me-avatar">{{ initials(auth.userName()) }}</span>
+          @if (!rail()) {
+            <span class="me-text">
+              <strong>{{ auth.userName() }}</strong>
+              <small>{{ roleLabel() }}</small>
+            </span>
+            <app-icon name="more" [size]="16" />
           }
         </button>
+        @if (menu() === 'side-user') {
+          <div class="pop pop-up" (click)="$event.stopPropagation()">
+            <ng-container *ngTemplateOutlet="userMenu" />
+          </div>
+        }
       </div>
-      
-      <!-- User Menu Dropdown -->
-      @if (userMenuOpen() && !sidebarCollapsed()) {
-        <div class="user-dropdown">
-          @if (auth.hasPermission('settings:view')) {
-            <a class="dropdown-item" routerLink="/settings" (click)="userMenuOpen.set(false)">
-              <span>⚙️</span> Settings
-            </a>
-          }
-          @if (auth.hasPermission('notification:view')) {
-            <a class="dropdown-item" routerLink="/notifications" (click)="userMenuOpen.set(false)">
-              <span>🔔</span> Notifications
-            </a>
-          }
-          @if (auth.hasPermission('settings:view') || auth.hasPermission('notification:view')) {
-            <div class="dropdown-divider"></div>
-          }
-          <button class="dropdown-item logout" (click)="auth.logout()">
-            <span>🚪</span> Sign Out
-          </button>
-        </div>
-      }
     </aside>
 
-    <!-- Mobile Overlay -->
-    @if (mobileOpen()) {
-      <div class="mobile-overlay" (click)="mobileOpen.set(false)"></div>
-    }
+    @if (mobileOpen()) { <div class="scrim" (click)="mobileOpen.set(false)"></div> }
 
-    <!-- ═══════════════════════════════════════════════════════════════ -->
-    <!-- MAIN CONTENT AREA -->
-    <!-- ═══════════════════════════════════════════════════════════════ -->
-    <div class="main-wrapper" [class.sidebar-collapsed]="sidebarCollapsed()">
-      
-      <!-- Top Header Bar -->
-      <header class="header">
-        <div class="header-left">
-          <!-- Mobile Menu Toggle -->
-          <button class="mobile-menu-btn" (click)="mobileOpen.set(true)">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <path d="M3 12h18M3 6h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            </svg>
+    <!-- ═════════════ MAIN ═════════════ -->
+    <div class="shell" [class.rail]="rail()">
+      <header class="top">
+        <div class="top-left">
+          <button class="icon-btn only-mobile" (click)="mobileOpen.set(true)" aria-label="Open menu">
+            <app-icon name="menu" />
           </button>
-          
-          <!-- Expand Sidebar (Desktop) -->
-          @if (sidebarCollapsed()) {
-            <button class="expand-sidebar-btn" (click)="toggleSidebar()">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                <path d="M4 6h12M4 10h12M4 14h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-              </svg>
-            </button>
-          }
-          
-          <!-- Breadcrumb / Context -->
-          <div class="header-context">
-            @if (currentModule()) {
-              <span class="context-icon" [style.background]="currentModule()!.gradient">
-                {{ currentModule()!.icon }}
-              </span>
-              <span class="context-label">{{ currentModule()!.label }}</span>
-              <span class="context-separator">/</span>
+          <div class="crumbs">
+            @if (currentGroup(); as g) {
+              <span class="crumb-group">{{ g.translationKey | translate }}</span>
+              <app-icon name="chevron-right" [size]="14" />
             }
-            <span class="context-page">{{ currentPageLabel() }}</span>
+            <span class="crumb-page">{{ currentPageKey() | translate }}</span>
           </div>
         </div>
-        
-        <div class="header-right">
-          <!-- Global Search -->
-          <button class="search-btn" (click)="commandPalette.open()">
-            <span>🔍</span>
-            <span class="search-btn-text">Search</span>
-            <kbd>⌘K</kbd>
+
+        <div class="top-right">
+          <button class="top-search" (click)="palette.open()" aria-label="Search">
+            <app-icon name="search" [size]="17" />
+            <span>Search students, staff, pages…</span>
+            <kbd>Ctrl K</kbd>
           </button>
-          
-          <!-- Language -->
-          <div class="header-dropdown" [class.open]="langOpen()">
-            <button class="header-icon-btn" (click)="langOpen.set(!langOpen())">
-              🌐
-            </button>
-            @if (langOpen()) {
-              <div class="header-dropdown-menu">
-                @for (lang of ['en','es','fr']; track lang) {
-                  <button class="header-dropdown-item" 
-                          [class.active]="currentLang() === lang"
-                          (click)="switchLang(lang)">
-                    {{ getLanguageName(lang) }}
-                  </button>
-                }
-              </div>
-            }
-          </div>
-          
-          <!-- Theme Toggle -->
-          <button class="header-icon-btn theme-btn" (click)="theme.toggleDark()">
-            {{ theme.isDark() ? '☀️' : '🌙' }}
-          </button>
-          
-          <!-- Theme Presets -->
-          <div class="header-dropdown" [class.open]="themeOpen()">
-            <button class="header-icon-btn" (click)="themeOpen.set(!themeOpen())">
-              🎨
-            </button>
-            @if (themeOpen()) {
-              <div class="header-dropdown-menu">
-                @for (p of theme.presets; track p.key) {
-                  <button class="header-dropdown-item preset-item" 
-                          (click)="theme.setPreset(p); themeOpen.set(false)">
-                    <span class="preset-dot" [style.background]="p.primary"></span>
-                    {{ p.name }}
-                  </button>
-                }
-              </div>
-            }
-          </div>
-          
-          <!-- Notifications -->
-          @if (auth.hasPermission('notification:view')) {
-            <button class="header-icon-btn notif-btn" routerLink="/notifications">
-              🔔
-              <span class="notif-badge">3</span>
-            </button>
-          }
-          
-          <!-- User Avatar -->
-          <button class="user-avatar-btn" (click)="headerUserOpen.set(!headerUserOpen())">
-            <div class="avatar">{{ auth.userName().charAt(0) }}</div>
-          </button>
-          
-          @if (headerUserOpen()) {
-            <div class="header-user-menu">
-              <div class="user-menu-header">
-                <div class="avatar lg">{{ auth.userName().charAt(0) }}</div>
-                <div class="user-menu-info">
-                  <span class="user-menu-name">{{ auth.userName() }}</span>
-                  <span class="user-menu-role">{{ auth.userRole() | titlecase }}</span>
-                </div>
-              </div>
-              <div class="user-menu-divider"></div>
-              @if (auth.hasPermission('settings:view')) {
-                <a class="user-menu-item" routerLink="/settings" (click)="headerUserOpen.set(false)">
-                  <span>⚙️</span> Settings
-                </a>
-              }
-              <button class="user-menu-item logout" (click)="auth.logout()">
-                <span>🚪</span> Sign Out
+
+          @if (createActions().length) {
+            <div class="drop">
+              <button class="btn btn-primary btn-sm create-btn" (click)="toggleMenu('create', $event)" aria-haspopup="menu">
+                <app-icon name="plus" [size]="16" [stroke]="2.25" /><span class="hide-sm">Create</span>
               </button>
+              @if (menu() === 'create') {
+                <div class="pop pop-create" role="menu" (click)="$event.stopPropagation()">
+                  <div class="pop-title">Create new</div>
+                  <div class="create-grid">
+                    @for (a of createActions(); track a.id) {
+                      <a class="create-item" [ngClass]="'tone-' + a.tone" [routerLink]="a.route" (click)="menu.set(null)" role="menuitem">
+                        <span class="ci-ico tone-chip"><app-icon [name]="a.icon" [size]="18" /></span>
+                        <span class="ci-text"><strong>{{ a.label }}</strong><small>{{ a.hint }}</small></span>
+                      </a>
+                    }
+                  </div>
+                </div>
+              }
             </div>
           }
+
+          @if (brand().allowUserMode) {
+            <button class="icon-btn" (click)="theme.toggleDark()" [attr.aria-label]="theme.isDark() ? 'Light mode' : 'Dark mode'" [title]="theme.isDark() ? 'Light mode' : 'Dark mode'">
+              <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" />
+            </button>
+          }
+
+          <div class="drop hide-sm">
+            <button class="icon-btn" (click)="toggleMenu('lang', $event)" aria-label="Language" title="Language">
+              <app-icon name="globe" />
+            </button>
+            @if (menu() === 'lang') {
+              <div class="pop pop-sm" (click)="$event.stopPropagation()">
+                @for (l of languages; track l.code) {
+                  <button class="pop-item" [class.active]="currentLang() === l.code" (click)="switchLang(l.code)">
+                    <span class="flag">{{ l.code.toUpperCase() }}</span>{{ l.name }}
+                    @if (currentLang() === l.code) { <app-icon name="check" [size]="16" class="ml-auto" /> }
+                  </button>
+                }
+              </div>
+            }
+          </div>
+
+          @if (auth.hasPermission('notification:view')) {
+            <a class="icon-btn" routerLink="/notifications" aria-label="Notifications" title="Notifications">
+              <app-icon name="bell" />
+            </a>
+          }
+
+          <div class="drop">
+            <button class="avatar-btn" (click)="toggleMenu('user', $event)" aria-label="Account menu">
+              {{ initials(auth.userName()) }}
+            </button>
+            @if (menu() === 'user') {
+              <div class="pop pop-user" (click)="$event.stopPropagation()">
+                <ng-container *ngTemplateOutlet="userMenu" />
+              </div>
+            }
+          </div>
         </div>
       </header>
 
-      <!-- Page Content -->
       <main class="main-content" id="main-content">
         <router-outlet />
       </main>
     </div>
+
+    <!-- ═════════════ MOBILE BOTTOM BAR ═════════════ -->
+    <nav class="bottom-bar" aria-label="Quick navigation">
+      <a routerLink="/dashboard" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}">
+        <app-icon name="home" /><span>Home</span>
+      </a>
+      @for (a of bottomActions(); track a.id) {
+        <a [routerLink]="a.route" routerLinkActive="active"><app-icon [name]="a.icon" /><span>{{ a.label.split(' ')[0] }}</span></a>
+      }
+      <button (click)="palette.open()"><app-icon name="search" /><span>Search</span></button>
+      <button (click)="mobileOpen.set(true)"><app-icon name="menu" /><span>Menu</span></button>
+    </nav>
+
+    <ng-template #userMenu>
+      <div class="um-head">
+        <span class="me-avatar lg">{{ initials(auth.userName()) }}</span>
+        <div><strong>{{ auth.userName() }}</strong><small>{{ auth.user()?.email }}</small></div>
+      </div>
+      <div class="pop-div"></div>
+      @if (auth.hasPermission('settings:view')) {
+        <a class="pop-item" routerLink="/settings" (click)="menu.set(null)"><app-icon name="user" [size]="17" />My profile & settings</a>
+      }
+      @if (auth.hasPermission('settings:update')) {
+        <a class="pop-item" routerLink="/settings/branding" (click)="menu.set(null)"><app-icon name="palette" [size]="17" />Branding studio</a>
+      }
+      <button class="pop-item" (click)="palette.open(); menu.set(null)"><app-icon name="keyboard" [size]="17" />Shortcuts & search <kbd class="ml-auto">Ctrl K</kbd></button>
+      <div class="pop-div"></div>
+      <button class="pop-item danger" (click)="auth.logout()"><app-icon name="logout" [size]="17" />Sign out</button>
+    </ng-template>
   `,
   styles: [`
-    /* ═══════════════════════════════════════════════════════════════ */
-    /* ENTERPRISE LAYOUT SYSTEM */
-    /* ═══════════════════════════════════════════════════════════════ */
-    :host {
-      display: flex;
-      min-height: 100vh;
-      min-height: 100dvh;
-      width: 100%;
-      overflow-x: hidden;
-    }
+    :host { display: block; min-height: 100dvh; }
 
-    /* ═══════════════════════════════════════════════════════════════ */
-    /* SIDEBAR */
-    /* ═══════════════════════════════════════════════════════════════ */
-    .sidebar {
-      width: var(--sidebar-width, 280px);
-      height: 100vh;
-      height: 100dvh;
-      position: fixed;
-      top: 0;
-      left: 0;
-      background: var(--bg-sidebar, var(--bg-surface));
+    /* ─────────── Sidebar ─────────── */
+    .sb {
+      position: fixed; inset: 0 auto 0 0; z-index: var(--z-sidebar, 40);
+      width: var(--sidebar-width); display: flex; flex-direction: column;
+      padding: 14px 12px; gap: 10px;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
       border-right: 1px solid var(--border-color);
-      display: flex;
-      flex-direction: column;
-      z-index: var(--z-sidebar);
-      transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), 
-                  transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      overflow: hidden;
+      transition: width var(--transition-base), transform var(--transition-base);
     }
-    
-    .sidebar.collapsed {
-      width: var(--sidebar-collapsed-width, 72px);
+    .sb.rail { width: var(--sidebar-collapsed-width); padding-inline: 10px; }
+    :host-context([data-sidebar='solid']) .sb { background: var(--bg-surface-solid); backdrop-filter: none; }
+    :host-context([data-sidebar='brand']) .sb {
+      background: linear-gradient(180deg, var(--brand-700), color-mix(in srgb, var(--brand) 55%, #041014));
+      border-right-color: transparent; color: #fff;
+      --text-primary: #fff; --text-secondary: rgb(255 255 255 / .78); --text-muted: rgb(255 255 255 / .55);
+      --border-color: rgb(255 255 255 / .12); --bg-surface-hover: rgb(255 255 255 / .08); --bg-muted: rgb(255 255 255 / .08);
     }
+    :host-context([data-sidebar='brand']) .nav.active { background: rgb(255 255 255 / .16); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); }
+    :host-context([data-sidebar='brand']) .nav.active .nav-ico { color: #fff; }
 
-    /* ─── Sidebar Header ─── */
-    .sidebar-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: var(--space-4);
-      border-bottom: 1px solid var(--border-color);
-      flex-shrink: 0;
-      min-height: 72px;
+    .sb-brand { display: flex; align-items: center; gap: 8px; padding: 2px 2px 6px; min-height: 48px; }
+    .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; color: inherit; text-decoration: none; }
+    .brand-mark {
+      width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: grid; place-items: center; overflow: hidden;
+      background: var(--grad-brand-accent); color: var(--on-brand); font-weight: 800; font-size: 15px; letter-spacing: -.02em;
+      box-shadow: var(--shadow-glow), inset 0 1px 0 rgb(255 255 255 / .35);
     }
-    
-    .logo-area {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      cursor: pointer;
+    .brand-mark img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+    .brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+    .brand-text strong { font-family: var(--font-heading); font-size: 15px; font-weight: 800; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-text small { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sb.rail .sb-brand { flex-direction: column; gap: 10px; }
+    .sb.rail .brand { flex: none; }
+
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: var(--radius-md); display: inline-grid; place-items: center; flex-shrink: 0;
+      border: 1px solid transparent; background: transparent; color: var(--text-secondary); cursor: pointer;
+      transition: all var(--transition-fast); text-decoration: none;
     }
-    
-    .logo-icon {
-      flex-shrink: 0;
-      transition: transform 0.3s ease;
+    .icon-btn:hover { background: var(--bg-surface-hover); color: var(--text-primary); border-color: var(--border-color); }
+    .sb-collapse { width: 30px; height: 30px; color: var(--text-muted); }
+
+    .sb-search {
+      display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 10px; width: 100%;
+      border-radius: var(--radius-md); border: 1px solid var(--border-color); background: var(--bg-muted);
+      color: var(--text-muted); font-size: 13px; cursor: pointer; transition: all var(--transition-fast);
     }
-    
-    .logo-area:hover .logo-icon {
-      transform: scale(1.05);
+    .sb-search span { flex: 1; text-align: left; }
+    .sb-search:hover { border-color: var(--brand); color: var(--text-secondary); }
+
+    .sb-nav { flex: 1; overflow-y: auto; overflow-x: hidden; margin: 0 -6px; padding: 0 6px; }
+    .grp { margin-bottom: 4px; }
+    .grp-head {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; border: 0; background: none;
+      padding: 10px 10px 6px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
+      color: var(--text-muted); cursor: pointer;
     }
-    
-    .logo-text-area {
-      display: flex;
-      flex-direction: column;
-      line-height: 1.2;
+    .grp-head:hover { color: var(--text-secondary); }
+    .grp-chev { transition: transform var(--transition-base); transform: rotate(-90deg); }
+    .grp.expanded .grp-chev { transform: none; }
+    .grp-items { display: flex; flex-direction: column; gap: 2px; }
+    .grp:not(.expanded) .grp-items { display: none; }
+    .grp-sep { display: block; height: 1px; margin: 8px 10px; background: var(--border-color); }
+
+    .nav {
+      position: relative; display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 10px;
+      border-radius: var(--radius-md); color: var(--text-secondary); font-size: 13.5px; font-weight: 550;
+      text-decoration: none; transition: background var(--transition-fast), color var(--transition-fast);
     }
-    
-    .logo-text {
-      font-size: var(--text-lg);
-      font-weight: 700;
-      background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+    .nav:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
+    .nav-ico { display: grid; place-items: center; color: var(--text-muted); transition: color var(--transition-fast); }
+    .nav:hover .nav-ico { color: var(--brand); }
+    .nav.active {
+      background: linear-gradient(90deg, var(--brand-soft), var(--brand-softer));
+      color: var(--text-primary); font-weight: 650;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 18%, transparent);
     }
-    
-    .logo-subtitle {
-      font-size: 10px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.1em;
-      color: var(--text-muted);
+    .nav.active::before {
+      content: ''; position: absolute; left: -6px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
+      background: var(--grad-brand-accent);
     }
-    
-    .collapse-toggle {
-      width: 28px;
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--bg-muted);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      color: var(--text-muted);
-      cursor: pointer;
-      transition: all 0.2s ease;
-      font-size: 12px;
+    .nav.active .nav-ico { color: var(--brand); }
+    .nav-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: var(--brand-2); color: var(--on-brand-2); }
+    .sb.rail .nav { justify-content: center; padding: 0; width: 46px; height: 44px; margin: 0 auto; }
+    .sb.rail .nav.active::before { left: -10px; }
+
+    .sb-foot { position: relative; padding-top: 8px; border-top: 1px solid var(--border-color); }
+    .me {
+      width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: var(--radius-md);
+      background: none; border: 1px solid transparent; color: var(--text-secondary); cursor: pointer; text-align: left;
     }
-    
-    .collapse-toggle:hover {
-      background: var(--bg-surface-hover);
+    .me:hover { background: var(--bg-surface-hover); border-color: var(--border-color); }
+    .sb.rail .me { justify-content: center; padding: 6px 0; }
+    .me-avatar {
+      width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+      background: var(--grad-brand); color: var(--on-brand); font-weight: 700; font-size: 12.5px;
+      box-shadow: 0 0 0 2px var(--bg-surface-solid), 0 0 0 3.5px color-mix(in srgb, var(--brand) 35%, transparent);
+    }
+    .me-avatar.lg { width: 42px; height: 42px; font-size: 15px; }
+    .me-text { flex: 1; display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+    .me-text strong { font-size: 13px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .me-text small { font-size: 11px; color: var(--text-muted); }
+
+    /* ─────────── Popovers ─────────── */
+    .drop { position: relative; }
+    .pop {
+      position: absolute; z-index: 60; min-width: 240px; padding: 6px;
+      background: var(--bg-elevated); border: 1px solid var(--border-color); border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-xl); backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+      animation: au-pop .16s var(--ease-out) both; transform-origin: top right;
       color: var(--text-primary);
     }
+    :host-context(:root:not(.dark)) .pop { background: rgb(255 255 255 / .97); }
+    .pop-up { bottom: calc(100% + 8px); left: 0; right: 0; transform-origin: bottom left; }
+    .pop-user, .pop-sm, .pop-create { top: calc(100% + 8px); right: 0; }
+    .pop-sm { min-width: 180px; }
+    .pop-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); padding: 8px 10px 6px; }
+    .pop-item {
+      width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius-sm);
+      border: 0; background: none; color: var(--text-secondary); font-size: 13.5px; font-weight: 550; text-decoration: none; cursor: pointer; text-align: left;
+    }
+    .pop-item:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
+    .pop-item.active { color: var(--brand); }
+    .pop-item.danger:hover { background: color-mix(in srgb, var(--danger-base) 10%, transparent); color: var(--danger-base); }
+    .pop-div { height: 1px; margin: 6px 4px; background: var(--border-light); }
+    .ml-auto { margin-left: auto; }
+    .flag { font-size: 10px; font-weight: 800; width: 26px; height: 18px; display: inline-grid; place-items: center; border-radius: 4px; background: var(--bg-muted); color: var(--text-muted); }
+    .um-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; }
+    .um-head div { display: flex; flex-direction: column; min-width: 0; }
+    .um-head strong { font-size: 14px; }
+    .um-head small { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
 
-    /* ─── Sidebar Search ─── */
-    .sidebar-search {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      margin: var(--space-3) var(--space-3) var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      background: var(--bg-muted);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-lg);
-      cursor: pointer;
-      transition: all 0.2s ease;
+    .pop-create { width: min(520px, calc(100vw - 24px)); }
+    .create-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    .create-item {
+      display: flex; align-items: center; gap: 11px; padding: 10px; border-radius: var(--radius-md);
+      text-decoration: none; color: var(--text-primary); transition: background var(--transition-fast);
     }
-    
-    .sidebar-search:hover {
-      border-color: var(--color-primary);
-      background: var(--bg-surface);
-    }
-    
-    .sidebar-search .search-icon {
-      font-size: 14px;
-      opacity: 0.6;
-    }
-    
-    .sidebar-search .search-text {
-      flex: 1;
-      font-size: var(--text-sm);
-      color: var(--text-muted);
-    }
-    
-    .sidebar-search kbd {
-      font-size: 10px;
-      padding: 2px 6px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-    }
+    .create-item:hover { background: var(--bg-surface-hover); }
+    .ci-ico { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex-shrink: 0; }
+    .ci-text { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+    .ci-text strong { font-size: 13.5px; }
+    .ci-text small { font-size: 11.5px; color: var(--text-muted); }
 
-    /* ─── Navigation Groups ─── */
-    .sidebar-nav {
-      flex: 1;
-      overflow-y: auto;
-      overflow-x: hidden;
-      padding: var(--space-2) 0;
-      -webkit-overflow-scrolling: touch;
+    /* ─────────── Shell & top bar ─────────── */
+    .shell { margin-left: var(--sidebar-width); min-height: 100dvh; display: flex; flex-direction: column; transition: margin-left var(--transition-base); }
+    .shell.rail { margin-left: var(--sidebar-collapsed-width); }
+    .top {
+      position: sticky; top: 0; z-index: var(--z-header, 30); height: var(--header-height);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 clamp(14px, 2.2vw, 28px);
+      background: color-mix(in srgb, var(--bg-body) 72%, transparent);
+      backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%);
+      border-bottom: 1px solid var(--border-light);
     }
-    
-    .nav-group {
-      margin-bottom: var(--space-1);
-      position: relative;
+    .top-left, .top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .crumbs { display: flex; align-items: center; gap: 6px; color: var(--text-muted); min-width: 0; font-size: 13.5px; }
+    .crumb-group { font-weight: 550; white-space: nowrap; }
+    .crumb-page { color: var(--text-primary); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-heading); }
+    .top-search {
+      display: flex; align-items: center; gap: 10px; height: 40px; width: clamp(200px, 26vw, 380px); padding: 0 8px 0 12px;
+      border-radius: var(--radius-full); border: 1px solid var(--border-color); background: var(--bg-input);
+      color: var(--text-muted); font-size: 13px; cursor: pointer; box-shadow: var(--shadow-xs); transition: all var(--transition-fast);
     }
-    
-    .group-header {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      width: 100%;
-      padding: var(--space-2) var(--space-3);
-      margin: 0 var(--space-2);
-      width: calc(100% - var(--space-4));
-      background: none;
-      border: none;
-      border-radius: var(--radius-md);
-      color: var(--text-secondary);
-      font-size: var(--text-sm);
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      text-align: left;
+    .top-search span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-search:hover { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-ring); }
+    .create-btn { border-radius: var(--radius-full); padding-inline: 14px 16px; }
+    .avatar-btn {
+      width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer; font-weight: 700; font-size: 13px;
+      background: var(--grad-brand); color: var(--on-brand);
+      box-shadow: 0 0 0 2px var(--bg-body), 0 0 0 3.5px color-mix(in srgb, var(--brand) 40%, transparent);
     }
-    
-    .group-header:hover {
-      background: var(--bg-surface-hover);
-      color: var(--text-primary);
-    }
-    
-    .nav-group.expanded .group-header {
-      color: var(--text-primary);
-    }
-    
-    .nav-group.has-active .group-header {
-      color: var(--group-accent, var(--color-primary));
-    }
-    
-    .group-icon {
-      font-size: 16px;
-      flex-shrink: 0;
-      width: 24px;
-      text-align: center;
-    }
-    
-    .group-label {
-      flex: 1;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    
-    .group-count {
-      font-size: 10px;
-      font-weight: 600;
-      padding: 2px 6px;
-      background: var(--bg-muted);
-      border-radius: var(--radius-full);
-      color: var(--text-muted);
-    }
-    
-    .nav-group.has-active .group-count {
-      background: color-mix(in srgb, var(--group-accent) 15%, transparent);
-      color: var(--group-accent);
-    }
-    
-    .group-chevron {
-      transition: transform 0.2s ease;
-      opacity: 0.5;
-    }
-    
-    .nav-group.expanded .group-chevron {
-      transform: rotate(180deg);
-      opacity: 1;
-    }
+    .main-content { flex: 1; width: 100%; max-width: 1600px; margin: 0 auto; padding: clamp(16px, 2.4vw, 32px); padding-bottom: 48px; }
 
-    /* ─── Group Items ─── */
-    .group-items {
-      padding: var(--space-1) 0;
-      animation: slideDown 0.2s ease;
-    }
-    
-    @keyframes slideDown {
-      from { opacity: 0; transform: translateY(-8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    
-    .nav-item {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      margin: 2px var(--space-3) 2px var(--space-6);
-      border-radius: var(--radius-md);
-      color: var(--text-secondary);
-      font-size: var(--text-sm);
-      font-weight: 500;
-      text-decoration: none;
-      transition: all 0.15s ease;
-      position: relative;
-    }
-    
-    .nav-item:hover {
-      background: var(--bg-surface-hover);
-      color: var(--text-primary);
-      transform: translateX(2px);
-    }
-    
-    .nav-item.active {
-      background: color-mix(in srgb, var(--item-accent, var(--color-primary)) 12%, transparent);
-      color: var(--item-accent, var(--color-primary));
-      font-weight: 600;
-    }
-    
-    .item-indicator {
-      position: absolute;
-      left: 0;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 3px;
-      height: 0;
-      background: var(--item-accent, var(--color-primary));
-      border-radius: 0 var(--radius-full) var(--radius-full) 0;
-      transition: height 0.2s ease;
-    }
-    
-    .nav-item.active .item-indicator {
-      height: 60%;
-    }
-    
-    .item-icon {
-      font-size: 14px;
-      width: 20px;
-      text-align: center;
-      opacity: 0.8;
-    }
-    
-    .nav-item.active .item-icon {
-      opacity: 1;
-    }
-    
-    .item-label {
-      flex: 1;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    
-    .item-badge {
-      font-size: 10px;
-      font-weight: 600;
-      padding: 2px 6px;
-      background: var(--color-danger);
-      color: white;
-      border-radius: var(--radius-full);
-    }
+    .scrim { position: fixed; inset: 0; z-index: 39; background: rgb(4 16 20 / .45); backdrop-filter: blur(3px); animation: au-fade .2s both; }
+    .only-mobile { display: none; }
+    .bottom-bar { display: none; }
 
-    /* ─── Collapsed Mode Tooltip ─── */
-    .collapsed-tooltip {
-      position: absolute;
-      left: 100%;
-      top: 0;
-      margin-left: var(--space-2);
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-xl);
-      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-      min-width: 200px;
-      opacity: 0;
-      visibility: hidden;
-      transform: translateX(-8px);
-      transition: all 0.2s ease;
-      z-index: 100;
-      overflow: hidden;
-    }
-    
-    .sidebar.collapsed .nav-group:hover .collapsed-tooltip {
-      opacity: 1;
-      visibility: visible;
-      transform: translateX(0);
-    }
-    
-    .tooltip-header {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-3);
-      color: white;
-      font-weight: 600;
-      font-size: var(--text-sm);
-    }
-    
-    .tooltip-icon {
-      font-size: 16px;
-    }
-    
-    .tooltip-items {
-      padding: var(--space-2);
-    }
-    
-    .tooltip-item {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      border-radius: var(--radius-md);
-      color: var(--text-secondary);
-      font-size: var(--text-sm);
-      text-decoration: none;
-      transition: all 0.15s ease;
-    }
-    
-    .tooltip-item:hover {
-      background: var(--bg-surface-hover);
-      color: var(--text-primary);
-    }
-    
-    .tooltip-item.active {
-      background: rgba(59, 130, 246, 0.1);
-      color: var(--color-primary);
-      font-weight: 500;
-    }
-    
-    .tooltip-item-icon {
-      font-size: 12px;
-      width: 18px;
-      text-align: center;
-    }
-
-    /* ─── Sidebar Footer ─── */
-    .sidebar-footer {
-      padding: var(--space-3);
-      border-top: 1px solid var(--border-color);
-      flex-shrink: 0;
-    }
-    
-    .user-card {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      padding: var(--space-2);
-      margin-bottom: var(--space-2);
-      background: var(--bg-muted);
-      border-radius: var(--radius-lg);
-    }
-    
-    .user-avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: var(--radius-full);
-      background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-      color: white;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 600;
-      font-size: var(--text-sm);
-      flex-shrink: 0;
-    }
-    
-    .user-info {
-      flex: 1;
-      min-width: 0;
-    }
-    
-    .user-name {
-      display: block;
-      font-size: var(--text-sm);
-      font-weight: 600;
-      color: var(--text-primary);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    
-    .user-role {
-      display: block;
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-    
-    .user-menu-btn {
-      width: 28px;
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: none;
-      border: none;
-      border-radius: var(--radius-md);
-      color: var(--text-muted);
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    
-    .user-menu-btn:hover {
-      background: var(--bg-surface);
-      color: var(--text-primary);
-    }
-    
-    .logout-btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: var(--space-2);
-      width: 100%;
-      padding: var(--space-2);
-      background: none;
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      color: var(--text-secondary);
-      font-size: var(--text-sm);
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    
-    .logout-btn:hover {
-      background: rgba(239, 68, 68, 0.1);
-      border-color: var(--color-danger);
-      color: var(--color-danger);
-    }
-    
-    .logout-icon {
-      font-size: 16px;
-    }
-
-    /* ─── User Dropdown ─── */
-    .user-dropdown {
-      position: absolute;
-      bottom: calc(100% + var(--space-2));
-      left: var(--space-3);
-      right: var(--space-3);
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-lg);
-      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-      padding: var(--space-2);
-      animation: slideUp 0.2s ease;
-      z-index: 50;
-    }
-    
-    @keyframes slideUp {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    
-    .dropdown-item {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      border-radius: var(--radius-md);
-      color: var(--text-primary);
-      font-size: var(--text-sm);
-      text-decoration: none;
-      transition: all 0.15s ease;
-      border: none;
-      background: none;
-      width: 100%;
-      cursor: pointer;
-    }
-    
-    .dropdown-item:hover {
-      background: var(--bg-surface-hover);
-    }
-    
-    .dropdown-item.logout:hover {
-      background: rgba(239, 68, 68, 0.1);
-      color: var(--color-danger);
-    }
-    
-    .dropdown-divider {
-      height: 1px;
-      background: var(--border-color);
-      margin: var(--space-2) 0;
-    }
-
-    /* ═══════════════════════════════════════════════════════════════ */
-    /* MOBILE OVERLAY */
-    /* ═══════════════════════════════════════════════════════════════ */
-    .mobile-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.5);
-      backdrop-filter: blur(4px);
-      z-index: calc(var(--z-sidebar) - 1);
-      animation: fadeIn 0.2s ease;
-      display: none;
-    }
-    
-    @keyframes fadeIn {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-
-    /* ═══════════════════════════════════════════════════════════════ */
-    /* MAIN WRAPPER */
-    /* ═══════════════════════════════════════════════════════════════ */
-    .main-wrapper {
-      flex: 1;
-      margin-left: var(--sidebar-width, 280px);
-      transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      display: flex;
-      flex-direction: column;
-      min-height: 100vh;
-      min-height: 100dvh;
-      width: calc(100% - var(--sidebar-width, 280px));
-      max-width: 100%;
-    }
-    
-    .main-wrapper.sidebar-collapsed {
-      margin-left: var(--sidebar-collapsed-width, 72px);
-      width: calc(100% - var(--sidebar-collapsed-width, 72px));
-    }
-
-    /* ═══════════════════════════════════════════════════════════════ */
-    /* HEADER */
-    /* ═══════════════════════════════════════════════════════════════ */
-    .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      height: var(--header-height, 64px);
-      padding: 0 var(--space-6);
-      background: var(--bg-surface);
-      border-bottom: 1px solid var(--border-color);
-      position: sticky;
-      top: 0;
-      z-index: var(--z-header);
-      flex-shrink: 0;
-    }
-    
-    .header-left {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-    }
-    
-    .mobile-menu-btn {
-      display: none;
-      width: 40px;
-      height: 40px;
-      align-items: center;
-      justify-content: center;
-      background: none;
-      border: none;
-      border-radius: var(--radius-md);
-      color: var(--text-primary);
-      cursor: pointer;
-    }
-    
-    .expand-sidebar-btn {
-      width: 36px;
-      height: 36px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--bg-muted);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-md);
-      color: var(--text-secondary);
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    
-    .expand-sidebar-btn:hover {
-      background: var(--bg-surface-hover);
-      color: var(--text-primary);
-    }
-    
-    .header-context {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      font-size: var(--text-sm);
-    }
-    
-    .context-icon {
-      width: 28px;
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: var(--radius-md);
-      font-size: 14px;
-      color: white;
-    }
-    
-    .context-label {
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-    
-    .context-separator {
-      color: var(--text-muted);
-    }
-    
-    .context-page {
-      color: var(--text-secondary);
-    }
-    
-    .header-right {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-    }
-    
-    .search-btn {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      background: var(--bg-muted);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-lg);
-      color: var(--text-secondary);
-      font-size: var(--text-sm);
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    
-    .search-btn:hover {
-      border-color: var(--color-primary);
-    }
-    
-    .search-btn kbd {
-      font-size: 10px;
-      padding: 2px 6px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      font-family: var(--font-mono);
-    }
-    
-    .header-icon-btn {
-      width: 36px;
-      height: 36px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: none;
-      border: none;
-      border-radius: var(--radius-md);
-      font-size: 18px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    
-    .header-icon-btn:hover {
-      background: var(--bg-surface-hover);
-    }
-    
-    .theme-btn {
-      transition: transform 0.3s ease;
-    }
-    
-    .theme-btn:hover {
-      transform: rotate(180deg);
-    }
-    
-    .notif-btn {
-      position: relative;
-    }
-    
-    .notif-badge {
-      position: absolute;
-      top: 4px;
-      right: 4px;
-      width: 16px;
-      height: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--color-danger);
-      color: white;
-      font-size: 10px;
-      font-weight: 600;
-      border-radius: 50%;
-      border: 2px solid var(--bg-surface);
-    }
-    
-    .user-avatar-btn {
-      background: none;
-      border: none;
-      padding: 0;
-      cursor: pointer;
-    }
-    
-    .user-avatar-btn .avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: var(--radius-full);
-      background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-      color: white;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 600;
-      font-size: var(--text-sm);
-      transition: transform 0.2s ease;
-    }
-    
-    .user-avatar-btn:hover .avatar {
-      transform: scale(1.05);
-    }
-
-    /* ─── Header Dropdowns ─── */
-    .header-dropdown {
-      position: relative;
-    }
-    
-    .header-dropdown-menu {
-      position: absolute;
-      top: calc(100% + var(--space-2));
-      right: 0;
-      min-width: 150px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-lg);
-      box-shadow: 0 8px 24px rgba(0,0,0,0.12);
-      padding: var(--space-2);
-      animation: dropdownIn 0.2s ease;
-      z-index: 50;
-    }
-    
-    @keyframes dropdownIn {
-      from { opacity: 0; transform: scale(0.95) translateY(-4px); }
-      to { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    
-    .header-dropdown-item {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      width: 100%;
-      padding: var(--space-2) var(--space-3);
-      background: none;
-      border: none;
-      border-radius: var(--radius-md);
-      color: var(--text-primary);
-      font-size: var(--text-sm);
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    
-    .header-dropdown-item:hover {
-      background: var(--bg-surface-hover);
-    }
-    
-    .header-dropdown-item.active {
-      color: var(--color-primary);
-      font-weight: 500;
-    }
-    
-    .preset-item {
-      gap: var(--space-2);
-    }
-    
-    .preset-dot {
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-
-    /* ─── User Menu (Header) ─── */
-    .header-user-menu {
-      position: absolute;
-      top: calc(100% + var(--space-2));
-      right: var(--space-4);
-      width: 240px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius-xl);
-      box-shadow: 0 12px 32px rgba(0,0,0,0.15);
-      animation: dropdownIn 0.2s ease;
-      z-index: 50;
-      overflow: hidden;
-    }
-    
-    .user-menu-header {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      padding: var(--space-4);
-      background: var(--bg-muted);
-    }
-    
-    .user-menu-header .avatar.lg {
-      width: 44px;
-      height: 44px;
-      font-size: var(--text-base);
-    }
-    
-    .user-menu-info {
-      flex: 1;
-    }
-    
-    .user-menu-name {
-      display: block;
-      font-size: var(--text-sm);
-      font-weight: 600;
-    }
-    
-    .user-menu-role {
-      display: block;
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-    
-    .user-menu-divider {
-      height: 1px;
-      background: var(--border-color);
-    }
-    
-    .user-menu-item {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: var(--space-3) var(--space-4);
-      color: var(--text-primary);
-      font-size: var(--text-sm);
-      text-decoration: none;
-      transition: background 0.15s ease;
-      border: none;
-      background: none;
-      width: 100%;
-      cursor: pointer;
-    }
-    
-    .user-menu-item:hover {
-      background: var(--bg-surface-hover);
-    }
-    
-    .user-menu-item.logout:hover {
-      background: rgba(239, 68, 68, 0.1);
-      color: var(--color-danger);
-    }
-
-    /* ═══════════════════════════════════════════════════════════════ */
-    /* MAIN CONTENT */
-    /* ═══════════════════════════════════════════════════════════════ */
-    .main-content {
-      flex: 1;
-      padding: var(--space-6);
-      max-width: 1600px;
-      width: 100%;
-      box-sizing: border-box;
-      overflow-x: hidden;
-      animation: fadeInContent 0.3s ease;
-    }
-    
-    @keyframes fadeInContent {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* ═══════════════════════════════════════════════════════════════ */
-    /* RESPONSIVE */
-    /* ═══════════════════════════════════════════════════════════════ */
     @media (max-width: 1024px) {
-      .sidebar {
-        transform: translateX(-100%);
-        width: 300px;
-      }
-      
-      .sidebar.mobile-open {
-        transform: translateX(0);
-        box-shadow: 8px 0 32px rgba(0,0,0,0.15);
-      }
-      
-      .mobile-overlay {
-        display: block;
-      }
-      
-      .main-wrapper {
-        margin-left: 0 !important;
-        width: 100% !important;
-      }
-      
-      .mobile-menu-btn {
-        display: flex;
-      }
-      
-      .expand-sidebar-btn,
-      .collapse-toggle {
-        display: none;
-      }
-      
-      .search-btn-text {
-        display: none;
-      }
-      
-      .search-btn kbd {
-        display: none;
-      }
-      
-      .header {
-        padding: 0 var(--space-4);
-      }
-      
-      .header-context {
-        display: none;
-      }
-      
-      .main-content {
-        padding: var(--space-4);
-      }
+      .sb { transform: translateX(-102%); width: min(300px, 86vw) !important; box-shadow: var(--shadow-xl); }
+      .sb.open { transform: none; }
+      .sb.rail .brand-text, .sb.rail .nav-label { display: initial; }
+      .sb-collapse { display: none; }
+      .shell, .shell.rail { margin-left: 0; }
+      .only-mobile { display: inline-grid; }
+      .top-search { width: 40px; padding: 0; justify-content: center; }
+      .top-search span, .top-search kbd { display: none; }
     }
-
-    @media (max-width: 640px) {
-      .header {
-        padding: 0 var(--space-3);
-        height: 56px;
+    @media (max-width: 720px) {
+      .hide-sm { display: none !important; }
+      .crumb-group, .crumbs app-icon { display: none; }
+      .main-content { padding-bottom: 96px; }
+      .create-grid { grid-template-columns: 1fr; }
+      .bottom-bar {
+        display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; left: 10px; right: 10px;
+        bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 35; height: 64px; padding: 6px;
+        border-radius: 22px; background: var(--glass-bg); border: 1px solid var(--glass-border);
+        backdrop-filter: blur(20px) saturate(170%); -webkit-backdrop-filter: blur(20px) saturate(170%);
+        box-shadow: var(--shadow-xl);
       }
-      
-      .header-icon-btn {
-        width: 40px;
-        height: 40px;
+      .bottom-bar a, .bottom-bar button {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        border: 0; background: none; border-radius: 16px; color: var(--text-muted); font-size: 10.5px; font-weight: 650; text-decoration: none;
       }
-      
-      .search-btn {
-        width: 40px;
-        padding: var(--space-2);
-        justify-content: center;
-      }
-      
-      .search-btn span:not(:first-child),
-      .search-btn kbd {
-        display: none;
-      }
-      
-      .header-user-menu {
-        position: fixed;
-        top: 56px;
-        right: var(--space-3);
-        width: calc(100% - var(--space-6));
-        max-width: 300px;
-      }
-      
-      .main-content {
-        padding: var(--space-3);
-      }
-      
-      .sidebar.mobile-open {
-        width: min(300px, 85vw);
-      }
+      .bottom-bar .active { color: var(--brand); background: var(--brand-soft); }
     }
-  `]
+    @media print { .sb, .top, .bottom-bar { display: none !important; } .shell { margin: 0 !important; } .main-content { padding: 0; max-width: none; } }
+  `],
 })
-export class MainLayoutComponent {
+export class MainLayoutComponent implements OnInit {
   auth = inject(AuthService);
   theme = inject(ThemeService);
-  commandPalette = inject(CommandPaletteService);
+  palette = inject(CommandPaletteService);
   private router = inject(Router);
   private translate = inject(TranslateService);
 
-  // UI State
-  sidebarCollapsed = signal(false);
-  mobileOpen = signal(false);
-  userMenuOpen = signal(false);
-  headerUserOpen = signal(false);
-  langOpen = signal(false);
-  themeOpen = signal(false);
-  currentLang = signal(localStorage.getItem('lang') || 'en');
-  
-  // Group expansion state - stored in localStorage
-  expandedGroups = signal<Set<string>>(this.loadExpandedGroups());
+  readonly rail = signal<boolean>(localStorage.getItem('sidebarRail') === '1' || this.theme.branding().navLayout === 'rail');
+  readonly mobileOpen = signal(false);
+  readonly menu = signal<string | null>(null);
+  readonly currentLang = signal(localStorage.getItem('lang') || 'en');
+  readonly url = signal(this.router.url);
+  private expanded = signal<Set<string>>(this.loadExpanded());
 
-  // Filter groups based on user permissions
-  filteredGroups = computed(() => {
-    const role = this.auth.userRole();
-    
-    return NAV_GROUPS.filter(group => {
-      // Check group-level permission (admin means platform_admin)
-      if (group.permission === 'admin' && role !== 'platform_admin') {
-        return false;
-      }
-      
-      // Check if any item in group is visible
-      const visibleItems = group.items.filter(item => this.auth.canViewMenuItem(item.permission));
-      return visibleItems.length > 0;
-    });
+  readonly languages = [
+    { code: 'en', name: 'English' }, { code: 'es', name: 'Español' }, { code: 'fr', name: 'Français' },
+  ];
+
+  readonly brand = this.theme.effective;
+
+  /** Groups with only the items this person may see and the school hasn't hidden. */
+  readonly groups = computed<NavGroup[]>(() => {
+    this.theme.hiddenModules();
+    return NAV_GROUPS
+      .filter(g => !g.permission || this.auth.canViewMenuItem(g.permission))
+      .map(g => ({ ...g, items: g.items.filter(i => this.auth.canViewMenuItem(i.permission) && this.theme.isModuleVisible(i.route)) }))
+      .filter(g => g.items.length > 0);
   });
 
-  // Current module based on route
-  currentModule = computed(() => {
-    const url = this.router.url;
+  private allowed = (a: QuickAction) => this.auth.hasPermission(a.permission) && this.theme.isModuleVisible(a.route);
+  readonly createActions = computed(() => QUICK_ACTIONS.filter(a => a.creates && this.allowed(a)));
+  readonly bottomActions = computed(() => {
+    const chosen = this.brand().quickActions
+      .map(id => QUICK_ACTIONS.find(a => a.id === id))
+      .filter((a): a is QuickAction => !!a && this.allowed(a));
+    return chosen.slice(0, 2);
+  });
+
+  private currentItem = computed<{ group: NavGroup; item: MenuItem } | null>(() => {
+    const url = this.url().split('?')[0];
+    let best: { group: NavGroup; item: MenuItem } | null = null;
     for (const group of NAV_GROUPS) {
       for (const item of group.items) {
-        if (url.startsWith(item.route)) {
-          return group;
+        if (url === item.route || url.startsWith(item.route + '/')) {
+          if (!best || item.route.length > best.item.route.length) best = { group, item };
         }
       }
     }
-    return null;
+    return best;
   });
-
-  // Current page label
-  currentPageLabel = computed(() => {
-    const url = this.router.url;
-    for (const group of NAV_GROUPS) {
-      for (const item of group.items) {
-        if (url.startsWith(item.route)) {
-          return item.label;
-        }
-      }
-    }
-    return 'Dashboard';
-  });
+  readonly currentGroup = computed(() => this.currentItem()?.group ?? null);
+  readonly currentPageKey = computed(() => this.currentItem()?.item.translationKey ?? 'nav.dashboard');
+  readonly roleLabel = computed(() => (this.auth.userRole() || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
 
   constructor() {
-    // Close dropdowns on route change
-    this.router.events.pipe(
-      filter(event => event instanceof NavigationEnd)
-    ).subscribe(() => {
-      this.langOpen.set(false);
-      this.themeOpen.set(false);
-      this.userMenuOpen.set(false);
-      this.headerUserOpen.set(false);
-      
-      // Auto-expand group containing active route
+    this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => {
+      this.url.set(this.router.url);
+      this.menu.set(null);
       this.expandActiveGroup();
     });
-
-    // Click outside to close dropdowns
-    effect(() => {
-      if (this.langOpen() || this.themeOpen() || this.headerUserOpen()) {
-        const handler = () => {
-          this.langOpen.set(false);
-          this.themeOpen.set(false);
-          this.headerUserOpen.set(false);
-        };
-        setTimeout(() => document.addEventListener('click', handler, { once: true }), 0);
-      }
-    });
+    this.expandActiveGroup();
   }
 
-  // Load expanded groups from localStorage
-  private loadExpandedGroups(): Set<string> {
-    const saved = localStorage.getItem('expandedNavGroups');
-    if (saved) {
-      try {
-        return new Set(JSON.parse(saved));
-      } catch {
-        return new Set(['overview']); // Default
-      }
-    }
-    return new Set(['overview']); // Default
+  ngOnInit(): void {
+    this.theme.loadFromServer();
   }
 
-  // Save expanded groups to localStorage
-  private saveExpandedGroups(): void {
-    localStorage.setItem('expandedNavGroups', JSON.stringify([...this.expandedGroups()]));
+  @HostListener('document:click')
+  closeMenus(): void { this.menu.set(null); }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void { this.menu.set(null); this.mobileOpen.set(false); }
+
+  toggleMenu(name: string, e: Event): void {
+    e.stopPropagation();
+    this.menu.set(this.menu() === name ? null : name);
   }
 
-  // Toggle group expansion
-  toggleGroup(groupId: string): void {
-    const expanded = new Set(this.expandedGroups());
-    if (expanded.has(groupId)) {
-      expanded.delete(groupId);
-    } else {
-      expanded.add(groupId);
-    }
-    this.expandedGroups.set(expanded);
-    this.saveExpandedGroups();
+  toggleRail(): void {
+    this.rail.update(v => !v);
+    localStorage.setItem('sidebarRail', this.rail() ? '1' : '0');
   }
 
-  // Check if group is expanded
-  isGroupExpanded(groupId: string): boolean {
-    return this.expandedGroups().has(groupId);
+  isExpanded(id: string): boolean { return this.expanded().has(id); }
+  toggleGroup(id: string): void {
+    const s = new Set(this.expanded());
+    s.has(id) ? s.delete(id) : s.add(id);
+    this.expanded.set(s);
+    localStorage.setItem('expandedNavGroups', JSON.stringify([...s]));
   }
 
-  // Auto-expand group containing active route
-  private expandActiveGroup(): void {
-    const url = this.router.url;
-    for (const group of NAV_GROUPS) {
-      for (const item of group.items) {
-        if (url.startsWith(item.route)) {
-          if (!this.expandedGroups().has(group.id)) {
-            const expanded = new Set(this.expandedGroups());
-            expanded.add(group.id);
-            this.expandedGroups.set(expanded);
-            this.saveExpandedGroups();
-          }
-          return;
-        }
-      }
-    }
+  /** A route is matched exactly when another menu route lives under it. */
+  isExactRoute(route: string): boolean {
+    return route === '/dashboard' || ALL_ROUTES.some(r => r !== route && r.startsWith(route + '/'));
   }
 
-  // Check if group has active item
-  hasActiveItem(group: NavGroup): boolean {
-    const url = this.router.url;
-    return group.items.some(item => url.startsWith(item.route));
-  }
-
-  // Get visible items for a group
-  getVisibleItems(group: NavGroup): MenuItem[] {
-    return group.items.filter(item => this.auth.canViewMenuItem(item.permission));
-  }
-
-  // Get visible item count
-  getVisibleItemCount(group: NavGroup): number {
-    return this.getVisibleItems(group).length;
-  }
-
-  // Toggle sidebar
-  toggleSidebar(): void {
-    this.sidebarCollapsed.update(v => !v);
-  }
-
-  // Nav item click handler
-  onNavItemClick(): void {
-    this.mobileOpen.set(false);
-  }
-
-  // Switch language
   switchLang(lang: string): void {
     this.translate.use(lang);
     localStorage.setItem('lang', lang);
     this.currentLang.set(lang);
-    this.langOpen.set(false);
+    this.menu.set(null);
   }
 
-  // Get language name
-  getLanguageName(code: string): string {
-    const names: Record<string, string> = {
-      'en': 'English',
-      'es': 'Español',
-      'fr': 'Français'
-    };
-    return names[code] || code.toUpperCase();
+  initials(name: string): string {
+    return (name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
   }
 
-  // Icon mapping
-  getIcon(iconName: string): string {
-    const icons: Record<string, string> = {
-      'grid': '📊', 'building': '🏫', 'users-cog': '👥', 'calendar-range': '📅',
-      'layout-grid': '🏛️', 'book-open': '📖', 'graduation-cap': '🎓', 'briefcase': '💼',
-      'heart-handshake': '🤝', 'clipboard-check': '✅', 'file-text': '📝', 'bar-chart-2': '📈',
-      'credit-card': '💳', 'bus': '🚌', 'clock': '🕐', 'trending-up': '📈',
-      'shuffle': '🔀', 'bell': '🔔', 'pie-chart': '🥧', 'package': '📦', 'settings': '⚙️',
-      'user-check': '✓👤', 'shield': '🛡️', 'calendar': '📆', 'user-plus': '➕👤',
-      'history': '📜',
-    };
-    return icons[iconName] || '📄';
+  private expandActiveGroup(): void {
+    const g = this.currentGroup();
+    if (g && !this.expanded().has(g.id)) {
+      const s = new Set(this.expanded());
+      s.add(g.id);
+      this.expanded.set(s);
+    }
+  }
+
+  private loadExpanded(): Set<string> {
+    try {
+      const saved = JSON.parse(localStorage.getItem('expandedNavGroups') || 'null');
+      if (Array.isArray(saved) && saved.length) return new Set(saved);
+    } catch { /* ignore */ }
+    // Default: everything open — nothing hidden from first-time users.
+    return new Set(NAV_GROUPS.map(g => g.id));
   }
 }

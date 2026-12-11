@@ -63,6 +63,7 @@ export const routes: Routes = [
       { path: 'transport', loadComponent: () => import('./features/transport/vehicle-list.component').then(m => m.VehicleListComponent), canActivate: [permissionGuard('transport:view')] },
       { path: 'transport/new', loadComponent: () => import('./features/transport/vehicle-form.component').then(m => m.VehicleFormComponent), canActivate: [permissionGuard('transport:create')] },
       { path: 'transport/tracking', loadComponent: () => import('./features/transport/gps-tracking.component').then(m => m.GpsTrackingComponent), canActivate: [permissionGuard('transport:view')] },
+      { path: 'transport/:id/students', loadComponent: () => import('./features/transport/vehicle-students.component').then(m => m.VehicleStudentsComponent), canActivate: [permissionGuard('transport:view')] },
       { path: 'transport/:id', loadComponent: () => import('./features/transport/vehicle-form.component').then(m => m.VehicleFormComponent), canActivate: [permissionGuard('transport:view'), permissionGuard('transport:update')] },
       { path: 'enrollments', loadComponent: () => import('./features/enrollments/enrollment-list.component').then(m => m.EnrollmentListComponent), canActivate: [permissionGuard('enrollment:view')] },
       { path: 'promotions', loadComponent: () => import('./features/promotions/promotion-list.component').then(m => m.PromotionListComponent), canActivate: [permissionGuard('promotion:view')] },
@@ -76,6 +77,7 @@ export const routes: Routes = [
       { path: 'roles', loadComponent: () => import('./features/settings/roles.component').then(m => m.RolesComponent), canActivate: [permissionGuard('role:view')] },
       { path: 'pending-students', loadComponent: () => import('./features/students/pending-students.component').then(m => m.PendingStudentsComponent), canActivate: [permissionGuard('student:approve')] },
       { path: 'pending-teachers', loadComponent: () => import('./features/teachers/pending-teachers.component').then(m => m.PendingTeachersComponent), canActivate: [permissionGuard('teacher:approve')] },
+      { path: 'settings/branding', loadComponent: () => import('./features/settings/branding-studio.component').then(m => m.BrandingStudioComponent), canActivate: [permissionGuard('settings:update')] },
       { path: 'settings', loadComponent: () => import('./features/settings/settings.component').then(m => m.SettingsComponent), canActivate: [permissionGuard('settings:view')] },
     ]
   },

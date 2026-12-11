@@ -6,6 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface SubjectAssignment {
   _id?: string;
   subject: { _id: string; name: string; code: string };
@@ -19,14 +20,14 @@ interface SubjectAssignment {
 @Component({
   selector: 'app-teacher-assignments',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>Teaching Assignments</h1>
         <p class="subtitle">{{ teacherName() }}</p>
       </div>
-      <a routerLink="/teachers" class="btn btn-secondary">← Back to Teachers</a>
+      <a routerLink="/teachers" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back to Teachers</a>
     </div>
 
     @if (loading()) {
@@ -38,15 +39,15 @@ interface SubjectAssignment {
       <!-- Current Assignments -->
       <div class="card">
         <div class="card-header">
-          <h3>📚 Current Assignments</h3>
+          <h3><app-icon name="book" [size]="18" class="h-ico" /> Current Assignments</h3>
           <button *appHasPermission="'class-assignment:create'" class="btn btn-primary btn-sm" (click)="showAddForm.set(true)" [disabled]="showAddForm()">
-            + Add Assignment
+            <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Assignment
           </button>
         </div>
 
         @if (assignments().length === 0) {
           <div class="empty-state">
-            <span class="empty-icon">📋</span>
+            <span class="empty-icon"><app-icon name="attendance" [size]="34" /></span>
             <h4>No Assignments Yet</h4>
             <p>This teacher hasn't been assigned to teach any subjects in any class yet.</p>
           </div>
@@ -62,7 +63,7 @@ interface SubjectAssignment {
                     </div>
                   </div>
                   <button *appHasPermission="'class-assignment:delete'" class="btn btn-ghost btn-sm btn-danger" (click)="removeAssignment(a)" title="Remove Assignment">
-                    🗑️ Remove
+                    <app-icon name="trash" [size]="16" /> Remove
                   </button>
                 </div>
 
@@ -133,7 +134,7 @@ interface SubjectAssignment {
       @if (showAddForm()) {
         <div class="card add-form-card">
           <div class="card-header">
-            <h3>➕ Add New Assignment</h3>
+            <h3><app-icon name="plus" [size]="18" class="h-ico" /> Add New Assignment</h3>
             <button class="btn btn-ghost btn-sm" (click)="showAddForm.set(false)">✕</button>
           </div>
 
@@ -276,7 +277,7 @@ interface SubjectAssignment {
 
     .section-badge {
       display: inline-block;
-      background: rgba(99,102,241,0.1);
+      background: color-mix(in srgb, var(--brand) 10%, transparent);
       color: var(--color-primary);
       padding: 4px 12px;
       border-radius: 12px;

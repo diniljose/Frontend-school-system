@@ -9,6 +9,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { firstValueFrom } from 'rxjs';
 
+import { IconComponent } from '../../shared/components/icon.component';
 type AttendanceMark = 'present' | 'absent' | 'late' | 'half_day' | 'excused';
 
 interface AttendanceRow {
@@ -29,7 +30,7 @@ interface BulkAttendanceUndo {
 @Component({
   selector: 'app-attendance',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -229,7 +230,7 @@ interface BulkAttendanceUndo {
     } @else {
       <div class="card" style="margin-top:var(--space-4)">
         <div class="empty-state">
-          <div class="empty-icon">📋</div>
+          <div class="empty-icon"><app-icon name="attendance" [size]="34" /></div>
           <h3>Select a class to get started</h3>
           <p>Choose a class, section, and date. The register will load the students and any attendance already saved.</p>
         </div>

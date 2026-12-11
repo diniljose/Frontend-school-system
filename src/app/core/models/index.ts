@@ -33,7 +33,14 @@ export interface RegisterSchoolRequest {
   schoolPhone?: string;
 }
 export interface AuthResponse { accessToken: string; refreshToken: string; user: User; school?: SchoolInfo; }
-export interface SchoolInfo { id: string; name: string; code: string; }
+export interface SchoolInfo {
+  id: string;
+  name: string;
+  code: string;
+  settings?: Pick<SchoolSettings, 'academicYearStart' | 'academicYearEnd'>;
+  academicYearStart?: number;
+  academicYearEnd?: number;
+}
 
 // ── User Model ──
 export interface User {
@@ -119,9 +126,15 @@ export interface Student {
   contact?: { phone?: string; address?: string; };
   photo?: string;
   school?: string;
+  transportInfo?: StudentTransportInfo;
   parents?: any[];
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface StudentTransportInfo {
+  usesTransport: boolean;
+  distanceKm?: number;
 }
 
 // ── Teacher Model ──
@@ -150,10 +163,20 @@ export interface Parent {
   lastName: string;
   email: string;
   phone?: string;
-  relation?: string;
+  relationship?: 'father' | 'mother' | 'guardian' | string;
+  alternatePhone?: string;
   children?: string[] | Student[];
   occupation?: string;
-  address?: string;
+  workplace?: string;
+  address?: {
+    street?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    zipCode?: string;
+  };
+  isActive?: boolean;
+  isPrimary?: boolean;
   school?: string;
   user?: string | User;
   createdAt?: string;
@@ -213,8 +236,9 @@ export interface ClassAssessmentScheme extends AssessmentScheme {
 export interface AcademicYear {
   _id: string;
   name: string;
-  startDate: string;
-  endDate: string;
+  startDate?: string | null;
+  endDate?: string | null;
+  datePrecision?: 'year' | 'month' | 'day';
   isCurrent: boolean;
   school?: string;
 }
@@ -398,9 +422,36 @@ export interface FeeComponentDef {
   amount: number;
   isOptional?: boolean;
   description?: string;
+  pricingType?: FeeComponentPricingType;
+  appliesTo?: FeeComponentApplicability;
+  distanceTiers?: FeeDistanceTier[];
 }
 
-export interface FeeComponent { name: string; amount: number; dueDate?: string; }
+export enum FeeComponentPricingType {
+  FIXED = 'fixed',
+  DISTANCE_TIERED = 'distance_tiered',
+}
+
+export enum FeeComponentApplicability {
+  ALL_STUDENTS = 'all_students',
+  TRANSPORT_USERS = 'transport_users',
+}
+
+export interface FeeDistanceTier {
+  maxDistanceKm: number | null;
+  amount: number;
+}
+
+export interface FeeComponent {
+  name: string;
+  amount: number;
+  dueDate?: string;
+  calculationDetails?: {
+    pricingType: string;
+    distanceKm?: number;
+    distanceBand?: string;
+  };
+}
 export interface Payment { 
   amount: number; 
   method?: string; 
@@ -530,6 +581,10 @@ export interface DashboardStats {
   feeCollectionRate: number;
   totalFeeCollected: number;
   totalFeePending: number;
+  /** Money received this calendar month */
+  feeReceivedThisMonth?: number;
+  /** % change in money received vs last month (null when no data last month) */
+  feeMonthChange?: number | null;
   activeTransport: number;
   upcomingExams: number;
   // Additional fields from backend

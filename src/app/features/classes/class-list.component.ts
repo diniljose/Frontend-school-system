@@ -8,44 +8,45 @@ import { ClassTeacherAssignmentComponent } from './class-teacher-assignment.comp
 import { SectionSubjectTeachersComponent } from './section-subject-teachers.component';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-class-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule, ClassTeacherAssignmentComponent, SectionSubjectTeachersComponent, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, RouterLink, TranslateModule, ClassTeacherAssignmentComponent, SectionSubjectTeachersComponent, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>{{ 'nav.classes' | translate }}</h1>
         <p class="page-subtitle">Manage classes, sections, and assignments</p>
       </div>
-      <button *appHasPermission="'class:create'" class="btn btn-primary" routerLink="/classes/new">+ Add Class</button>
+      <button *appHasPermission="'class:create'" class="btn btn-primary" routerLink="/classes/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Class</button>
     </div>
 
     <!-- Stats -->
     <div class="stats-grid">
       <div class="stat-card">
-        <div class="stat-icon primary">📚</div>
+        <div class="stat-icon primary"><app-icon name="book" [size]="22" /></div>
         <div>
           <div class="stat-label">Total Classes</div>
           <div class="stat-value">{{ classes().length }}</div>
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon success">📑</div>
+        <div class="stat-icon success"><app-icon name="file" [size]="22" /></div>
         <div>
           <div class="stat-label">Total Sections</div>
           <div class="stat-value">{{ getTotalSections() }}</div>
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon warning">⚠️</div>
+        <div class="stat-icon warning"><app-icon name="alert" [size]="22" /></div>
         <div>
           <div class="stat-label">Without Sections</div>
           <div class="stat-value">{{ getClassesWithoutSections() }}</div>
         </div>
       </div>
       <div class="stat-card">
-        <div class="stat-icon danger">👥</div>
+        <div class="stat-icon danger"><app-icon name="users" [size]="22" /></div>
         <div>
           <div class="stat-label">Total Capacity</div>
           <div class="stat-value">{{ getTotalCapacity() }}</div>
@@ -69,10 +70,10 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
         </div>
       } @else if (classes().length === 0) {
         <div class="empty-state">
-          <div class="empty-icon">🏫</div>
+          <div class="empty-icon"><app-icon name="school" [size]="34" /></div>
           <h3>No classes yet</h3>
           <p>Create your first class to get started</p>
-          <a *appHasPermission="'class:create'" routerLink="/classes/new" class="btn btn-primary">+ Add Class</a>
+          <a *appHasPermission="'class:create'" routerLink="/classes/new" class="btn btn-primary"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Class</a>
         </div>
       } @else {
         @for (c of classes(); track c._id) {
@@ -96,7 +97,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
               </div>
               <div class="class-actions">
                 <a *appHasPermission="'class:update'" [routerLink]="['/classes', c._id]" class="btn btn-ghost btn-sm" (click)="$event.stopPropagation()">
-                  ✏️ Edit
+                  <app-icon name="edit" [size]="16" /> Edit
                 </a>
                 <button class="expand-btn" [class.rotated]="expandedClass === c._id">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -179,7 +180,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                 } @else {
                   <div class="no-sections">
                     <p>No sections in this class. Add sections to organize students.</p>
-                    <a *appHasPermission="'class:update'" [routerLink]="['/classes', c._id]" class="btn btn-secondary btn-sm">+ Add Sections</a>
+                    <a *appHasPermission="'class:update'" [routerLink]="['/classes', c._id]" class="btn btn-secondary btn-sm"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Sections</a>
                   </div>
                 }
               </div>

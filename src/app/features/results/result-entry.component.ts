@@ -7,6 +7,7 @@ import { ApiService } from '../../core/services/api.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { ToastService } from '../../core/services/toast.service';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface ExamScheduleSubject {
   subjectId: string;
   subjectName: string;
@@ -74,15 +75,15 @@ interface StudentMark {
 @Component({
   selector: 'app-result-entry',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
-        <h1>📝 Result Entry</h1>
+        <h1>Result Entry</h1>
         <p>Enter marks for completed exams</p>
       </div>
       <div class="header-actions">
-        <a routerLink="/results" class="btn btn-secondary">← Back to Results</a>
+        <a routerLink="/results" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back to Results</a>
       </div>
     </div>
 

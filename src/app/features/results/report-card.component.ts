@@ -1,20 +1,22 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
+import { ReportShellComponent } from '../../shared/components/report-shell.component';
 @Component({
   selector: 'app-report-card',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, ReportShellComponent, CommonModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header no-print">
-      <div><h1>📄 Report Card</h1><p>Student academic performance report</p></div>
+      <div><h1>Report Card</h1><p>Student academic performance report</p></div>
       <div class="header-actions">
-        <a routerLink="/results" class="btn btn-secondary">← Back</a>
-        <button class="btn btn-primary" (click)="print()">🖨️ Print</button>
+        <a routerLink="/results" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
+        <button class="btn btn-primary" (click)="print()"><app-icon name="printer" [size]="16" /> Print / Save PDF</button>
       </div>
     </div>
 
@@ -22,33 +24,29 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       <div class="skeleton" style="height:600px"></div>
     } @else if (!hasResults()) {
       <div class="card empty-state">
-        <div class="empty-icon">📋</div>
+        <div class="empty-icon"><app-icon name="attendance" [size]="34" /></div>
         <h2>No Results Available</h2>
         <p>No examination results have been entered for this student yet.</p>
         <p class="text-muted">Results will appear here once teachers have entered marks for completed exams.</p>
-        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary">📝 Enter Marks</a>
+        <a *appHasPermission="'result:create'" routerLink="/results/entry" class="btn btn-primary"><app-icon name="edit" [size]="16" /> Enter marks</a>
       </div>
     } @else {
-      <div class="report-card card" id="reportCard">
-        <div class="report-header">
-          <div class="school-logo">🏫</div>
-          <div class="school-info">
-            <h2>EduCore International School</h2>
-            <p>Academic Year 2024-25</p>
-          </div>
+      <app-report-shell #shell title="Report Card" [toolbar]="false"
+        [subtitle]="(examName() || 'Examination') + ' results'"
+        [meta]="[
+          { label: 'Student', value: (student()?.firstName || '') + ' ' + (student()?.lastName || '') },
+          { label: 'Roll / Admission no.', value: student()?.rollNumber || student()?.admissionNumber || '—' },
+          { label: 'Class', value: getClassName() },
+          { label: 'Date of birth', value: (student()?.dateOfBirth | date: 'mediumDate') || '—' }
+        ]">
+        <div class="summary">
+          <div><small>Total</small><strong>{{ totalObtained() }} / {{ totalMax() }}</strong></div>
+          <div><small>Percentage</small><strong>{{ overallPercentage() }}%</strong></div>
+          <div><small>Overall grade</small><strong class="g">{{ overallGrade() || '—' }}</strong></div>
         </div>
-
-        <div class="student-info-grid">
-          <div class="info-item"><span class="label">Student Name</span><span class="value">{{ student()?.firstName }} {{ student()?.lastName }}</span></div>
-          <div class="info-item"><span class="label">Roll Number</span><span class="value">{{ student()?.rollNumber || student()?.admissionNumber || '-' }}</span></div>
-          <div class="info-item"><span class="label">Class</span><span class="value">{{ getClassName() }}</span></div>
-          <div class="info-item"><span class="label">Date of Birth</span><span class="value">{{ student()?.dateOfBirth | date:'mediumDate' }}</span></div>
-        </div>
-
-        <h3 class="section-title">{{ examName() || 'Examination' }} Results</h3>
         <table class="report-table">
           <thead>
-            <tr><th>Subject</th><th>Max Marks</th><th>Obtained</th><th>Percentage</th><th>Grade</th></tr>
+            <tr><th>Subject</th><th>Max marks</th><th>Obtained</th><th>Percentage</th><th>Grade</th></tr>
           </thead>
           <tbody>
             @for (sub of subjects(); track sub.name) {
@@ -56,8 +54,10 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                 <td>{{ sub.name }}</td>
                 <td>{{ sub.maxMarks }}</td>
                 <td>{{ sub.obtainedMarks }}</td>
-                <td>{{ sub.percentage }}%</td>
-                <td><span class="grade" [class]="'grade-' + sub.grade?.charAt(0)?.toLowerCase()">{{ sub.grade }}</span></td>
+                <td>
+                  <span class="bar"><i [style.width.%]="sub.percentage"></i></span>{{ sub.percentage }}%
+                </td>
+                <td><span class="grade" [class]="'grade grade-' + sub.grade?.charAt(0)?.toLowerCase()">{{ sub.grade }}</span></td>
               </tr>
             }
           </tbody>
@@ -71,52 +71,24 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
             </tr>
           </tfoot>
         </table>
-
-        <div class="report-footer">
-          <div class="signature-block">
-            <div class="signature-line"></div>
-            <span>Class Teacher</span>
-          </div>
-          <div class="signature-block">
-            <div class="signature-line"></div>
-            <span>Principal</span>
-          </div>
-          <div class="signature-block">
-            <div class="signature-line"></div>
-            <span>Parent/Guardian</span>
-          </div>
-        </div>
-      </div>
+      </app-report-shell>
     }
   `,
   styles: [`
-    .report-card { max-width: 800px; margin: 0 auto; }
-    .report-header { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); padding-bottom: var(--space-4); border-bottom: 2px solid var(--primary); text-align: center; justify-content: center; }
-    .school-logo { font-size: 48px; }
-    .school-info h2 { font-size: var(--text-2xl); }
-    .school-info p { color: var(--text-secondary); }
-    .student-info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-bottom: var(--space-6); }
-    .info-item { display: flex; gap: var(--space-2); }
-    .info-item .label { color: var(--text-tertiary); min-width: 120px; }
-    .info-item .value { font-weight: 600; }
-    .section-title { margin-bottom: var(--space-4); }
-    .report-table { width: 100%; border-collapse: collapse; margin-bottom: var(--space-6); }
-    .report-table th, .report-table td { padding: var(--space-3); text-align: left; border: 1px solid var(--border); }
-    .report-table th { background: var(--surface-hover); font-weight: 600; }
-    .total-row td { background: var(--surface-hover); }
-    .grade { padding: 2px 8px; border-radius: var(--radius-sm); font-weight: 600; font-size: var(--text-sm); }
-    .grade-a { background: rgba(34,197,94,0.15); color: #16a34a; }
-    .grade-b { background: rgba(59,130,246,0.15); color: #2563eb; }
-    .grade-c { background: rgba(245,158,11,0.15); color: #d97706; }
-    .grade-d, .grade-f { background: rgba(239,68,68,0.15); color: #dc2626; }
-    .report-footer { display: flex; justify-content: space-between; margin-top: var(--space-8); }
-    .signature-block { text-align: center; }
-    .signature-line { width: 150px; border-bottom: 1px solid var(--text-primary); margin-bottom: var(--space-2); height: 40px; }
-    .no-print { }
-    @media print {
-      .no-print { display: none !important; }
-      .report-card { box-shadow: none; border: none; }
-    }
+    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .summary div { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--brand) 7%, #fff); border: 1px solid color-mix(in srgb, var(--brand) 18%, #fff); }
+    .summary small { display: block; font-size: .75em; text-transform: uppercase; letter-spacing: .08em; color: #5d7177; font-weight: 700; }
+    .summary strong { font-size: 1.35em; color: #102328; }
+    .summary .g { color: var(--brand-700); }
+    .report-table tfoot td { background: color-mix(in srgb, var(--brand) 6%, #fff) !important; border-top: 2px solid color-mix(in srgb, var(--brand) 30%, #fff); }
+    .bar { display: inline-block; vertical-align: middle; width: 70px; height: 6px; border-radius: 6px; background: #e8eef0; margin-right: 8px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--grad-brand-accent); border-radius: 6px; }
+    .grade { padding: 2px 9px; border-radius: 99px; font-weight: 700; font-size: .85em; }
+    .grade-a { background: rgba(22,163,74,0.12); color: #15803d; }
+    .grade-b { background: rgba(37,99,235,0.12); color: #1d4ed8; }
+    .grade-c { background: rgba(217,119,6,0.12); color: #b45309; }
+    .grade-d, .grade-f { background: rgba(220,38,38,0.12); color: #b91c1c; }
+    @media print { .no-print { display: none !important; } }
   `]
 })
 export class ReportCardComponent implements OnInit {
@@ -205,7 +177,9 @@ export class ReportCardComponent implements OnInit {
     this.overallGrade.set(pct >= 90 ? 'A+' : pct >= 80 ? 'A' : pct >= 70 ? 'B+' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'F');
   }
 
-  print(): void { window.print(); }
+  @ViewChild('shell') shell?: ReportShellComponent;
+  /** Uses the school's paper size from Branding Studio → Reports. */
+  print(): void { this.shell ? this.shell.print() : window.print(); }
 
   getClassName(): string {
     const s = this.student();

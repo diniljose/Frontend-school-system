@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
@@ -9,20 +10,21 @@ import { ApiService } from '../../core/services/api.service';
 import { THEME_PRESETS } from '../../core/constants';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, RouterLink, CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
-      <div><h1>⚙️ {{ 'nav.settings' | translate }}</h1><p>Manage your account and preferences</p></div>
+      <div><h1>{{ 'nav.settings' | translate }}</h1><p>Manage your account and preferences</p></div>
     </div>
 
     <div class="settings-layout">
       <div class="settings-nav">
         @for (tab of tabs; track tab.key) {
           <button class="settings-nav-item" [class.active]="activeTab() === tab.key" (click)="activeTab.set(tab.key)">
-            {{ tab.icon }} {{ tab.label }}
+            <app-icon [name]="tab.icon" [size]="17" /> {{ tab.label }}
           </button>
         }
       </div>
@@ -31,7 +33,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
         @switch (activeTab()) {
           @case ('profile') {
             <div class="card animate-in">
-              <h3>👤 Profile Settings</h3>
+              <h3><app-icon name="user" [size]="18" class="h-ico" /> Profile Settings</h3>
               <div class="profile-section">
                 <div class="avatar-edit">
                   <div class="avatar-lg">{{ auth.userName().charAt(0) }}</div>
@@ -49,7 +51,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
           }
           @case ('security') {
             <div class="card animate-in">
-              <h3>🔒 Security</h3>
+              <h3><app-icon name="shield" [size]="18" class="h-ico" /> Security</h3>
               <form (ngSubmit)="changePassword()">
                 <div class="form-group"><label>Current Password</label><input type="password" class="form-input" [(ngModel)]="passwords.current" name="current" required /></div>
                 <div class="form-group"><label>New Password</label><input type="password" class="form-input" [(ngModel)]="passwords.newPassword" name="new" required minlength="8" /></div>
@@ -60,30 +62,31 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
           }
           @case ('appearance') {
             <div class="card animate-in">
-              <h3>🎨 Appearance</h3>
-              <div class="setting-item">
-                <div><h4>Theme Mode</h4><p>Choose your preferred appearance</p></div>
-                <div class="theme-toggle-group">
-                  <button class="theme-btn" [class.active]="themeService.mode() === 'light'" (click)="themeService.setMode('light')">☀️ Light</button>
-                  <button class="theme-btn" [class.active]="themeService.mode() === 'dark'" (click)="themeService.setMode('dark')">🌙 Dark</button>
-                  <button class="theme-btn" [class.active]="themeService.mode() === 'system'" (click)="themeService.setMode('system')">💻 System</button>
+              <h3><app-icon name="palette" [size]="18" class="h-ico" /> Appearance</h3>
+              @if (auth.hasPermission('settings:update')) {
+                <a class="studio-cta" routerLink="/settings/branding">
+                  <span class="cta-art"></span>
+                  <span class="cta-text"><strong>Open Branding Studio</strong><small>Logo, colours, fonts, layout, quick actions, modules and report letterhead for your whole school.</small></span>
+                  <app-icon name="arrow-right" [size]="18" />
+                </a>
+              }
+              @if (themeService.effective().allowUserMode) {
+                <div class="setting-item">
+                  <div><h4>My theme</h4><p>Only changes how the portal looks for you</p></div>
+                  <div class="seg">
+                    <button [class.active]="themeService.mode() === 'light'" (click)="themeService.setMode('light')"><app-icon name="sun" [size]="14" /> Light</button>
+                    <button [class.active]="themeService.mode() === 'dark'" (click)="themeService.setMode('dark')"><app-icon name="moon" [size]="14" /> Dark</button>
+                    <button [class.active]="themeService.mode() === 'system'" (click)="themeService.setMode('system')"><app-icon name="monitor" [size]="14" /> Auto</button>
+                  </div>
                 </div>
-              </div>
-              <div class="setting-item">
-                <div><h4>Color Preset</h4><p>Choose your accent color</p></div>
-                <div class="preset-grid">
-                  @for (p of presets; track p.key) {
-                    <button class="preset-btn" [class.active]="themeService.preset().key === p.key"
-                      [style.background]="p.primary" (click)="themeService.setPreset(p)" [title]="p.name">
-                    </button>
-                  }
-                </div>
-              </div>
+              } @else {
+                <p class="muted-note">Your school has set a fixed appearance.</p>
+              }
             </div>
           }
           @case ('notifications') {
             <div class="card animate-in">
-              <h3>🔔 Notification Preferences</h3>
+              <h3><app-icon name="bell" [size]="18" class="h-ico" /> Notification Preferences</h3>
               <div class="setting-item">
                 <div><h4>Email Notifications</h4><p>Receive updates via email</p></div>
                 <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.email" [disabled]="!auth.hasPermission('settings:update')" /><span class="toggle-slider"></span></label>
@@ -104,10 +107,16 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     </div>
   `,
   styles: [`
+    .studio-cta { display: flex; align-items: center; gap: 14px; padding: 14px; margin-bottom: 8px; border-radius: var(--radius-lg); text-decoration: none; color: var(--text-primary); border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent); background: var(--brand-softer); transition: all var(--transition-base); }
+    .studio-cta:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); color: var(--text-primary); }
+    .cta-art { width: 52px; height: 52px; border-radius: 14px; flex-shrink: 0; background: conic-gradient(from 200deg, var(--brand), var(--brand-2), var(--brand)); box-shadow: var(--shadow-glow); }
+    .cta-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .cta-text small { color: var(--text-muted); font-size: 12.5px; }
+    .muted-note { color: var(--text-muted); font-size: 13px; }
     .settings-layout { display: grid; grid-template-columns: 240px 1fr; gap: var(--space-6); }
     @media (max-width: 768px) { .settings-layout { grid-template-columns: 1fr; } }
     .settings-nav { display: flex; flex-direction: column; gap: var(--space-1); }
-    .settings-nav-item {
+    .settings-nav-item { display: flex; align-items: center; gap: 10px;
       padding: var(--space-3) var(--space-4); text-align: left; border-radius: var(--radius-md);
       background: none; border: none; cursor: pointer; font-size: var(--text-sm); font-weight: 500;
       color: var(--text-secondary); transition: var(--transition-fast);
@@ -164,10 +173,10 @@ export class SettingsComponent {
   presets = THEME_PRESETS;
 
   tabs = [
-    { key: 'profile', icon: '👤', label: 'Profile' },
-    { key: 'security', icon: '🔒', label: 'Security' },
-    { key: 'appearance', icon: '🎨', label: 'Appearance' },
-    { key: 'notifications', icon: '🔔', label: 'Notifications' },
+    { key: 'profile', icon: 'user', label: 'Profile' },
+    { key: 'security', icon: 'shield', label: 'Security' },
+    { key: 'appearance', icon: 'palette', label: 'Appearance' },
+    { key: 'notifications', icon: 'bell', label: 'Notifications' },
   ];
 
   profile: any = {};

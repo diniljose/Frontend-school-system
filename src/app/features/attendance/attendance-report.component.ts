@@ -3,8 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
+import { BrandedPrintService } from '../../core/services/branded-print.service';
 import { ToastService } from '../../core/services/toast.service';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface AttendanceRecord {
   studentId: string;
   studentName: string;
@@ -26,19 +28,19 @@ interface DateStats {
 @Component({
   selector: 'app-attendance-report',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule],
   template: `
     <div class="page-header">
       <div>
-        <h1>📊 Attendance Reports</h1>
+        <h1>Attendance Reports</h1>
         <p>Analyze attendance patterns with date ranges and filters</p>
       </div>
       <div class="header-actions">
         <button class="btn btn-secondary" (click)="exportReport('csv')" [disabled]="!records().length">
-          📥 Export CSV
+          <app-icon name="download" [size]="16" /> Export CSV
         </button>
         <button class="btn btn-primary" (click)="exportReport('pdf')" [disabled]="!records().length">
-          📄 Export PDF
+          <app-icon name="file" [size]="16" /> Export PDF
         </button>
       </div>
     </div>
@@ -134,7 +136,7 @@ interface DateStats {
 
       <!-- Attendance Chart (text-based bar) -->
       <div class="card chart-section">
-        <h3>📈 Attendance Distribution</h3>
+        <h3><app-icon name="trending" [size]="18" class="h-ico" /> Attendance Distribution</h3>
         <div class="bar-chart">
           <div class="bar-item">
             <span class="bar-label">Present</span>
@@ -164,7 +166,7 @@ interface DateStats {
     <!-- Monthly Summary View -->
     @if (reportType === 'monthly' && dateStats().length) {
       <div class="card">
-        <h3>📅 Daily Breakdown</h3>
+        <h3><app-icon name="calendar" [size]="18" class="h-ico" /> Daily Breakdown</h3>
         <div class="table-wrapper">
           <table class="data-table">
             <thead>
@@ -202,7 +204,7 @@ interface DateStats {
     @if (reportLoaded) {
       <div class="card">
         <div class="table-header">
-          <h3>📋 Attendance Records</h3>
+          <h3><app-icon name="attendance" [size]="18" class="h-ico" /> Attendance Records</h3>
           <span class="record-count">{{ filteredRecords().length }} records</span>
         </div>
         @if (filteredRecords().length) {
@@ -236,7 +238,7 @@ interface DateStats {
           </div>
         } @else {
           <div class="empty-state">
-            <div class="empty-icon">📊</div>
+            <div class="empty-icon"><app-icon name="results" [size]="34" /></div>
             <p>No attendance records found for the selected criteria</p>
           </div>
         }
@@ -246,7 +248,7 @@ interface DateStats {
     <!-- Initial state -->
     @if (!reportLoaded) {
       <div class="card empty-state">
-        <div class="empty-icon">📋</div>
+        <div class="empty-icon"><app-icon name="attendance" [size]="34" /></div>
         <h3>Generate an Attendance Report</h3>
         <p>Select a class, date range, and click "Generate Report" to view attendance data</p>
       </div>
@@ -325,6 +327,7 @@ interface DateStats {
 export class AttendanceReportComponent implements OnInit {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private print = inject(BrandedPrintService);
   
   loading = signal(false);
   classes = signal<any[]>([]);
@@ -606,77 +609,37 @@ export class AttendanceReportComponent implements OnInit {
       return base;
     });
 
-    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `attendance-report-${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    this.print.downloadCsv('Attendance Report', headers, rows, `attendance-report-${new Date().toISOString().split('T')[0]}.csv`);
     this.toast.success('CSV exported successfully');
   }
 
+  /** Print / Save as PDF using the school's letterhead from Branding Studio. */
   private exportPDF(): void {
-    // Create printable HTML and open print dialog
     const cls = this.classes().find(c => c._id === this.selectedClass);
-    const className = cls ? `${cls.name} (Grade ${cls.grade})` : '';
-    
-    const content = `
-      <html>
-      <head>
-        <title>Attendance Report</title>
-        <style>
-          body { font-family: Arial, sans-serif; padding: 20px; }
-          h1 { font-size: 24px; margin-bottom: 10px; }
-          .meta { margin-bottom: 20px; color: #666; }
-          .stats { display: flex; gap: 20px; margin-bottom: 20px; }
-          .stat { padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
-          table { width: 100%; border-collapse: collapse; }
-          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-          th { background: #f5f5f5; }
-          .present { color: #059669; }
-          .absent { color: #dc2626; }
-          .late { color: #d97706; }
-        </style>
-      </head>
-      <body>
-        <h1>Attendance Report</h1>
-        <div class="meta">
-          <p><strong>Class:</strong> ${className} ${this.selectedSection ? '- Section ' + this.selectedSection : ''}</p>
-          <p><strong>Date:</strong> ${this.reportType === 'daily' ? this.formatDate(this.selectedDate) : this.formatDate(this.fromDate) + ' to ' + this.formatDate(this.toDate)}</p>
-          <p><strong>Generated:</strong> ${new Date().toLocaleString()}</p>
-        </div>
-        <div class="stats">
-          <div class="stat"><strong>Total:</strong> ${this.totalRecords}</div>
-          <div class="stat present"><strong>Present:</strong> ${this.presentCount} (${this.presentPercent}%)</div>
-          <div class="stat absent"><strong>Absent:</strong> ${this.absentCount} (${this.absentPercent}%)</div>
-          <div class="stat late"><strong>Late:</strong> ${this.lateCount} (${this.latePercent}%)</div>
-        </div>
-        <table>
-          <thead><tr><th>#</th><th>Student Name</th>${this.reportType !== 'daily' ? '<th>Date</th>' : ''}<th>Status</th><th>Note</th></tr></thead>
-          <tbody>
-            ${this.filteredRecords().map((r, i) => `
-              <tr>
-                <td>${i + 1}</td>
-                <td>${r.studentName}</td>
-                ${this.reportType !== 'daily' ? `<td>${this.formatDate(r.date)}</td>` : ''}
-                <td class="${r.status}">${r.status}</td>
-                <td>${r.note || '-'}</td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
-
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.write(content);
-      printWindow.document.close();
-      printWindow.print();
-    }
-    this.toast.success('PDF export ready - print dialog opened');
+    const className = cls ? `${cls.name} (Grade ${cls.grade})` : 'All classes';
+    const daily = this.reportType === 'daily';
+    const period = daily ? this.formatDate(this.selectedDate) : `${this.formatDate(this.fromDate)} to ${this.formatDate(this.toDate)}`;
+    const statusCol = daily ? 2 : 3;
+    this.print.print({
+      title: 'Attendance Report',
+      subtitle: period,
+      meta: [
+        { label: 'Class', value: className },
+        { label: 'Section', value: this.selectedSection || 'All' },
+        { label: daily ? 'Date' : 'Period', value: period },
+      ],
+      stats: [
+        { label: 'Total', value: this.totalRecords, tone: 'brand' },
+        { label: 'Present', value: `${this.presentCount} (${this.presentPercent}%)`, tone: 'success' },
+        { label: 'Absent', value: `${this.absentCount} (${this.absentPercent}%)`, tone: 'danger' },
+        { label: 'Late', value: `${this.lateCount} (${this.latePercent}%)`, tone: 'warning' },
+      ],
+      columns: daily ? ['#', 'Student name', 'Status', 'Note'] : ['#', 'Student name', 'Date', 'Status', 'Note'],
+      rows: this.filteredRecords().map((r, i) => daily
+        ? [i + 1, r.studentName, r.status, r.note || '']
+        : [i + 1, r.studentName, this.formatDate(r.date), r.status, r.note || '']),
+      cellClass: (_ri, ci, v) => (ci === statusCol ? String(v || '').toLowerCase() : ''),
+    });
+    this.toast.success('Print dialog opened. Choose "Save as PDF" to download');
   }
 }

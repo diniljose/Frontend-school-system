@@ -8,17 +8,18 @@ import { ToastService } from '../../core/services/toast.service';
 import { Student, ClassModel, AcademicYear } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-student-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>{{ isEdit() ? 'Edit Student' : 'Add New Student' }}</h1>
         <p>{{ isEdit() ? 'Update student information' : 'Register a new student and enroll in a class' }}</p>
       </div>
-      <a routerLink="/students" class="btn btn-secondary">← Back</a>
+      <a routerLink="/students" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
     </div>
 
     <form (ngSubmit)="onSubmit()" class="form-card card">
@@ -125,10 +126,16 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       </div>
       @if (!isEdit()) {
         <div class="enrollment-hint">
-          <span class="hint-icon">ℹ️</span>
+          <span class="hint-icon"><app-icon name="info" [size]="18" /></span>
           Selecting class and academic year will automatically create an enrollment record. Section is optional for classes without sections.
         </div>
       }
+
+      <div class="transport-hint">
+        <span>🚌</span>
+        <span>School bus enrollment and pickup details are managed from the Transport module.</span>
+        <a *appHasPermission="'transport:view'" routerLink="/transport">Open Transport</a>
+      </div>
 
       <div class="form-actions">
         <a routerLink="/students" class="btn btn-secondary">Cancel</a>
@@ -144,6 +151,8 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     .section-title { font-size: var(--text-lg); font-weight: 600; margin-top: var(--space-6); margin-bottom: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
     .form-actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border); }
     .enrollment-hint { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: #dbeafe; border-radius: var(--radius-md); font-size: var(--text-sm); color: #1e40af; margin-top: var(--space-2); }
+    .transport-hint { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-secondary); font-size: var(--text-sm); }
+    .transport-hint a { margin-left: auto; color: var(--primary); font-weight: 600; white-space: nowrap; }
     .hint-icon { font-size: 16px; }
     .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -179,11 +188,15 @@ export class StudentFormComponent implements OnInit {
           this.student = {
             firstName: data.firstName || '',
             lastName: data.lastName || '',
-            email: data.email || '',
-            phone: data.phone || '',
+            email: data.email || data.contact?.email || '',
+            phone: data.phone || data.contact?.phone || '',
             dateOfBirth: data.dateOfBirth ? String(data.dateOfBirth).substring(0, 10) : '',
             gender: data.gender || '',
+            guardianName: data.guardianName || '',
+            guardianRelation: data.guardianRelation || '',
+            guardianPhone: data.guardianPhone || '',
             admissionNumber: data.admissionNumber || '',
+            admissionDate: data.admissionDate ? String(data.admissionDate).substring(0, 10) : '',
             rollNumber: data.rollNumber || '',
             address: data.address || '',
             _id: data._id,
@@ -253,12 +266,18 @@ export class StudentFormComponent implements OnInit {
     const payload: any = {
       firstName: this.student.firstName,
       lastName: this.student.lastName,
-      email: this.student.email,
     };
-    if (this.student.phone) payload.phone = this.student.phone;
+    const contact: Record<string, string> = {};
+    if (this.student.email) contact['email'] = this.student.email;
+    if (this.student.phone) contact['phone'] = this.student.phone;
+    if (Object.keys(contact).length > 0) payload.contact = contact;
     if (this.student.dateOfBirth) payload.dateOfBirth = this.student.dateOfBirth;
     if (this.student.gender) payload.gender = this.student.gender;
+    if (this.student.guardianName) payload.guardianName = this.student.guardianName;
+    if (this.student.guardianRelation) payload.guardianRelation = this.student.guardianRelation;
+    if (this.student.guardianPhone) payload.guardianPhone = this.student.guardianPhone;
     if (this.student.admissionNumber) payload.admissionNumber = this.student.admissionNumber;
+    if (this.student.admissionDate) payload.admissionDate = this.student.admissionDate;
     if (this.student.rollNumber) payload.rollNumber = this.student.rollNumber;
     if (this.student.address) payload.address = typeof this.student.address === 'string' ? { street: this.student.address } : this.student.address;
     if (this.isEdit()) {

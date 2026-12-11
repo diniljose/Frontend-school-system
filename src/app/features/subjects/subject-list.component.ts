@@ -5,6 +5,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
+import { IconComponent } from '../../shared/components/icon.component';
 import {
   AssessmentComponent,
   AssessmentScheme,
@@ -52,13 +53,13 @@ interface SubjectForm {
 @Component({
   selector: 'app-subject-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-container">
       <!-- Page Header -->
       <div class="page-header">
         <div class="header-content">
-          <div class="header-icon">📖</div>
+          <div class="header-icon"><app-icon name="book" [size]="22" /></div>
           <div>
             <h1>{{ 'nav.subjects' | translate }}</h1>
             <p class="header-subtitle">Manage and organize curriculum subjects for your school</p>
@@ -102,7 +103,7 @@ interface SubjectForm {
               <div class="form-grid">
                 <div class="form-group">
                   <label class="form-label">
-                    <span class="label-icon">📝</span>
+                    <span class="label-icon"><app-icon name="exam" [size]="18" /></span>
                     Subject Name *
                   </label>
                   <input 
@@ -117,7 +118,7 @@ interface SubjectForm {
                 </div>
                 <div class="form-group">
                   <label class="form-label">
-                    <span class="label-icon">🏷️</span>
+                    <span class="label-icon"><app-icon name="star" [size]="18" /></span>
                     Subject Code *
                   </label>
                   <input 
@@ -135,7 +136,7 @@ interface SubjectForm {
               
               <div class="form-group">
                 <label class="form-label">
-                  <span class="label-icon">📂</span>
+                  <span class="label-icon"><app-icon name="layers" [size]="18" /></span>
                   Subject Type *
                 </label>
                 <div class="type-selector">
@@ -193,7 +194,7 @@ interface SubjectForm {
                       <span class="form-hint">Add theory, assignments, lab work, or other parts.</span>
                     </div>
                     <button type="button" class="btn btn-secondary btn-sm" (click)="addComponent(form.assessmentScheme.components)">
-                      + Add component
+                      <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add component
                     </button>
                   </div>
                   @for (component of form.assessmentScheme.components; track $index; let componentIndex = $index) {
@@ -270,7 +271,7 @@ interface SubjectForm {
                         <div class="assessment-subheading">
                           <span class="form-hint">These marks replace the default for this class only.</span>
                           <button type="button" class="btn btn-secondary btn-sm" (click)="addComponent(classScheme.components)">
-                            + Add component
+                            <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add component
                           </button>
                         </div>
                         @for (component of classScheme.components; track $index; let componentIndex = $index) {
@@ -361,10 +362,10 @@ interface SubjectForm {
           </div>
         } @else if (subjects().length === 0) {
           <div class="empty-state">
-            <div class="empty-icon">📚</div>
+            <div class="empty-icon"><app-icon name="book" [size]="34" /></div>
             <h3>No Subjects Found</h3>
             <p>Get started by adding your first subject to the curriculum</p>
-            <button *appHasPermission="'subject:create'" class="btn btn-primary" (click)="openForm()">+ Add First Subject</button>
+            <button *appHasPermission="'subject:create'" class="btn btn-primary" (click)="openForm()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add First Subject</button>
           </div>
         } @else {
           <div class="subjects-grid">
@@ -389,7 +390,7 @@ interface SubjectForm {
                 <div class="subject-footer">
                   <div class="subject-stats">
                     <span class="stat-item" title="Subject Type">
-                      <span class="stat-icon">📂</span>
+                      <span class="stat-icon"><app-icon name="layers" [size]="22" /></span>
                       <span>{{ (subject.type || 'core') | titlecase }}</span>
                     </span>
                   </div>
@@ -533,7 +534,7 @@ interface SubjectForm {
     }
 
     .subject-type-badge[data-type="core"] { background: rgba(59, 130, 246, 0.12); }
-    .subject-type-badge[data-type="elective"] { background: rgba(139, 92, 246, 0.12); }
+    .subject-type-badge[data-type="elective"] { background: color-mix(in srgb, var(--brand-2) 12%, transparent); }
     .subject-type-badge[data-type="language"] { background: rgba(6, 182, 212, 0.12); }
     .subject-type-badge[data-type="practical"] { background: rgba(16, 185, 129, 0.12); }
     .subject-type-badge[data-type="theory"] { background: rgba(245, 158, 11, 0.12); }

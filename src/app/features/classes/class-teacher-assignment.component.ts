@@ -5,10 +5,11 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-class-teacher-assignment',
   standalone: true,
-  imports: [CommonModule, FormsModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, HasPermissionDirective],
   template: `
     <div class="modal-overlay" *ngIf="isOpen()" (click)="onClose()">
       <div class="modal-content" (click)="$event.stopPropagation()">
@@ -97,7 +98,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 
           @if (selectedTeacher()) {
             <div class="selected-teacher-card">
-              <div class="teacher-icon">👨‍🏫</div>
+              <div class="teacher-icon"><app-icon name="teacher" [size]="18" /></div>
               <div class="teacher-info">
                 <strong>{{ selectedTeacher().firstName }} {{ selectedTeacher().lastName }}</strong>
                 <p>{{ selectedTeacher().email }}</p>
@@ -299,7 +300,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     .form-select:focus {
       outline: none;
       border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent);
     }
 
     .section-radio-group {
@@ -326,7 +327,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     }
 
     .radio-label:has(input:checked) {
-      background: rgba(99, 102, 241, 0.1);
+      background: color-mix(in srgb, var(--brand) 10%, transparent);
       border-color: var(--primary);
     }
 

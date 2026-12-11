@@ -2,11 +2,34 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>SchoolManagementFrontend</title>
+  <title>School Portal</title>
   <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0faaa1">
+  <meta name="description" content="School management made simple">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <script>
+    // Paint the school's colours and light/dark mode before Angular boots (no flash).
+    (function () {
+      try {
+        var b = JSON.parse(localStorage.getItem('schoolBranding') || 'null') || {};
+        var m = localStorage.getItem('themeMode') || b.mode || 'system';
+        var dark = m === 'dark' || (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var r = document.documentElement;
+        if (dark) r.classList.add('dark');
+        if (b.primary) { r.style.setProperty('--brand', b.primary); r.style.setProperty('--color-primary', b.primary); }
+        if (b.accent) { r.style.setProperty('--brand-2', b.accent); r.style.setProperty('--color-accent', b.accent); }
+        r.dataset.radius = b.radius || 'soft';
+        r.dataset.density = b.density || 'comfortable';
+        r.dataset.bg = b.background || 'aurora';
+        r.dataset.sidebar = b.sidebarStyle || 'glass';
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <app-root></app-root>

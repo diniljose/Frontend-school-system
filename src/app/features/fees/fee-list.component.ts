@@ -1,3 +1,5 @@
+import { CurrencyService } from '../../core/services/currency.service';
+import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -9,10 +11,11 @@ import { AuthService } from '../../core/services/auth.service';
 import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { IconComponent } from '../../shared/components/icon.component';
 @Component({
   selector: 'app-fee-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [SchoolCurrencyPipe, IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
@@ -21,8 +24,8 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
       </div>
       @if (!isStudentView()) {
         <div class="header-actions">
-          <a routerLink="/fees/structures" class="btn btn-secondary">📋 Fee Structures</a>
-          <a routerLink="/fees/analytics" class="btn btn-secondary">📊 Analytics</a>
+          <a routerLink="/fees/structures" class="btn btn-secondary"><app-icon name="attendance" [size]="16" /> Fee Structures</a>
+          <a routerLink="/fees/analytics" class="btn btn-secondary"><app-icon name="results" [size]="16" /> Analytics</a>
         </div>
       }
     </div>
@@ -30,30 +33,30 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     <!-- Summary Cards -->
     <div class="summary-grid">
       <div class="summary-card">
-        <div class="summary-icon pending">⏳</div>
+        <div class="summary-icon pending"><app-icon name="clock" [size]="18" /></div>
         <div class="summary-info">
-          <span class="summary-value">{{ summary().pending | currency:'INR' }}</span>
+          <span class="summary-value">{{ summary().pending | schoolCurrency }}</span>
           <span class="summary-label">Pending</span>
         </div>
       </div>
       <div class="summary-card">
-        <div class="summary-icon collected">✓</div>
+        <div class="summary-icon collected"><app-icon name="check" [size]="18" /></div>
         <div class="summary-info">
-          <span class="summary-value">{{ summary().collected | currency:'INR' }}</span>
+          <span class="summary-value">{{ summary().collected | schoolCurrency }}</span>
           <span class="summary-label">{{ isStudentView() ? 'Paid' : 'Collected' }}</span>
         </div>
       </div>
       <div class="summary-card">
         <div class="summary-icon overdue">!</div>
         <div class="summary-info">
-          <span class="summary-value">{{ summary().overdue | currency:'INR' }}</span>
+          <span class="summary-value">{{ summary().overdue | schoolCurrency }}</span>
           <span class="summary-label">Overdue</span>
         </div>
       </div>
       <div class="summary-card">
-        <div class="summary-icon total">₹</div>
+        <div class="summary-icon total" [style.font-size.px]="currency.currencySymbol().length > 1 ? 13 : null">{{ currency.currencySymbol() }}</div>
         <div class="summary-info">
-          <span class="summary-value">{{ summary().total | currency:'INR' }}</span>
+          <span class="summary-value">{{ summary().total | schoolCurrency }}</span>
           <span class="summary-label">{{ isStudentView() ? 'Total Fees' : 'Total Expected' }}</span>
         </div>
       </div>
@@ -94,7 +97,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
         
         @if (selectedFees().length > 0) {
           <button *appHasPermission="'fee:update'" class="btn btn-primary" (click)="bulkMarkPaid()">
-            ✓ Mark {{ selectedFees().length }} as Paid
+            <app-icon name="check" [size]="16" /> Mark {{ selectedFees().length }} as Paid
           </button>
         }
         </div>
@@ -153,9 +156,9 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                   <td data-label="Class">{{ getClassName(fee) }}{{ getSectionName(fee) ? ' - ' + getSectionName(fee) : '' }}</td>
                 }
                 <td data-label="Period">{{ fee.periodLabel || (fee.month + '/' + fee.year) }}</td>
-                <td data-label="Total" class="text-right">{{ fee.totalAmount | currency:'INR' }}</td>
-                <td data-label="Paid" class="text-right text-success">{{ fee.paidAmount | currency:'INR' }}</td>
-                <td data-label="Due" class="text-right text-danger">{{ fee.dueAmount | currency:'INR' }}</td>
+                <td data-label="Total" class="text-right">{{ fee.totalAmount | schoolCurrency }}</td>
+                <td data-label="Paid" class="text-right text-success">{{ fee.paidAmount | schoolCurrency }}</td>
+                <td data-label="Due" class="text-right text-danger">{{ getDueAmount(fee) | schoolCurrency }}</td>
                 <td data-label="Status">
                   <span class="badge" [class]="getStatusClass(fee.status)">{{ fee.status }}</span>
                 </td>
@@ -174,7 +177,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
         <!-- Pagination -->
         @if (totalPages() > 1) {
           <div class="pagination">
-            <button class="btn btn-secondary btn-sm" [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)">← Prev</button>
+            <button class="btn btn-secondary btn-sm" [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)"><app-icon name="chevron-left" [size]="16" /> Prev</button>
             <span class="page-info">Page {{ currentPage() }} of {{ totalPages() }}</span>
             <button class="btn btn-secondary btn-sm" [disabled]="currentPage() === totalPages()" (click)="goToPage(currentPage() + 1)">Next →</button>
           </div>
@@ -193,14 +196,14 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
           <div class="payment-summary">
             <div class="payment-row"><span>Student:</span><strong>{{ getStudentName(selectedFee()!) }}</strong></div>
             <div class="payment-row"><span>Period:</span><strong>{{ selectedFee()?.periodLabel }}</strong></div>
-            <div class="payment-row"><span>Total Amount:</span><strong>{{ selectedFee()?.totalAmount | currency:'INR' }}</strong></div>
-            <div class="payment-row"><span>Already Paid:</span><strong class="text-success">{{ selectedFee()?.paidAmount | currency:'INR' }}</strong></div>
-            <div class="payment-row highlight"><span>Due Amount:</span><strong class="text-danger">{{ selectedFee()?.dueAmount | currency:'INR' }}</strong></div>
+            <div class="payment-row"><span>Total Amount:</span><strong>{{ selectedFee()?.totalAmount | schoolCurrency }}</strong></div>
+            <div class="payment-row"><span>Already Paid:</span><strong class="text-success">{{ selectedFee()?.paidAmount | schoolCurrency }}</strong></div>
+            <div class="payment-row highlight"><span>Due Amount:</span><strong class="text-danger">{{ getDueAmount(selectedFee()) | schoolCurrency }}</strong></div>
           </div>
           <form (ngSubmit)="submitPayment()">
             <div class="form-group">
               <label>Amount *</label>
-              <input type="number" class="form-input" [(ngModel)]="payment.amount" name="amount" required min="1" [max]="selectedFee()?.dueAmount || 999999" />
+              <input type="number" class="form-input" [(ngModel)]="payment.amount" name="amount" required min="1" [max]="getDueAmount(selectedFee())" />
             </div>
             <div class="form-group">
               <label>Payment Method *</label>
@@ -256,11 +259,19 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
               <thead><tr><th>Component</th><th class="text-right">Amount</th></tr></thead>
               <tbody>
                 @for (comp of detailsFee()!.feeComponents || []; track comp.name) {
-                  <tr><td>{{ comp.name }}</td><td class="text-right">{{ comp.amount | currency:'INR' }}</td></tr>
+                  <tr>
+                    <td>
+                      {{ comp.name }}
+                      @if (comp.calculationDetails?.distanceKm !== undefined) {
+                        <small class="calculation-note">{{ comp.calculationDetails?.distanceBand }} · {{ comp.calculationDetails?.distanceKm }} km</small>
+                      }
+                    </td>
+                    <td class="text-right">{{ comp.amount | schoolCurrency }}</td>
+                  </tr>
                 }
               </tbody>
               <tfoot>
-                <tr><td><strong>Total</strong></td><td class="text-right"><strong>{{ detailsFee()!.totalAmount | currency:'INR' }}</strong></td></tr>
+                <tr><td><strong>Total</strong></td><td class="text-right"><strong>{{ detailsFee()!.totalAmount | schoolCurrency }}</strong></td></tr>
               </tfoot>
             </table>
             
@@ -271,9 +282,9 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
                 <tbody>
                   @for (pay of detailsFee()!.payments; track $index) {
                     <tr>
-                      <td>{{ pay.paidAt | date:'mediumDate' }}</td>
-                      <td>{{ pay.paymentMethod }}</td>
-                      <td class="text-right">{{ pay.amount | currency:'INR' }}</td>
+                      <td>{{ (pay.paidAt || pay.date) | date:'mediumDate' }}</td>
+                      <td>{{ pay.paymentMethod || pay.method || '-' }}</td>
+                      <td class="text-right">{{ pay.amount | schoolCurrency }}</td>
                       <td>{{ pay.transactionId || '-' }}</td>
                     </tr>
                   }
@@ -340,12 +351,14 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
     h4 { margin: var(--space-4) 0 var(--space-2); }
     .data-table.compact { font-size: var(--text-sm); }
     .data-table.compact td, .data-table.compact th { padding: var(--space-2); }
+    .calculation-note { display: block; color: var(--text-secondary); font-size: var(--text-xs); }
     
     .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
   `]
 })
 export class FeeListComponent implements OnInit {
+  readonly currency = inject(CurrencyService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private auth = inject(AuthService);
@@ -457,10 +470,18 @@ export class FeeListComponent implements OnInit {
     fees.forEach(f => {
       total += f.totalAmount || 0;
       collected += f.paidAmount || 0;
-      if (f.status === 'overdue') overdue += f.dueAmount || 0;
-      else if (f.status === 'pending' || f.status === 'partial') pending += f.dueAmount || 0;
+      if (f.status === 'overdue') overdue += this.getDueAmount(f);
+      else if (f.status === 'pending' || f.status === 'partial') pending += this.getDueAmount(f);
     });
     this.summary.set({ pending, collected, overdue, total });
+  }
+
+  getDueAmount(fee: Fee | null | undefined): number {
+    if (!fee) return 0;
+    return fee.balanceAmount ?? fee.dueAmount ?? Math.max(
+      (fee.netAmount ?? fee.totalAmount ?? 0) - (fee.paidAmount ?? 0),
+      0,
+    );
   }
 
   goToPage(page: number): void {
@@ -589,7 +610,7 @@ export class FeeListComponent implements OnInit {
   // Payment Modal
   openPaymentModal(fee: Fee): void {
     this.selectedFee.set(fee);
-    this.payment = { amount: fee.dueAmount || 0, method: '', transactionId: '', remarks: '' };
+    this.payment = { amount: this.getDueAmount(fee), method: '', transactionId: '', remarks: '' };
     this.showPaymentModal.set(true);
   }
 
@@ -601,6 +622,15 @@ export class FeeListComponent implements OnInit {
   submitPayment(): void {
     const fee = this.selectedFee();
     if (!fee) return;
+    const amount = Number(this.payment.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > this.getDueAmount(fee)) {
+      this.toast.error('Payment amount must be greater than zero and cannot exceed the remaining balance');
+      return;
+    }
+    if (!this.payment.method) {
+      this.toast.error('Select a payment method');
+      return;
+    }
     this.paymentSaving.set(true);
     this.api.post(`/fees/${fee._id}/payment`, this.payment).subscribe({
       next: () => {

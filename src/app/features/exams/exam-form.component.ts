@@ -8,6 +8,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { ClassModel, Subject } from '../../core/models';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface ExamScheduleItem {
   _id?: string;
   class: string;
@@ -25,20 +26,20 @@ interface ExamScheduleItem {
 @Component({
   selector: 'app-exam-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>{{ isEdit() ? '✏️ Edit Exam' : '📝 Create Exam' }}</h1>
         <p>{{ isEdit() ? 'Update examination details and schedule' : 'Schedule a new examination' }}</p>
       </div>
-      <a routerLink="/exams" class="btn btn-secondary">← Back</a>
+      <a routerLink="/exams" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
     </div>
 
     <form (ngSubmit)="onSubmit()" class="exam-form">
       <!-- Basic Info Card -->
       <div class="card section-card">
-        <h3>📋 Basic Information</h3>
+        <h3><app-icon name="attendance" [size]="18" class="h-ico" /> Basic Information</h3>
         <div class="grid grid-2">
           <div class="form-group">
             <label>Academic Year *</label>
@@ -92,7 +93,7 @@ interface ExamScheduleItem {
 
       <!-- Class & Section Assignment -->
       <div class="card section-card">
-        <h3>🏫 Classes & Sections</h3>
+        <h3><app-icon name="school" [size]="18" class="h-ico" /> Classes & Sections</h3>
         <p class="section-desc">Select which classes and sections this exam applies to. Leave sections empty to include all sections.</p>
         
         <div class="class-selection">
@@ -121,9 +122,9 @@ interface ExamScheduleItem {
       <!-- Exam Schedule / Timetable -->
       <div class="card section-card">
         <div class="section-header">
-          <h3>📅 Exam Schedule</h3>
+          <h3><app-icon name="calendar" [size]="18" class="h-ico" /> Exam Schedule</h3>
           <button type="button" class="btn btn-secondary btn-sm" (click)="addScheduleItem()" [disabled]="!selectedClasses().length">
-            + Add Subject
+            <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Subject
           </button>
         </div>
         @if (selectedClasses().length === 1) {
@@ -192,7 +193,7 @@ interface ExamScheduleItem {
 
       <!-- Study Leave Days -->
       <div class="card section-card">
-        <h3>📖 Study Leave Days</h3>
+        <h3><app-icon name="book" [size]="18" class="h-ico" /> Study Leave Days</h3>
         <p class="section-desc">Optionally specify dates within the exam period that are study/preparation days (no exams scheduled).</p>
         <div class="study-days">
           @for (day of studyLeaveDays(); track $index; let i = $index) {
@@ -201,7 +202,7 @@ interface ExamScheduleItem {
               <button *appHasPermission="'exam:update'" type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeStudyDay(i)">🗑️</button>
             </div>
           }
-          <button type="button" class="btn btn-ghost btn-sm" (click)="addStudyDay()">+ Add Study Day</button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="addStudyDay()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Study Day</button>
         </div>
       </div>
 

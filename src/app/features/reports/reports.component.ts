@@ -1,10 +1,13 @@
+import { CurrencyService } from '../../core/services/currency.service';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
+import { BrandedPrintService } from '../../core/services/branded-print.service';
 import { ToastService } from '../../core/services/toast.service';
 
+import { IconComponent } from '../../shared/components/icon.component';
 interface ReportConfig {
   key: string;
   icon: string;
@@ -17,11 +20,11 @@ interface ReportConfig {
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule],
   template: `
     <div class="page-header">
       <div>
-        <h1>📊 {{ 'nav.reports' | translate }}</h1>
+        <h1>{{ 'nav.reports' | translate }}</h1>
         <p>Generate comprehensive reports for your school</p>
       </div>
     </div>
@@ -38,12 +41,12 @@ interface ReportConfig {
       @for (report of reports; track report.key) {
         <div class="report-card card" [class.expanded]="expandedReport === report.key">
           <div class="report-header" (click)="toggleExpand(report.key)">
-            <div class="report-icon">{{ report.icon }}</div>
+            <div class="report-icon"><app-icon [name]="report.icon" [size]="24" /></div>
             <div class="report-info">
               <h3>{{ report.title }}</h3>
               <p>{{ report.description }}</p>
             </div>
-            <span class="expand-icon">{{ expandedReport === report.key ? '▼' : '▶' }}</span>
+            <span class="expand-icon"><app-icon [name]="expandedReport === report.key ? 'chevron-down' : 'chevron-right'" [size]="18" /></span>
           </div>
           
           @if (expandedReport === report.key) {
@@ -223,12 +226,12 @@ interface ReportConfig {
 
     <!-- Recent Reports -->
     <div class="card recent-section">
-      <h3>📁 Recent Reports</h3>
+      <h3><app-icon name="layers" [size]="18" class="h-ico" /> Recent Reports</h3>
       @if (recentReports().length) {
         <div class="recent-list">
           @for (r of recentReports(); track r.id) {
             <div class="recent-item">
-              <span class="recent-icon">{{ r.icon }}</span>
+              <span class="recent-icon"><app-icon [name]="r.icon" [size]="18" /></span>
               <div class="recent-info">
                 <span class="recent-name">{{ r.name }}</span>
                 <span class="recent-date">{{ r.date }}</span>
@@ -255,7 +258,8 @@ interface ReportConfig {
     .report-card.expanded { border-color: var(--color-primary); }
     
     .report-header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); cursor: pointer; }
-    .report-icon { font-size: 32px; flex-shrink: 0; }
+    .report-icon { width: 52px; height: 52px; border-radius: var(--radius-lg); display: grid; place-items: center; flex-shrink: 0; background: var(--brand-soft); color: var(--brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 20%, transparent); }
+    .expand-icon { color: var(--text-muted); display: grid; }
     .report-info { flex: 1; min-width: 0; }
     .report-info h3 { font-size: var(--text-base); font-weight: 600; margin: 0 0 var(--space-1); }
     .report-info p { font-size: var(--text-sm); color: var(--text-secondary); margin: 0; }
@@ -293,8 +297,10 @@ interface ReportConfig {
   `]
 })
 export class ReportsComponent implements OnInit {
+  readonly currency = inject(CurrencyService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private print = inject(BrandedPrintService);
   
   generating = signal('');
   classes = signal<any[]>([]);
@@ -306,37 +312,37 @@ export class ReportsComponent implements OnInit {
 
   reports: ReportConfig[] = [
     { 
-      key: 'students', icon: '🎓', title: 'Student Report', 
+      key: 'students', icon: 'students', title: 'Student Report', 
       description: 'Complete student data with academic records', 
       format: 'pdf',
       filters: { classId: '', section: '', status: '' }
     },
     { 
-      key: 'attendance', icon: '📋', title: 'Attendance Report', 
+      key: 'attendance', icon: 'attendance', title: 'Attendance Report', 
       description: 'Daily/monthly attendance summary', 
       format: 'pdf',
       filters: { classId: '', fromDate: '', toDate: '' }
     },
     { 
-      key: 'results', icon: '📝', title: 'Results Report', 
+      key: 'results', icon: 'results', title: 'Results Report', 
       description: 'Exam results analysis and grade distribution', 
       format: 'pdf',
       filters: { classId: '', section: '', examId: '', include: '' }
     },
     { 
-      key: 'fees', icon: '💰', title: 'Financial Report', 
+      key: 'fees', icon: 'wallet', title: 'Financial Report', 
       description: 'Fee collection, pending dues, revenue', 
       format: 'excel',
       filters: { status: '', fromDate: '', toDate: '' }
     },
     { 
-      key: 'teachers', icon: '👨‍🏫', title: 'Staff Report', 
+      key: 'teachers', icon: 'teacher', title: 'Staff Report', 
       description: 'Teaching staff details and assignments', 
       format: 'pdf',
       filters: { status: '', include: 'basic' }
     },
     { 
-      key: 'transport', icon: '🚌', title: 'Transport Report', 
+      key: 'transport', icon: 'bus', title: 'Transport Report', 
       description: 'Vehicle utilization and route details', 
       format: 'pdf',
       filters: { type: 'vehicles' }
@@ -606,9 +612,11 @@ export class ReportsComponent implements OnInit {
             ? `${f.student.firstName} ${f.student.lastName || ''}`.trim()
             : f.studentName || '-',
           'Fee Type': f.feeType || f.type || '-',
-          'Amount': f.amount ? `₹${f.amount}` : '-',
-          'Paid Amount': f.paidAmount ? `₹${f.paidAmount}` : '₹0',
-          'Due Amount': f.dueAmount ? `₹${f.dueAmount}` : '-',
+          'Amount': f.amount ? this.currency.format(f.amount) : '-',
+          'Paid Amount': this.currency.format(f.paidAmount || 0),
+          'Due Amount': f.balanceAmount != null
+            ? this.currency.format(f.balanceAmount)
+            : f.dueAmount != null ? this.currency.format(f.dueAmount) : '-',
           'Due Date': f.dueDate ? new Date(f.dueDate).toLocaleDateString() : '-',
           'Status': f.status || 'Pending',
           'Payment Date': f.paymentDate ? new Date(f.paymentDate).toLocaleDateString() : '-'
@@ -726,74 +734,33 @@ export class ReportsComponent implements OnInit {
 
   private exportCSV(report: ReportConfig, data: any[]): void {
     if (!data.length) return;
-    
     const headers = Object.keys(data[0]).filter(k => !k.startsWith('_'));
-    const rows = data.map(item => headers.map(h => {
-      const val = item[h];
-      if (val === null || val === undefined) return '';
-      if (typeof val === 'object') return JSON.stringify(val);
-      return String(val).replace(/,/g, ';');
-    }));
-
-    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${report.key}-report-${new Date().toISOString().split('T')[0]}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    this.print.downloadCsv(
+      report.title,
+      headers.map(h => this.formatHeader(h)),
+      data.map(item => headers.map(h => item[h])),
+      `${report.key}-report-${new Date().toISOString().split('T')[0]}.csv`,
+    );
     this.toast.success(`${report.title} exported as CSV`);
   }
 
+  /** Print / Save as PDF using the school's letterhead from Branding Studio. */
   private exportPDF(report: ReportConfig, data: any[]): void {
     if (!data.length) return;
-    
     const headers = Object.keys(data[0]).filter(k => !k.startsWith('_'));
-    
-    const content = `
-      <html>
-      <head>
-        <title>${report.title}</title>
-        <style>
-          body { font-family: Arial, sans-serif; padding: 20px; }
-          h1 { font-size: 24px; margin-bottom: 5px; }
-          .meta { color: #666; margin-bottom: 20px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-          th { background: #f5f5f5; font-weight: 600; }
-          tr:nth-child(even) { background: #fafafa; }
-        </style>
-      </head>
-      <body>
-        <h1>${report.icon} ${report.title}</h1>
-        <div class="meta">
-          Generated: ${new Date().toLocaleString()}<br>
-          Total Records: ${data.length}
-        </div>
-        <table>
-          <thead><tr>${headers.map(h => `<th>${this.formatHeader(h)}</th>`).join('')}</tr></thead>
-          <tbody>
-            ${data.map(item => `
-              <tr>${headers.map(h => {
-                const val = item[h];
-                if (val === null || val === undefined) return '<td>-</td>';
-                if (typeof val === 'object') return `<td>${JSON.stringify(val)}</td>`;
-                return `<td>${val}</td>`;
-              }).join('')}</tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
-
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.write(content);
-      printWindow.document.close();
-      printWindow.print();
-    }
+    const filters = Object.entries((report as any).filters || {})
+      .filter(([, v]) => v !== '' && v !== null && v !== undefined)
+      .map(([k, v]) => ({ label: this.formatHeader(k), value: String(v) }));
+    this.print.print({
+      title: report.title,
+      subtitle: (report as any).description || '',
+      meta: [{ label: 'Total records', value: data.length.toLocaleString() }, ...filters],
+      columns: headers.map(h => this.formatHeader(h)),
+      rows: data.map(item => headers.map(h => {
+        const v = item[h];
+        return v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+      })),
+    });
     this.toast.success(`${report.title} ready for print/PDF`);
   }
 

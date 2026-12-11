@@ -1,4 +1,5 @@
-import { Component, HostListener, signal } from '@angular/core';
+import { CurrencyService } from '../../core/services/currency.service';
+import { Component, HostListener, signal, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { CommonModule } from '@angular/common';
 
@@ -182,7 +183,7 @@ import { CommonModule } from '@angular/common';
             </div>
             <div class="card-content">
               <span class="card-title">Fee Collection</span>
-              <span class="card-value">$1.2M</span>
+              <span class="card-value">{{ cur.currencySymbol() }}1.2M</span>
             </div>
             <span class="card-trend up">+18%</span>
           </div>
@@ -1285,6 +1286,7 @@ background: linear-gradient(135deg, #373a73 0%, #2d3265 20%, #303672 40%, #e8dcf
   `]
 })
 export class AuthLayoutComponent {
+  readonly cur = inject(CurrencyService);
   isMobile = signal(false);
   mouseX = signal(0);
   mouseY = signal(0);
