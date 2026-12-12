@@ -71,25 +71,14 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
         <header class="wz-head">
           <div>
             <h2>{{ step() === 4 ? 'Fee plans ready' : 'New fee plan' }}</h2>
-            <p>{{ step() === 4 ? 'Here is what happened' : 'Three quick steps. You can change anything later.' }}</p>
+            <p>{{ step() === 4 ? 'Here is what happened' : 'Choose classes, enter the fees, save. Everything can be changed later.' }}</p>
           </div>
           <button class="close-btn" (click)="close()" aria-label="Close"><app-icon name="x" [size]="18" /></button>
         </header>
 
-        @if (step() < 4) {
-          <ol class="wz-steps">
-            @for (s of stepsMeta; track s.n) {
-              <li [class.on]="step() === s.n" [class.done]="step() > s.n" (click)="goTo(s.n)">
-                <span class="dot">@if (step() > s.n) { <app-icon name="check" [size]="13" [stroke]="2.5" /> } @else { {{ s.n }} }</span>
-                <span><strong>{{ s.title }}</strong><small>{{ s.sub }}</small></span>
-              </li>
-            }
-          </ol>
-        }
-
         <div class="wz-body">
-          <!-- STEP 1: CLASSES -->
-          @if (step() === 1) {
+          @if (step() < 4) {
+            <h3 class="sec"><span>1</span> Which classes?</h3>
             <div class="field-row">
               <label class="lbl">Academic year</label>
               <select class="form-select" [ngModel]="academicYear" (ngModelChange)="academicYear = $event">
@@ -98,7 +87,7 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
             </div>
 
             <div class="lbl-row">
-              <label class="lbl">Which classes?</label>
+              <label class="lbl">Classes</label>
               <span class="count">{{ selectedIds().size }} of {{ classes.length }} selected</span>
             </div>
             <div class="quick">
@@ -132,10 +121,8 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
                 </div>
               </div>
             }
-          }
 
-          <!-- STEP 2: FEES -->
-          @if (step() === 2) {
+            <h3 class="sec"><span>2</span> What do they pay?</h3>
             <div class="lbl-row"><label class="lbl">Start from</label></div>
             <div class="templates">
               @for (t of templates; track t.key) {
@@ -232,10 +219,8 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
                 }
               </div>
             }
-          }
 
-          <!-- STEP 3: WHEN -->
-          @if (step() === 3) {
+            <h3 class="sec"><span>3</span> How often?</h3>
             <label class="lbl">How often do parents pay?</label>
             <div class="cycles">
               @for (c of cycles; track c.key) {
@@ -248,39 +233,38 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
             </div>
             <p class="hint"><app-icon name="info" [size]="14" /> The amounts you entered are charged {{ cycleMeta().per }}.</p>
 
-            <div class="two">
-              <div>
-                <label class="lbl">Due on day</label>
-                <div class="quick">
-                  @for (d of [1, 5, 10, 15]; track d) { <button class="chip" [class.active]="dueDay === d" (click)="dueDay = d">{{ d }}{{ suffix(d) }}</button> }
-                  <input class="form-input day" type="number" min="1" max="28" [(ngModel)]="dueDay" aria-label="Custom due day" />
-                </div>
-              </div>
-              <div>
-                <label class="lbl">Late fee <span class="opt">(optional)</span></label>
-                <div class="quick">
-                  @for (p of [0, 2, 5]; track p) { <button class="chip" [class.active]="lateFee === p" (click)="lateFee = p">{{ p === 0 ? 'None' : p + '%' }}</button> }
-                  <input class="form-input day" type="number" min="0" max="100" [(ngModel)]="lateFee" aria-label="Late fee percent" />
-                </div>
-                @if (lateFee > 0) {
-                  <small class="sub">After <input class="form-input day inline" type="number" min="0" max="60" [(ngModel)]="graceDays" /> days of grace</small>
-                }
-              </div>
+            <label class="lbl">Due on day</label>
+            <div class="quick">
+              @for (d of [1, 5, 10, 15]; track d) { <button class="chip" [class.active]="dueDay === d" (click)="dueDay = d">{{ d }}{{ suffix(d) }} of the {{ cycle() === 'monthly' ? 'month' : 'period' }}</button> }
+              <input class="form-input day" type="number" min="1" max="28" [(ngModel)]="dueDay" aria-label="Custom due day" />
             </div>
 
             <div class="auto-bill">
               <app-icon name="zap" [size]="18" />
               <div>
-                <strong>Fees are added to students automatically</strong>
+                <strong>Students are charged automatically</strong>
                 <small>{{ autoBillText() }}</small>
-                <label class="mini past"><input type="checkbox" [(ngModel)]="billPast" /> Also add fees for the earlier {{ cycleMeta().unit }}s of this school year</label>
               </div>
             </div>
 
             <details class="adv">
-              <summary>Plan name & note</summary>
+              <summary><app-icon name="settings" [size]="14" /> More options <span class="opt">late fee, earlier months, plan name</span></summary>
               <div class="two">
-                <div><label class="lbl">Name</label><input class="form-input" [(ngModel)]="nameTemplate" />
+                <div>
+                  <label class="lbl">Late fee</label>
+                  <div class="quick">
+                    @for (p of [0, 2, 5]; track p) { <button class="chip" [class.active]="lateFee === p" (click)="lateFee = p">{{ p === 0 ? 'None' : p + '%' }}</button> }
+                    <input class="form-input day" type="number" min="0" max="100" [(ngModel)]="lateFee" aria-label="Late fee percent" />
+                  </div>
+                  @if (lateFee > 0) {
+                    <small class="sub">After <input class="form-input day inline" type="number" min="0" max="60" [(ngModel)]="graceDays" /> days of grace</small>
+                  }
+                </div>
+                <div>
+                  <label class="lbl">Starting mid-year?</label>
+                  <label class="mini past"><input type="checkbox" [(ngModel)]="billPast" /> Also charge the earlier {{ cycleMeta().unit }}s of this school year</label>
+                </div>
+                <div><label class="lbl">Plan name</label><input class="form-input" [(ngModel)]="nameTemplate" />
                   <small class="sub">{{ '{' }}class{{ '}' }} and {{ '{' }}year{{ '}' }} are filled in, e.g. “{{ previewName() }}”</small></div>
                 <div><label class="lbl">Note</label><input class="form-input" [(ngModel)]="description" placeholder="Shown to staff only" /></div>
               </div>
@@ -317,17 +301,13 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
               @if (busTotal()) { <span class="muted">+ bus {{ busTotal() | schoolCurrency:'symbol':'1.0-0' }}</span> }
             </div>
             <div class="nav">
-              @if (step() > 1) { <button class="btn btn-ghost" (click)="goTo(step() - 1)"><app-icon name="chevron-left" [size]="16" /> Back</button> }
-              @if (step() < 3) {
-                <button class="btn btn-primary" (click)="next()" [disabled]="!canNext()">Next <app-icon name="arrow-right" [size]="16" /></button>
-              } @else {
-                <button class="btn btn-primary" (click)="submit()" [disabled]="saving() || !canNext()">
-                  @if (saving()) { <span class="spinner-sm"></span> Saving… } @else { <app-icon name="check" [size]="16" /> {{ submitLabel() }} }
-                </button>
-              }
+              @if (missingText()) { <span class="missing">{{ missingText() }}</span> }
+              <button class="btn btn-primary" (click)="submit()" [disabled]="saving() || !canSave()">
+                @if (saving()) { <span class="spinner-sm"></span> Saving… } @else { <app-icon name="check" [size]="16" /> {{ submitLabel() }} }
+              </button>
             </div>
           } @else {
-            <span></span>
+            <button class="btn btn-secondary" (click)="wantDiscount.emit(); done()"><app-icon name="tag" [size]="15" /> Discount for some students</button>
             <button class="btn btn-primary" (click)="done()">Done</button>
           }
         </footer>
@@ -350,6 +330,14 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
     .dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; font-weight: 700; font-size: 12px; background: var(--bg-muted); border: 1px solid var(--border-color); }
     .wz-steps li.on .dot { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
     .wz-steps li.done .dot { background: var(--success-base); color: #fff; border-color: var(--success-base); }
+    .sec { display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; font-size: 15px; font-weight: 800; }
+    .sec:first-child { margin-top: 0; }
+    .sec span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--brand); color: var(--on-brand); }
+    .sec + * { margin-top: 0; }
+    .missing { font-size: 12.5px; color: var(--warning-base); font-weight: 600; align-self: center; }
+    .adv { margin-top: 12px; padding: 10px 14px; border-radius: var(--radius-lg); border: 1px solid var(--border-light); }
+    .adv summary { display: flex; align-items: center; gap: 6px; }
+    .adv[open] summary { margin-bottom: 8px; }
     .wz-body { flex: 1; overflow-y: auto; padding: 18px 24px 22px; display: flex; flex-direction: column; gap: 10px; }
     .lbl { display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin: 6px 0 6px; }
     .opt { font-weight: 500; color: var(--text-muted); }
@@ -474,6 +462,8 @@ export class FeePlanWizardComponent implements OnInit {
   @Input() preselect: string[] = [];
   @Output() closed = new EventEmitter<void>();
   @Output() saved = new EventEmitter<void>();
+  /** "Some students pay differently" → open Discounts & extras */
+  @Output() wantDiscount = new EventEmitter<void>();
 
   readonly stepsMeta = [
     { n: 1 as Step, title: 'Classes', sub: 'Who pays' },
@@ -663,9 +653,18 @@ export class FeePlanWizardComponent implements OnInit {
     this.selectedClasses().forEach((c, i) => this.setCell(c._id, first, base + i * (Number(this.stepIncrease) || 0)));
   }
 
-  // ───────── navigation ─────────
-  canNext(): boolean {
-    switch (this.step()) {
+  // ───────── validation ─────────
+  canSave(): boolean { return this.check(1) && this.check(2) && this.check(3); }
+  missingText(): string {
+    if (!this.academicYear || !this.selectedIds().size) return 'Choose at least one class';
+    if (!this.rows().length || this.rows().some(r => !r.name.trim())) return 'Give every fee a name';
+    if (!this.rows().some(r => (Number(r.amount) || 0) > 0 || r.pricingType === 'distance_tiered')) return 'Enter at least one amount';
+    if (!(this.dueDay >= 1 && this.dueDay <= 28)) return 'Due day must be 1–28';
+    return '';
+  }
+  canNext(): boolean { return this.check(this.step()); }
+  private check(n: number): boolean {
+    switch (n) {
       case 1: return !!this.academicYear && this.selectedIds().size > 0;
       case 2: return this.rows().length > 0 && this.rows().every(r => r.name.trim() &&
         (r.pricingType === 'distance_tiered' ? (r.distanceTiers || []).length > 0 : Number(r.amount) >= 0)) &&
@@ -697,14 +696,14 @@ export class FeePlanWizardComponent implements OnInit {
   }
   submitLabel(): string {
     const n = this.selectedIds().size;
-    return n === 1 ? 'Save fee plan' : `Save fee plan for ${n} classes`;
+    return n > 1 ? `Save fee plan for ${n} classes` : 'Save fee plan';
   }
   actionLabel(a: string): string {
     return ({ created: 'Plan created', updated: 'Plan replaced', skipped: 'Kept existing plan', failed: 'Failed' } as any)[a] || a;
   }
 
   submit(): void {
-    if (!this.canNext()) return;
+    if (!this.canSave()) return;
     const components = this.rows().map(({ key, ...c }) => ({
       name: c.name.trim(),
       amount: c.pricingType === 'distance_tiered' ? undefined : Number(c.amount) || 0,

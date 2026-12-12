@@ -7,7 +7,7 @@ import { ChartConfiguration, ChartType } from 'chart.js';
 import { ApiService } from '../../core/services/api.service';
 import { CurrencyService } from '../../core/services/currency.service';
 import { SchoolCurrencyPipe } from '../pipes/school-currency.pipe';
-import { brandColor, accentColor, brandAlpha, cssVar } from '../../core/theme/brand-colors';
+import { brandColor, accentColor, mixColor, surfaceColor, themePalette, toneColors } from '../../core/theme/brand-colors';
 import { IconComponent } from './icon.component';
 
 type View = 'overview' | 'monthly' | 'class' | 'feetype' | 'method' | 'aging';
@@ -86,13 +86,29 @@ interface FeeAnalytics {
         </div>
       </div>
 
-      <div class="fi-chart">
-        @if (hasChartData()) {
-          <canvas baseChart [type]="chartType()" [data]="chartData()" [options]="chartOptions()"></canvas>
-        } @else {
-          <div class="fi-empty small"><app-icon name="results" [size]="22" /><span>{{ emptyText() }}</span></div>
-        }
-      </div>
+      @if (!hasChartData()) {
+        <div class="fi-chart"><div class="fi-empty small"><app-icon name="results" [size]="22" /><span>{{ emptyText() }}</span></div></div>
+      } @else if (chartType() === 'doughnut') {
+        <div class="fi-donut">
+          <div class="fi-ring">
+            <canvas baseChart type="doughnut" [data]="chartData()" [options]="chartOptions()"></canvas>
+            <div class="fi-center"><strong>{{ short(donutTotal()) }}</strong><small>{{ donutCaption() }}</small></div>
+          </div>
+          <ul class="fi-legend">
+            @for (l of legend(); track l.label) {
+              <li>
+                <i [style.background]="l.color"></i>
+                <span class="nm">{{ l.label }}</span>
+                <span class="vl" [title]="full(l.value)">{{ short(l.value) }}</span>
+                <span class="pc">{{ l.pct }}%</span>
+                <span class="track"><b [style.width.%]="l.pct" [style.background]="l.color"></b></span>
+              </li>
+            }
+          </ul>
+        </div>
+      } @else {
+        <div class="fi-chart"><canvas baseChart [type]="chartType()" [data]="chartData()" [options]="chartOptions()"></canvas></div>
+      }
 
       @if (insight()) {
         <div class="fi-insight"><app-icon name="sparkles" [size]="15" /> <span>{{ insight() }}</span></div>
@@ -128,6 +144,20 @@ interface FeeAnalytics {
     .bar { height: 5px; border-radius: 5px; background: var(--border-color); overflow: hidden; margin: 3px 0 1px; }
     .bar i { display: block; height: 100%; border-radius: 5px; background: var(--grad-brand-accent); }
     .fi-chart { position: relative; height: 260px; }
+    .fi-donut { display: grid; grid-template-columns: minmax(180px, 230px) 1fr; gap: 22px; align-items: center; min-height: 230px; }
+    .fi-ring { position: relative; height: 220px; }
+    .fi-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; }
+    .fi-center strong { font-family: var(--font-heading); font-size: 22px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .fi-center small { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+    .fi-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    .fi-legend li { display: grid; grid-template-columns: 12px 1fr auto 44px; grid-template-rows: auto 5px; column-gap: 10px; row-gap: 5px; align-items: center; font-size: 13px; }
+    .fi-legend i { width: 12px; height: 12px; border-radius: 4px; }
+    .fi-legend .nm { color: var(--text-secondary); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fi-legend .vl { font-weight: 800; font-variant-numeric: tabular-nums; }
+    .fi-legend .pc { color: var(--text-muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+    .fi-legend .track { grid-column: 2 / -1; height: 5px; border-radius: 5px; background: var(--bg-muted); overflow: hidden; }
+    .fi-legend .track b { display: block; height: 100%; border-radius: 5px; opacity: .9; }
+    @media (max-width: 640px) { .fi-donut { grid-template-columns: 1fr; } .fi-ring { height: 200px; } }
     .fi-insight { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; border-radius: var(--radius-md); font-size: 12.5px; color: var(--text-secondary); background: var(--brand-softer); border: 1px solid color-mix(in srgb, var(--brand) 15%, transparent); }
     .fi-insight app-icon { color: var(--brand); margin-top: 1px; }
     .fi-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 36px 12px; text-align: center; color: var(--text-muted); }
@@ -218,15 +248,16 @@ export class FeeInsightsComponent implements OnInit {
     const d = this.data();
     if (!d) return { labels: [], datasets: [] };
     const brand = brandColor(), accent = accentColor();
-    const ok = cssVar('--success-base', '#16a34a'), warn = cssVar('--warning-base', '#f59e0b'), bad = cssVar('--danger-base', '#e5484d');
-    const palette = [brand, accent, ok, warn, '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', bad, '#64748b', '#a3e635', '#f97316'];
+    const t = toneColors();
+    const gap = surfaceColor();
+    const ring = { borderWidth: 3, borderColor: gap, hoverBorderColor: gap, borderRadius: 6, hoverOffset: 4, spacing: 1 };
     const s = d.summary;
     switch (this.view()) {
       case 'overview': {
         const notYetDue = Math.max(0, s.outstanding - s.overdue);
         return {
           labels: ['Collected', 'Due (not late)', 'Overdue'],
-          datasets: [{ data: [s.collected, notYetDue, s.overdue], backgroundColor: [ok, warn, bad], borderWidth: 0, hoverOffset: 6 }],
+          datasets: [{ data: [s.collected, notYetDue, s.overdue], backgroundColor: [t.good, t.waiting, t.late], ...ring }],
         };
       }
       case 'monthly':
@@ -244,25 +275,25 @@ export class FeeInsightsComponent implements OnInit {
           labels: rows.map(r => r.name),
           datasets: [
             { label: 'Collected', data: rows.map(r => r.collected), backgroundColor: brand, borderRadius: 4, stack: 'fee' },
-            { label: 'Outstanding', data: rows.map(r => r.outstanding), backgroundColor: brandAlpha(0.35, warn), borderRadius: 4, stack: 'fee' },
+            { label: 'Outstanding', data: rows.map(r => r.outstanding), backgroundColor: mixColor(accent, gap, 0.45), borderRadius: 4, stack: 'fee' },
           ],
         };
       }
       case 'feetype':
         return {
           labels: d.byComponent.map(c => c.name),
-          datasets: [{ data: d.byComponent.map(c => c.billed), backgroundColor: palette, borderWidth: 0, hoverOffset: 6 }],
+          datasets: [{ data: d.byComponent.map(c => c.billed), backgroundColor: themePalette(d.byComponent.length), ...ring }],
         };
       case 'method':
         return {
           labels: d.byMethod.map(m => this.pretty(m.method)),
-          datasets: [{ data: d.byMethod.map(m => m.amount), backgroundColor: palette, borderWidth: 0, hoverOffset: 6 }],
+          datasets: [{ data: d.byMethod.map(m => m.amount), backgroundColor: themePalette(d.byMethod.length), ...ring }],
         };
       case 'aging':
         return {
           labels: d.aging.map(a => a.bucket),
           datasets: [{ label: 'Overdue amount', data: d.aging.map(a => a.amount),
-            backgroundColor: [warn, brandAlpha(0.8, '#f97316'), bad, brandAlpha(1, '#9f1239')], borderRadius: 6 }],
+            backgroundColor: [mixColor(t.warn, gap, 0.35), t.warn, mixColor(t.warn, t.late, 0.6), t.late], borderRadius: 6 }],
         };
     }
   });
@@ -278,9 +309,10 @@ export class FeeInsightsComponent implements OnInit {
       responsive: true,
       maintainAspectRatio: false,
       indexAxis: horizontal ? 'y' : 'x',
-      cutout: isDoughnut ? '64%' : undefined,
+      cutout: isDoughnut ? '74%' : undefined,
+      layout: isDoughnut ? { padding: 6 } : undefined,
       plugins: {
-        legend: { position: isDoughnut ? 'right' : 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 14 } },
+        legend: { display: !isDoughnut, position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 14 } },
         tooltip: {
           callbacks: {
             label: (ctx: any) => {
@@ -306,6 +338,20 @@ export class FeeInsightsComponent implements OnInit {
     } as any;
   });
 
+  /** Legend rows for the doughnut views (colour, name, amount, share). */
+  readonly legend = computed(() => {
+    const cd: any = this.chartData();
+    const ds = cd?.datasets?.[0];
+    if (!ds) return [];
+    const vals = (ds.data as number[]).map(v => Number(v) || 0);
+    const total = vals.reduce((a, b) => a + b, 0) || 1;
+    return (cd.labels as string[]).map((label, i) => ({
+      label, value: vals[i], color: (ds.backgroundColor as string[])[i], pct: Math.round((vals[i] / total) * 1000) / 10,
+    }));
+  });
+  readonly donutTotal = computed(() => this.legend().reduce((t, l) => t + l.value, 0));
+  readonly donutCaption = computed(() => ({ overview: 'Billed', feetype: 'Billed', method: 'Received' } as Record<string, string>)[this.view()] || 'Total');
+
   /** One plain-language takeaway for the current view. */
   readonly insight = computed(() => {
     const d = this.data();
@@ -315,7 +361,7 @@ export class FeeInsightsComponent implements OnInit {
     switch (this.view()) {
       case 'overview':
         return s.overdue > 0
-          ? `${s.collectionRate}% collected. ${f(s.overdue)} is overdue from ${s.overdueStudents} student(s). Follow up from Fees → Defaulters.`
+          ? `${s.collectionRate}% collected. ${f(s.overdue)} is overdue from ${s.overdueStudents} student(s). Follow up from Fees → Collect payment.`
           : `${s.collectionRate}% collected and nothing overdue.`;
       case 'monthly': {
         const best = [...d.monthly].sort((a, b) => b.collected - a.collected)[0];
@@ -344,6 +390,8 @@ export class FeeInsightsComponent implements OnInit {
 
   private pretty(v: string): string {
     if (!v || v === 'unrecorded') return 'Not recorded';
+    const known: Record<string, string> = { upi: 'UPI', cash: 'Cash', card: 'Card', online: 'Bank / online', cheque: 'Cheque' };
+    if (known[v.toLowerCase()]) return known[v.toLowerCase()];
     return v.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   }
 }

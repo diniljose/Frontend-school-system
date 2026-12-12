@@ -1,3 +1,4 @@
+import { PlatformPlanService } from '../../core/services/platform-plan.service';
 import { Component, inject, OnInit, signal, computed, AfterViewInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -470,6 +471,7 @@ Chart.register(...registerables);
 
           <!-- Charts Row -->
           <div class="content-grid mt-6">
+            @if (plan.has('attendance')) {
             <div class="dashboard-card chart-card animate-slide-up" style="--delay:4">
               <div class="card-header">
                 <div class="card-title">
@@ -502,10 +504,13 @@ Chart.register(...registerables);
                   [options]="attendanceChartOptions" type="line"></canvas>
               </div>
             </div>
+            }
 
-            <div *appHasPermission="'fee:view'" class="dashboard-card chart-card animate-slide-up" style="--delay:5">
-              <app-fee-insights />
-            </div>
+            @if (plan.has('fees')) {
+              <div *appHasPermission="'fee:view'" class="dashboard-card chart-card animate-slide-up" style="--delay:5">
+                <app-fee-insights />
+              </div>
+            }
           </div>
 
           <!-- Activities, Events, Quick Actions -->
@@ -2070,6 +2075,7 @@ Chart.register(...registerables);
 export class DashboardComponent implements OnInit {
   auth = inject(AuthService);
   private api = inject(ApiService);
+  readonly plan = inject(PlatformPlanService);
   private currencyService = inject(CurrencyService);
   private cdr = inject(ChangeDetectorRef);
 
@@ -2234,12 +2240,15 @@ export class DashboardComponent implements OnInit {
   get canViewActivityLogs(): boolean { return this.auth.hasPermission('activity-log:view'); }
 
   ngOnInit(): void {
-    this.loadReferenceData();
-    this.loadStats();
-    this.loadRoleSpecificData();
-    this.loadEvents();
-    this.loadActivities();
-    this.loadUpcomingExams();
+    // wait for the school's plan so we only ask for the parts it has
+    this.plan.ensureLoaded().subscribe(() => {
+      this.loadReferenceData();
+      this.loadStats();
+      this.loadRoleSpecificData();
+      if (this.plan.has('events')) this.loadEvents();
+      this.loadActivities();
+      if (this.plan.has('exams')) this.loadUpcomingExams();
+    });
   }
 
   getTodayDate(): string {
@@ -2422,7 +2431,7 @@ export class DashboardComponent implements OnInit {
   }
 
   private loadStudentData(): void {
-    this.api.get('/timetable/my-schedule').subscribe({
+    if (this.plan.has('timetable')) this.api.get('/timetable/my-schedule').subscribe({
       next: (res: any) => this.todaySchedule.set(res.data || []),
       error: () => this.todaySchedule.set([])
     });
@@ -2600,6 +2609,7 @@ export class DashboardComponent implements OnInit {
   loadFeeChartData(): void {}
 
   loadAttendanceChart(fallbackRate?: number): void {
+    if (!this.plan.has('attendance')) return;
     // Calculate date range based on period
     const today = new Date();
     let fromDate: string;

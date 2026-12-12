@@ -191,26 +191,34 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Users', icon: 'users-cog', route: '/users', translationKey: 'nav.users', permission: 'user:view', accent: '#64748b' },
       { label: 'Roles', icon: 'shield', route: '/roles', translationKey: 'nav.roles', permission: 'role:view', accent: '#475569' },
       { label: 'Branding Studio', icon: 'palette', route: '/settings/branding', translationKey: 'nav.branding', permission: 'settings:update', accent: '#f28b5b' },
+      { label: 'Plan & billing', icon: 'package', route: '/settings/plan', translationKey: 'Plan & billing', permission: 'settings:view', accent: '#0faaa1' },
       { label: 'Settings', icon: 'settings', route: '/settings', translationKey: 'nav.settings', permission: 'settings:view', accent: '#94a3b8' },
     ]
   },
 
-  // ═══════════════════════════════════════════════════════════════
-  // PLATFORM (Admin Only)
-  // ═══════════════════════════════════════════════════════════════
+];
+
+/**
+ * Menu for the software owner (platform admin). Kept apart from the school
+ * menu: the owner manages schools, plans, billing and the marketplace,
+ * not one school's students.
+ */
+export const PLATFORM_NAV_GROUPS: NavGroup[] = [
   {
-    id: 'platform',
-    label: 'Platform',
-    icon: '🏢',
-    translationKey: 'nav.group.platform',
-    permission: 'admin',
-    accent: '#ef4444',
-    gradient: 'linear-gradient(135deg, #ef4444, #f87171)',
+    id: 'p-overview', label: 'Platform', icon: '🏢', translationKey: 'Platform', permission: 'admin', accent: '#0faaa1', gradient: '', defaultExpanded: true,
     items: [
-      { label: 'Schools', icon: 'building', route: '/schools', translationKey: 'nav.schools', permission: 'admin', accent: '#ef4444' },
-      { label: 'Pending Approvals', icon: 'clock', route: '/schools/pending', translationKey: 'nav.pending_approvals', permission: 'admin', accent: '#f59e0b' },
-      { label: 'Subscriptions', icon: 'package', route: '/subscriptions', translationKey: 'nav.subscriptions', permission: 'admin', accent: '#8b5cf6' },
-    ]
+      { label: 'Overview', icon: 'grid', route: '/platform', translationKey: 'Overview', permission: 'admin' },
+      { label: 'Schools', icon: 'school', route: '/platform/schools', translationKey: 'Schools', permission: 'admin' },
+      { label: 'Invoices', icon: 'receipt', route: '/platform/billing', translationKey: 'Invoices', permission: 'admin' },
+    ],
+  },
+  {
+    id: 'p-products', label: 'Products', icon: '📦', translationKey: 'Products', permission: 'admin', accent: '#f28b5b', gradient: '', defaultExpanded: true,
+    items: [
+      { label: 'Plans & modules', icon: 'package', route: '/platform/plans', translationKey: 'Plans & modules', permission: 'admin' },
+      { label: 'Tuition marketplace', icon: 'book-open', route: '/platform/tuition', translationKey: 'Tuition marketplace', permission: 'admin' },
+      { label: 'Home page & settings', icon: 'settings', route: '/platform/settings', translationKey: 'Home page & settings', permission: 'admin' },
+    ],
   },
 ];
 

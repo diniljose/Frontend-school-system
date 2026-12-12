@@ -22,6 +22,9 @@ import { ToastService } from '../../core/services/toast.service';
             <strong>{{ toast.title }}</strong>
             @if (toast.message) { <p>{{ toast.message }}</p> }
           </div>
+          @if (toast.action) {
+            <button class="toast-action" (click)="$event.stopPropagation(); toastService.dismiss(toast.id); toast.action.run()">{{ toast.action.label }}</button>
+          }
           <button class="toast-close" (click)="toastService.dismiss(toast.id)">✕</button>
         </div>
       }
@@ -102,6 +105,12 @@ import { ToastService } from '../../core/services/toast.service';
       margin-top: 4px; 
       line-height: 1.4;
     }
+    .toast-action {
+      align-self: center; flex-shrink: 0; border: 0; cursor: pointer; padding: 7px 14px; border-radius: 999px;
+      font-weight: 700; font-size: 12.5px; background: var(--brand, #0faaa1); color: var(--on-brand, #fff);
+      box-shadow: 0 2px 8px color-mix(in srgb, var(--brand, #0faaa1) 35%, transparent);
+    }
+    .toast-action:hover { filter: brightness(1.08); }
     .toast-close { 
       background: none; 
       border: none; 

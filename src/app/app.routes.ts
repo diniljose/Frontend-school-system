@@ -1,9 +1,25 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, permissionGuard, roleGuard } from './core/guards';
+import { authGuard, guestGuard, moduleGuard, permissionGuard, roleGuard } from './core/guards';
 import { UserRole } from './core/models';
+import { inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { AuthService } from './core/services/auth.service';
+
+/** The software owner has no school dashboard: send them to the platform overview. */
+const schoolOnly = () => (inject(AuthService).userRole() === UserRole.PLATFORM_ADMIN ? inject(Router).parseUrl('/platform') : true);
+const platformOnly = roleGuard(UserRole.PLATFORM_ADMIN);
 
 export const routes: Routes = [
-  { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+  // ── public: home page, school sign-up, tuition marketplace ──
+  { path: '', pathMatch: 'full', loadComponent: () => import('./features/public/home.component').then(m => m.HomeComponent) },
+  { path: 'login', redirectTo: '/auth/login', pathMatch: 'full' },
+  { path: 'signup', loadComponent: () => import('./features/public/signup.component').then(m => m.SignupComponent) },
+  { path: 'learn', loadComponent: () => import('./features/learn/learn-browse.component').then(m => m.LearnBrowseComponent) },
+  { path: 'learn/course/:id', loadComponent: () => import('./features/learn/learn-course.component').then(m => m.LearnCourseComponent) },
+  { path: 'learn/tutor/:id', loadComponent: () => import('./features/learn/learn-tutor.component').then(m => m.LearnTutorComponent) },
+  { path: 'learn/join', loadComponent: () => import('./features/learn/learn-auth.component').then(m => m.LearnAuthComponent) },
+  { path: 'learn/login', loadComponent: () => import('./features/learn/learn-auth.component').then(m => m.LearnAuthComponent) },
+  { path: 'learn/me', loadComponent: () => import('./features/learn/learn-me.component').then(m => m.LearnMeComponent) },
   {
     path: 'auth',
     canActivate: [guestGuard],
@@ -11,7 +27,7 @@ export const routes: Routes = [
     children: [
       { path: '', redirectTo: 'login', pathMatch: 'full' },
       { path: 'login', loadComponent: () => import('./features/auth/login.component').then(m => m.LoginComponent) },
-      { path: 'register', loadComponent: () => import('./features/auth/register.component').then(m => m.RegisterComponent) },
+      { path: 'register', redirectTo: '/signup', pathMatch: 'full' },
       { path: 'register-student', loadComponent: () => import('./features/auth/student-register.component').then(m => m.StudentRegisterComponent) },
       { path: 'register-teacher', loadComponent: () => import('./features/auth/teacher-register.component').then(m => m.TeacherRegisterComponent) },
       { path: 'forgot-password', loadComponent: () => import('./features/auth/forgot-password.component').then(m => m.ForgotPasswordComponent) },
@@ -21,11 +37,20 @@ export const routes: Routes = [
   {
     path: '',
     canActivate: [authGuard],
+    canActivateChild: [moduleGuard],
     loadComponent: () => import('./shared/layouts/main-layout.component').then(m => m.MainLayoutComponent),
     children: [
-      { path: 'dashboard', loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent), canActivate: [permissionGuard('dashboard:view')] },
-      { path: 'schools', loadComponent: () => import('./features/schools/school-list.component').then(m => m.SchoolListComponent), canActivate: [roleGuard(UserRole.PLATFORM_ADMIN)] },
-      { path: 'schools/pending', loadComponent: () => import('./features/schools/pending-schools.component').then(m => m.PendingSchoolsComponent), canActivate: [roleGuard(UserRole.PLATFORM_ADMIN)] },
+      { path: 'dashboard', loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent), canActivate: [schoolOnly, permissionGuard('dashboard:view')] },
+      // ── platform admin (software owner) ──
+      { path: 'platform', loadComponent: () => import('./features/platform/platform-overview.component').then(m => m.PlatformOverviewComponent), canActivate: [platformOnly] },
+      { path: 'platform/schools', loadComponent: () => import('./features/platform/platform-schools.component').then(m => m.PlatformSchoolsComponent), canActivate: [platformOnly] },
+      { path: 'platform/billing', loadComponent: () => import('./features/platform/platform-billing.component').then(m => m.PlatformBillingComponent), canActivate: [platformOnly] },
+      { path: 'platform/plans', loadComponent: () => import('./features/platform/platform-plans.component').then(m => m.PlatformPlansComponent), canActivate: [platformOnly] },
+      { path: 'platform/settings', loadComponent: () => import('./features/platform/platform-settings.component').then(m => m.PlatformSettingsComponent), canActivate: [platformOnly] },
+      { path: 'platform/tuition', loadComponent: () => import('./features/platform/platform-tuition.component').then(m => m.PlatformTuitionComponent), canActivate: [platformOnly] },
+      { path: 'settings/plan', loadComponent: () => import('./features/settings/my-plan.component').then(m => m.MyPlanComponent), canActivate: [schoolOnly, permissionGuard('settings:view')] },
+      { path: 'schools', redirectTo: '/platform/schools', pathMatch: 'full' },
+      { path: 'schools/pending', redirectTo: '/platform/schools?tab=pending', pathMatch: 'full' },
       { path: 'schools/new', loadComponent: () => import('./features/schools/school-form.component').then(m => m.SchoolFormComponent), canActivate: [roleGuard(UserRole.PLATFORM_ADMIN)] },
       { path: 'schools/:id', loadComponent: () => import('./features/schools/school-form.component').then(m => m.SchoolFormComponent), canActivate: [roleGuard(UserRole.PLATFORM_ADMIN)] },
       { path: 'users', loadComponent: () => import('./features/users/user-list.component').then(m => m.UserListComponent), canActivate: [permissionGuard('user:view')] },
@@ -57,9 +82,10 @@ export const routes: Routes = [
       { path: 'results/entry', loadComponent: () => import('./features/results/result-entry.component').then(m => m.ResultEntryComponent), canActivate: [permissionGuard('result:create')] },
       { path: 'results/report-card/:studentId', loadComponent: () => import('./features/results/report-card.component').then(m => m.ReportCardComponent), canActivate: [permissionGuard('result:view')] },
       { path: 'results/analytics', loadComponent: () => import('./features/results/result-analytics.component').then(m => m.ResultAnalyticsComponent), canActivate: [permissionGuard('result:view')] },
-      { path: 'fees', loadComponent: () => import('./features/fees/fee-list.component').then(m => m.FeeListComponent), canActivate: [permissionGuard('fee:view')] },
-      { path: 'fees/structures', loadComponent: () => import('./features/fees/fee-structure.component').then(m => m.FeeStructureComponent), canActivate: [permissionGuard('fee:view')] },
-      { path: 'fees/analytics', loadComponent: () => import('./features/fees/fee-analytics.component').then(m => m.FeeAnalyticsComponent), canActivate: [permissionGuard('fee:view')] },
+      { path: 'fees', loadComponent: () => import('./features/fees/fees-hub.component').then(m => m.FeesHubComponent), canActivate: [permissionGuard('fee:view')] },
+      { path: 'fees/structures', redirectTo: '/fees?tab=plans', pathMatch: 'full' },
+      { path: 'fees/adjustments', redirectTo: '/fees?tab=discounts', pathMatch: 'full' },
+      { path: 'fees/analytics', redirectTo: '/fees?tab=insights', pathMatch: 'full' },
       { path: 'transport', loadComponent: () => import('./features/transport/vehicle-list.component').then(m => m.VehicleListComponent), canActivate: [permissionGuard('transport:view')] },
       { path: 'transport/new', loadComponent: () => import('./features/transport/vehicle-form.component').then(m => m.VehicleFormComponent), canActivate: [permissionGuard('transport:create')] },
       { path: 'transport/tracking', loadComponent: () => import('./features/transport/gps-tracking.component').then(m => m.GpsTrackingComponent), canActivate: [permissionGuard('transport:view')] },
@@ -73,7 +99,7 @@ export const routes: Routes = [
       { path: 'events', loadComponent: () => import('./features/events/event-list.component').then(m => m.EventListComponent), canActivate: [permissionGuard('event:view')] },
       { path: 'reports', loadComponent: () => import('./features/reports/reports.component').then(m => m.ReportsComponent), canActivate: [permissionGuard('report:view')] },
       { path: 'activity-logs', loadComponent: () => import('./features/activity-logs/activity-logs.component').then(m => m.ActivityLogsComponent), canActivate: [permissionGuard('activity-log:view')] },
-      { path: 'subscriptions', loadComponent: () => import('./features/subscriptions/subscription-list.component').then(m => m.SubscriptionListComponent), canActivate: [roleGuard(UserRole.PLATFORM_ADMIN)] },
+      { path: 'subscriptions', redirectTo: '/platform/billing', pathMatch: 'full' },
       { path: 'roles', loadComponent: () => import('./features/settings/roles.component').then(m => m.RolesComponent), canActivate: [permissionGuard('role:view')] },
       { path: 'pending-students', loadComponent: () => import('./features/students/pending-students.component').then(m => m.PendingStudentsComponent), canActivate: [permissionGuard('student:approve')] },
       { path: 'pending-teachers', loadComponent: () => import('./features/teachers/pending-teachers.component').then(m => m.PendingTeachersComponent), canActivate: [permissionGuard('teacher:approve')] },
@@ -87,6 +113,6 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/access-denied.component').then(m => m.AccessDeniedComponent),
   },
   { path: 'guide', loadComponent: () => import('./features/guide/guided-tour.component').then(m => m.GuidedTourComponent) },
-  { path: '**', redirectTo: 'dashboard' }
+  { path: '**', redirectTo: '' }
 ];
 

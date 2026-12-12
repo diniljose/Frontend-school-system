@@ -528,7 +528,7 @@ td.empty-state { display: table-cell !important; color: var(--text-muted); text-
 .au-rise { animation: au-rise 0.45s var(--ease-out) both; }
 .au-stagger > * { animation: au-rise 0.45s var(--ease-out) both; }
 @for $i from 1 through 12 { .au-stagger > *:nth-child(#{$i}) { animation-delay: #{$i * 35}ms; } }
-.main-content > * { animation: au-fade 0.3s var(--ease-out) both; }
+.main-content > * { animation: au-fade 0.3s var(--ease-out) backwards; } /* "backwards", not "both": a finished animation must not trap pop-ups under the top bar */
 
 // ───────────────────────────── 12. UTILITIES ─────────────────────────────
 .text-gradient { background: var(--grad-brand-accent); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }

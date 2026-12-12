@@ -71,6 +71,7 @@ export class AuthService {
   }
 
   defaultRoute(): string {
+    if (this.userRole() === UserRole.PLATFORM_ADMIN) return '/platform';
     const firstVisibleItem = NAV_GROUPS
       .flatMap(group => group.items)
       .find(item => this.canViewMenuItem(item.permission));

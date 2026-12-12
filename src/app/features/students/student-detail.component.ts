@@ -1,6 +1,7 @@
+import { FeeActivityService } from '../../core/services/fee-activity.service';
 import { CurrencyService } from '../../core/services/currency.service';
 import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -13,10 +14,12 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 import { StudentPerformanceInsightsComponent } from './student-performance-insights.component';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { FeeAdjustment } from '../fees/fee-adjustment-form.component';
+import { StudentFeeAccountComponent } from '../fees/student-fee-account.component';
 @Component({
   selector: 'app-student-detail',
   standalone: true,
-  imports: [SchoolCurrencyPipe, IconComponent, 
+  imports: [SchoolCurrencyPipe, StudentFeeAccountComponent, IconComponent, 
     CommonModule,
     FormsModule,
     RouterLink,
@@ -323,32 +326,8 @@ import { IconComponent } from '../../shared/components/icon.component';
             }
             @case ('fees') {
               <div class="tab-panel">
-                <h3 class="panel-title">Fee Details</h3>
-                @if (loadingFees()) {
-                  <div class="loading-inline"><div class="loader-sm"></div></div>
-                } @else if (feeData().length > 0) {
-                  <div class="fee-summary">
-                    <div class="fee-stat"><span class="fee-val">{{ getTotalFeePaid() | schoolCurrency:'symbol':'1.0-0' }}</span><span class="fee-lbl">Paid</span></div>
-                    <div class="fee-stat danger"><span class="fee-val">{{ getTotalFeeDue() | schoolCurrency:'symbol':'1.0-0' }}</span><span class="fee-lbl">Due</span></div>
-                  </div>
-                  <div class="fee-list">
-                    @for (fee of feeData(); track fee._id) {
-                      <div class="fee-item">
-                        <div class="fee-info">
-                          <span class="fee-type">{{ fee.type }}</span>
-                          <span class="fee-status" [class]="'status-' + fee.status">{{ fee.status | titlecase }}</span>
-                        </div>
-                        <div class="fee-amounts">
-                          <span class="fee-amount">{{ fee.amount | schoolCurrency:'symbol':'1.0-0' }}</span>
-                          @if (fee.dueAmount > 0) {
-                            <button *appHasPermission="'fee:update'" class="pay-btn" (click)="openPaymentModal(fee)">Pay {{ fee.dueAmount | schoolCurrency:'symbol':'1.0-0' }}</button>
-                          }
-                        </div>
-                      </div>
-                    }
-                  </div>
-                } @else {
-                  <p class="tab-empty">No fee records found.</p>
+                @if (student()?._id) {
+                  <app-student-fee-account [studentId]="student()!._id" [showHeader]="false" />
                 }
               </div>
             }
@@ -425,6 +404,22 @@ import { IconComponent } from '../../shared/components/icon.component';
     }
   `,
   styles: [`
+    .special { padding: 14px 16px; margin-bottom: 18px; border-radius: var(--radius-lg); border: 1px dashed var(--border-strong); }
+    .special-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
+    .special-head .panel-title { margin: 0; } .special-head small { color: var(--text-muted); font-size: 12px; }
+    .adj-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-light); }
+    .adj-main { flex: 1; display: flex; flex-direction: column; } .adj-main small { color: var(--text-muted); font-size: 12px; }
+    .adj-tag { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .adj-tag.t-discount { background: var(--brand-soft); color: var(--brand); }
+    .adj-tag.t-waiver { background: color-mix(in srgb, var(--success-base) 14%, transparent); color: var(--success-base); }
+    .adj-tag.t-extra { background: color-mix(in srgb, var(--warning-base) 16%, transparent); color: color-mix(in srgb, var(--warning-base) 80%, var(--text-primary)); }
+    .adj-add { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: var(--radius-md); border: 1px solid var(--border-color);
+      background: var(--bg-surface-solid); color: var(--text-primary); font-weight: 600; font-size: 13px; cursor: pointer; }
+    .adj-add:hover { border-color: var(--brand); color: var(--brand); }
+    .adj-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--radius-sm); border: 0; background: none; color: var(--text-muted); cursor: pointer; }
+    .adj-icon:hover { background: var(--bg-muted); color: var(--text-primary); }
+    .adj-empty { margin: 4px 0 0; color: var(--text-muted); font-size: 13px; }
+    .fee-adj { display: inline-block; margin-left: 6px; font-size: 11px; color: var(--text-muted); }
     /* ===== CSS Variables (from global theme) ===== */
     :host {
       --accent: var(--primary, #2563eb);
@@ -736,6 +731,8 @@ export class StudentDetailComponent implements OnInit {
   private api = inject(ApiService);
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
+  private activity = inject(FeeActivityService);
+  private undoWatch = this.activity.watchUndo(() => this.refreshAfterAdj());
 
   loading = signal(true);
   student = signal<Student | null>(null);
@@ -787,7 +784,48 @@ export class StudentDetailComponent implements OnInit {
     this.loadStudentFees(id);
   }
 
+  // ── Special fees (discounts / waivers / extra charges) ──
+  readonly adjRows = signal<FeeAdjustment[]>([]);
+  readonly adjYears = signal<any[]>([]);
+  readonly adjFormOpen = signal(false);
+  readonly adjEditing = signal<FeeAdjustment | null>(null);
+  readonly adjStudent = computed(() => {
+    const st: any = this.student();
+    return st ? { _id: st._id, name: `${st.firstName || ''} ${st.lastName || ''}`.trim() } : null;
+  });
+
+  loadAdjustments(studentId: string): void {
+    if (!this.adjYears().length) {
+      this.api.get<any>('/academic-years').subscribe({ next: (r: any) => { const d = r?.data?.data ?? r?.data ?? r; this.adjYears.set(Array.isArray(d) ? d : []); } });
+    }
+    this.api.get<any>('/fee-adjustments', { student: studentId, status: 'active', limit: 50 }).subscribe({
+      next: (r: any) => { const d = r?.data ?? r; this.adjRows.set(Array.isArray(d?.data) ? d.data : []); },
+      error: () => this.adjRows.set([]),
+    });
+  }
+  openAdjForm(a: FeeAdjustment | null): void { this.adjEditing.set(a); this.adjFormOpen.set(true); }
+  refreshAfterAdj(): void {
+    const st: any = this.student();
+    if (st?._id) { this.loadAdjustments(st._id); this.loadStudentFees(st._id); }
+  }
+  stopAdj(a: FeeAdjustment): void {
+    this.api.delete<any>(`/fee-adjustments/${a._id}`).subscribe({
+      next: (res: any) => { this.activity.done(`Stopped “${a.label}”`, 'Unpaid bills were updated', res?.data ?? res); this.refreshAfterAdj(); },
+      error: (err) => this.toast.error(err?.error?.message || 'Could not stop it'),
+    });
+  }
+  adjValue(a: FeeAdjustment): string {
+    if (a.kind === 'waiver') return 'pays nothing';
+    const v = a.valueType === 'percent' ? `${a.value}%` : this.currency.format(a.value);
+    return a.kind === 'extra' ? `+${v}` : `−${v}`;
+  }
+  adjWhen(a: FeeAdjustment): string {
+    const f = (d: any) => new Date(d).toLocaleString(undefined, { month: 'short', year: 'numeric' });
+    return a.repeat === 'once' ? `next bill only` : `from ${f(a.startDate)}${a.endDate ? ' to ' + f(a.endDate) : ''}`;
+  }
+
   loadStudentFees(studentId: string): void {
+    this.loadAdjustments(studentId);
     this.loadingFees.set(true);
     this.api.get<any>(`/fees`, { studentId, limit: 50 }).subscribe({
       next: (res) => {
@@ -796,12 +834,13 @@ export class StudentDetailComponent implements OnInit {
         const transformedFees = fees.map((fee: any) => ({
           _id: fee._id,
           type: fee.periodLabel || `${this.getMonthName(fee.month)} ${fee.year}` || 'Monthly Fee',
-          amount: fee.totalAmount || 0,
+          amount: fee.netAmount ?? fee.totalAmount ?? 0,
           paidAmount: fee.paidAmount || 0,
           dueAmount: fee.dueAmount || fee.balanceAmount || 0,
           dueDate: fee.dueDate,
           status: fee.status || 'pending',
           components: fee.feeComponents || [],
+          adjustments: fee.adjustments || [],
         }));
         this.feeData.set(transformedFees);
         this.loadingFees.set(false);
@@ -1158,9 +1197,9 @@ export class StudentDetailComponent implements OnInit {
       transactionId: this.paymentForm.transactionId || undefined,
       remarks: this.paymentForm.remarks || undefined,
     }).subscribe({
-      next: () => {
+      next: (res: any) => {
         this.processingPayment.set(false);
-        this.toast.success(`Payment of ${this.currency.format(Number(this.paymentForm.amount) || 0)} recorded successfully`);
+        this.activity.done(`Payment of ${this.currency.format(Number(this.paymentForm.amount) || 0)} recorded`, undefined, res?.data ?? res);
         this.closePaymentModal();
         const studentId = this.student()?._id;
         if (studentId) this.loadStudentFees(studentId);

@@ -6,11 +6,14 @@ import { filter } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { CommandPaletteService } from '../../core/services/command-palette.service';
-import { NAV_GROUPS, NavGroup, MenuItem } from '../../core/constants';
+import { NAV_GROUPS, PLATFORM_NAV_GROUPS, NavGroup, MenuItem } from '../../core/constants';
+import { PlatformPlanService } from '../../core/services/platform-plan.service';
+import { UserRole } from '../../core/models';
 import { QUICK_ACTIONS, QuickAction } from '../../core/constants/quick-actions';
 import { IconComponent } from '../components/icon.component';
+import { NotificationInboxService, InboxItem } from '../../core/services/notification-inbox.service';
 
-const ALL_ROUTES = NAV_GROUPS.flatMap(g => g.items.map(i => i.route));
+const ALL_ROUTES = [...NAV_GROUPS, ...PLATFORM_NAV_GROUPS].flatMap(g => g.items.map(i => i.route));
 
 @Component({
   selector: 'app-main-layout',
@@ -161,10 +164,41 @@ const ALL_ROUTES = NAV_GROUPS.flatMap(g => g.items.map(i => i.route));
             }
           </div>
 
-          @if (auth.hasPermission('notification:view')) {
-            <a class="icon-btn" routerLink="/notifications" aria-label="Notifications" title="Notifications">
-              <app-icon name="bell" />
-            </a>
+          @if (plan.trialDaysLeft() !== null && plan.trialDaysLeft() !== undefined) {
+            <a class="trial-chip" routerLink="/settings/plan" [title]="'Free trial ends in ' + plan.trialDaysLeft() + ' days'"><app-icon name="sparkles" [size]="14" /> Trial · {{ plan.trialDaysLeft() }}d left</a>
+          }
+          @if (plan.myPlan()?.status === 'trial_ended') {
+            <a class="trial-chip late" routerLink="/settings/plan"><app-icon name="clock" [size]="14" /> Trial ended</a>
+          }
+          @if (plan.myPlan()?.status === 'past_due') {
+            <a class="trial-chip late" routerLink="/settings/plan"><app-icon name="alert" [size]="14" /> Payment late</a>
+          }
+          @if (!isPlatform() && auth.hasPermission('notification:view') && plan.routeAllowed('/notifications')) {
+            <div class="drop">
+              <button class="icon-btn bell" (click)="openBell($event)" [attr.aria-label]="inbox.unread() ? inbox.unread() + ' unread notifications' : 'Notifications'" title="Notifications">
+                <app-icon name="bell" />
+                @if (inbox.unread()) { <span class="bell-badge">{{ inbox.unread() > 99 ? '99+' : inbox.unread() }}</span> }
+              </button>
+              @if (menu() === 'bell') {
+                <div class="pop pop-bell" (click)="$event.stopPropagation()">
+                  <div class="bell-head">
+                    <strong>Notifications</strong>
+                    @if (inbox.unread()) { <button class="bell-link" (click)="bellMarkAll()">Mark all read</button> }
+                  </div>
+                  <div class="bell-list">
+                    @for (n of bellItems(); track n._id) {
+                      <button class="bell-item" [class.unread]="!n.isRead" (click)="bellOpen(n)">
+                        <span class="bell-dot"></span>
+                        <span class="bell-txt"><strong>{{ n.title }}</strong><small>{{ n.message }}</small><em>{{ n.senderName || 'School' }} · {{ n.sentAt | date:'d MMM, h:mm a' }}</em></span>
+                      </button>
+                    } @empty {
+                      <div class="bell-empty"><app-icon name="bell" [size]="22" />{{ bellLoading() ? 'Loading…' : 'No messages yet' }}</div>
+                    }
+                  </div>
+                  <a class="bell-all" routerLink="/notifications" (click)="menu.set(null)">See all messages <app-icon name="arrow-right" [size]="14" /></a>
+                </div>
+              }
+            </div>
           }
 
           <div class="drop">
@@ -335,6 +369,27 @@ const ALL_ROUTES = NAV_GROUPS.flatMap(g => g.items.map(i => i.route));
     :host-context(:root:not(.dark)) .pop { background: rgb(255 255 255 / .97); }
     .pop-up { bottom: calc(100% + 8px); left: 0; right: 0; transform-origin: bottom left; }
     .pop-user, .pop-sm, .pop-create { top: calc(100% + 8px); right: 0; }
+    .trial-chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 750; text-decoration: none; white-space: nowrap; background: var(--brand-soft); color: var(--brand); }
+    .trial-chip.late { background: color-mix(in srgb, var(--danger-base) 12%, transparent); color: var(--danger-base); }
+    @media (max-width: 700px) { .trial-chip { display: none; } }
+    .bell { position: relative; }
+    .bell-badge { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger-base); color: #fff; font-size: 10px; font-weight: 800; display: grid; place-items: center; border: 2px solid var(--bg-surface-solid); line-height: 1; }
+    .pop-bell { top: calc(100% + 8px); right: -40px; width: min(380px, 92vw); padding: 0; overflow: hidden; }
+    .bell-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px 8px; }
+    .bell-link { border: 0; background: none; color: var(--brand); font-weight: 700; font-size: 12px; cursor: pointer; }
+    .bell-list { max-height: 380px; overflow-y: auto; }
+    .bell-item { width: 100%; display: flex; gap: 10px; padding: 10px 14px; border: 0; border-top: 1px solid var(--border-light); background: none; cursor: pointer; text-align: left; color: inherit; }
+    .bell-item:hover { background: var(--bg-surface-hover); }
+    .bell-item.unread { background: var(--brand-softer); }
+    .bell-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; background: transparent; }
+    .bell-item.unread .bell-dot { background: var(--brand); }
+    .bell-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .bell-txt strong { font-size: 13.5px; } .bell-item.unread strong { font-weight: 800; }
+    .bell-txt small { font-size: 12.5px; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .bell-txt em { font-style: normal; font-size: 11px; color: var(--text-muted); }
+    .bell-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 26px; color: var(--text-muted); font-size: 13px; border-top: 1px solid var(--border-light); }
+    .bell-all { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 11px; border-top: 1px solid var(--border-light); color: var(--brand); font-weight: 700; font-size: 13px; text-decoration: none; }
+    .bell-all:hover { background: var(--bg-surface-hover); }
     .pop-sm { min-width: 180px; }
     .pop-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); padding: 8px 10px 6px; }
     .pop-item {
@@ -430,6 +485,9 @@ const ALL_ROUTES = NAV_GROUPS.flatMap(g => g.items.map(i => i.route));
 })
 export class MainLayoutComponent implements OnInit {
   auth = inject(AuthService);
+  readonly inbox = inject(NotificationInboxService);
+  readonly bellItems = signal<InboxItem[]>([]);
+  readonly bellLoading = signal(false);
   theme = inject(ThemeService);
   palette = inject(CommandPaletteService);
   private router = inject(Router);
@@ -449,15 +507,20 @@ export class MainLayoutComponent implements OnInit {
   readonly brand = this.theme.effective;
 
   /** Groups with only the items this person may see and the school hasn't hidden. */
+  readonly isPlatform = computed(() => this.auth.userRole() === UserRole.PLATFORM_ADMIN);
+  readonly plan = inject(PlatformPlanService);
+
   readonly groups = computed<NavGroup[]>(() => {
     this.theme.hiddenModules();
+    if (this.isPlatform()) return PLATFORM_NAV_GROUPS;
+    this.plan.enabled();
     return NAV_GROUPS
       .filter(g => !g.permission || this.auth.canViewMenuItem(g.permission))
-      .map(g => ({ ...g, items: g.items.filter(i => this.auth.canViewMenuItem(i.permission) && this.theme.isModuleVisible(i.route)) }))
+      .map(g => ({ ...g, items: g.items.filter(i => this.auth.canViewMenuItem(i.permission) && this.theme.isModuleVisible(i.route) && this.plan.routeAllowed(i.route)) }))
       .filter(g => g.items.length > 0);
   });
 
-  private allowed = (a: QuickAction) => this.auth.hasPermission(a.permission) && this.theme.isModuleVisible(a.route);
+  private allowed = (a: QuickAction) => !this.isPlatform() && this.auth.hasPermission(a.permission) && this.theme.isModuleVisible(a.route) && this.plan.routeAllowed(a.route);
   readonly createActions = computed(() => QUICK_ACTIONS.filter(a => a.creates && this.allowed(a)));
   readonly bottomActions = computed(() => {
     const chosen = this.brand().quickActions
@@ -469,7 +532,7 @@ export class MainLayoutComponent implements OnInit {
   private currentItem = computed<{ group: NavGroup; item: MenuItem } | null>(() => {
     const url = this.url().split('?')[0];
     let best: { group: NavGroup; item: MenuItem } | null = null;
-    for (const group of NAV_GROUPS) {
+    for (const group of this.isPlatform() ? PLATFORM_NAV_GROUPS : NAV_GROUPS) {
       for (const item of group.items) {
         if (url === item.route || url.startsWith(item.route + '/')) {
           if (!best || item.route.length > best.item.route.length) best = { group, item };
@@ -487,12 +550,28 @@ export class MainLayoutComponent implements OnInit {
       this.url.set(this.router.url);
       this.menu.set(null);
       this.expandActiveGroup();
+      this.checkModule();
     });
     this.expandActiveGroup();
   }
 
   ngOnInit(): void {
     this.theme.loadFromServer();
+    if (this.isPlatform()) { this.plan.clear(); return; }
+    this.plan.ensureLoaded().subscribe(() => {
+      this.checkModule();
+      // the bell only polls when messages are part of the school's plan
+      if (this.auth.hasPermission('notification:view') && this.plan.has('notifications')) this.inbox.start();
+    });
+  }
+
+  /** A school that opens a screen its plan doesn't include goes to "Plan & billing". */
+  private checkModule(): void {
+    if (this.isPlatform()) return;
+    const url = this.router.url.split('?')[0].split('#')[0];
+    if (!this.plan.routeAllowed(url)) {
+      this.router.navigate(['/settings/plan'], { queryParams: { locked: this.plan.moduleForRoute(url) } });
+    }
   }
 
   @HostListener('document:click')
@@ -500,6 +579,23 @@ export class MainLayoutComponent implements OnInit {
 
   @HostListener('document:keydown.escape')
   onEscape(): void { this.menu.set(null); this.mobileOpen.set(false); }
+
+  openBell(e: Event): void {
+    this.toggleMenu('bell', e);
+    if (this.menu() !== 'bell') return;
+    this.bellLoading.set(true);
+    this.inbox.list({ limit: 8 }).subscribe({ next: r => { this.bellItems.set(r.data); this.bellLoading.set(false); }, error: () => this.bellLoading.set(false) });
+  }
+
+  bellOpen(n: InboxItem): void {
+    if (!n.isRead) { this.inbox.markRead(n._id); this.bellItems.update(l => l.map(x => (x._id === n._id ? { ...x, isRead: true } : x))); }
+    this.menu.set(null);
+    this.router.navigate(['/notifications']);
+  }
+
+  bellMarkAll(): void {
+    this.inbox.markAllRead().subscribe(() => this.bellItems.update(l => l.map(x => ({ ...x, isRead: true }))));
+  }
 
   toggleMenu(name: string, e: Event): void {
     e.stopPropagation();

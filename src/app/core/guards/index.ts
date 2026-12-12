@@ -2,6 +2,8 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { UserRole } from '../models';
+import { PlatformPlanService } from '../services/platform-plan.service';
+import { map } from 'rxjs';
 
 export const authGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
@@ -36,3 +38,14 @@ export function permissionGuard(...permissions: string[]): CanActivateFn {
     return router.createUrlTree(['/access-denied']);
   };
 }
+
+/** Stops a school from opening a screen that is not in its plan (sends it to Plan & billing). */
+export const moduleGuard: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const plans = inject(PlatformPlanService);
+  if (!auth.isAuthenticated() || auth.userRole() === UserRole.PLATFORM_ADMIN) return true;
+  const url = state.url.split('?')[0].split('#')[0];
+  const check = () => plans.routeAllowed(url) ? true : router.createUrlTree(['/settings/plan'], { queryParams: { locked: plans.moduleForRoute(url) } });
+  return plans.ensureLoaded().pipe(map(check));
+};

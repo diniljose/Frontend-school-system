@@ -4,8 +4,17 @@ import { catchError, throwError, switchMap } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
 
+/** Tuition marketplace calls use the tuition login, not the school one (except admin moderation). */
+const isTuition = (url: string) => url.includes('/tuition/') && !url.includes('/tuition/admin');
+
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
+  if (isTuition(req.url)) {
+    let tt: string | null = null;
+    try { tt = localStorage.getItem('tuitionToken'); } catch { /* ignore */ }
+    return next(tt && !req.url.includes('/tuition/auth/') ? req.clone({ setHeaders: { Authorization: `Bearer ${tt}` } }) : req);
+  }
+  if (req.url.includes('/public/platform')) return next(req);
   const token = auth.getToken();
 
   let authReq = req;
@@ -24,6 +33,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
+      // a module that is not in the school's plan: screens show their own message
+      if (error.status === 403 && error.error?.code === 'MODULE_DISABLED') return throwError(() => error);
+      if (isTuition(req.url)) {
+        if (error.status === 401 && !req.url.includes('/tuition/auth/')) {
+          try { localStorage.removeItem('tuitionToken'); localStorage.removeItem('tuitionAccount'); } catch { /* ignore */ }
+        }
+        return throwError(() => error);
+      }
       if (error.status === 401 && !req.url.includes('/auth/')) {
         auth.logout();
         toast.error('Session Expired', 'Please login again');

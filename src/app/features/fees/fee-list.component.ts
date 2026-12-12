@@ -1,6 +1,7 @@
+import { FeeActivityService } from '../../core/services/fee-activity.service';
 import { CurrencyService } from '../../core/services/currency.service';
 import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
-import { Component, inject, OnInit, signal, computed } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -12,11 +13,13 @@ import { Fee, FeeStatus, ClassModel, UserRole } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { BillChangeComponent, BillChangeMode } from './bill-change.component';
 @Component({
   selector: 'app-fee-list',
   standalone: true,
-  imports: [SchoolCurrencyPipe, IconComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [SchoolCurrencyPipe, IconComponent, BillChangeComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
+    @if (!embedded) {
     <div class="page-header">
       <div>
         <h1>{{ isStudentView() ? 'My Fees' : ('nav.fees' | translate) }}</h1>
@@ -24,11 +27,13 @@ import { IconComponent } from '../../shared/components/icon.component';
       </div>
       @if (!isStudentView()) {
         <div class="header-actions">
-          <a routerLink="/fees/structures" class="btn btn-secondary"><app-icon name="attendance" [size]="16" /> Fee Structures</a>
+          <a routerLink="/fees/structures" class="btn btn-secondary"><app-icon name="attendance" [size]="16" /> Fee Plans</a>
+          <a routerLink="/fees/adjustments" class="btn btn-secondary"><app-icon name="tag" [size]="16" /> Discounts & waivers</a>
           <a routerLink="/fees/analytics" class="btn btn-secondary"><app-icon name="results" [size]="16" /> Analytics</a>
         </div>
       }
     </div>
+    }
 
     <!-- Summary Cards -->
     <div class="summary-grid">
@@ -149,14 +154,21 @@ import { IconComponent } from '../../shared/components/icon.component';
                   </td>
                   <td data-label="Student">
                     <div class="student-info">
-                      <span class="student-name">{{ getStudentName(fee) }}</span>
+                      @if (embedded && !isStudentView()) {
+                        <button class="student-name as-link" (click)="openStudent.emit(studentIdOf(fee))" title="Open fee account">{{ getStudentName(fee) }}</button>
+                      } @else { <span class="student-name">{{ getStudentName(fee) }}</span> }
                       <span class="student-id">{{ getStudentAdmissionNo(fee) }}</span>
                     </div>
                   </td>
                   <td data-label="Class">{{ getClassName(fee) }}{{ getSectionName(fee) ? ' - ' + getSectionName(fee) : '' }}</td>
                 }
                 <td data-label="Period">{{ fee.periodLabel || (fee.month + '/' + fee.year) }}</td>
-                <td data-label="Total" class="text-right">{{ fee.totalAmount | schoolCurrency }}</td>
+                <td data-label="Total" class="text-right">
+                  {{ netOf(fee) | schoolCurrency }}
+                  @if (netOf(fee) !== fee.totalAmount) {
+                    <small class="was" [title]="adjustText(fee)">{{ fee.totalAmount | schoolCurrency }}</small>
+                  }
+                </td>
                 <td data-label="Paid" class="text-right text-success">{{ fee.paidAmount | schoolCurrency }}</td>
                 <td data-label="Due" class="text-right text-danger">{{ getDueAmount(fee) | schoolCurrency }}</td>
                 <td data-label="Status">
@@ -164,10 +176,11 @@ import { IconComponent } from '../../shared/components/icon.component';
                 </td>
                 <td data-label="Actions" class="action-btns">
                   @if (!isStudentView() && fee.status !== 'paid' && fee.status !== 'waived') {
-                    <button *appHasPermission="'fee:update'" class="btn btn-primary btn-sm" (click)="openPaymentModal(fee)">Pay</button>
-                    <button *appHasPermission="'fee:update'" class="btn btn-secondary btn-sm" (click)="markAsPaid(fee)" title="Mark as Paid">✓</button>
+                    <button *appHasPermission="'fee:update'" class="btn btn-primary btn-sm" (click)="pay(fee)">Pay</button>
+                    <button *appHasPermission="'fee:update'" class="btn btn-secondary btn-sm" (click)="markAsPaid(fee)" title="Mark as paid"><app-icon name="check" [size]="15" /></button>
+                    <button *appHasPermission="'fee:update'" class="btn btn-ghost btn-sm" (click)="openChange(fee, 'discount')" title="Discount, fine or waive this bill"><app-icon name="tag" [size]="15" /></button>
                   }
-                  <button class="btn btn-ghost btn-sm" (click)="viewDetails(fee)" title="Details">👁</button>
+                  <button class="btn btn-ghost btn-sm" (click)="viewDetails(fee)" title="Details"><app-icon name="eye" [size]="15" /></button>
                 </td>
               </tr>
             } @empty { <tr><td [attr.colspan]="isStudentView() ? 6 : 9" class="empty-state">No fee records found</td></tr> }
@@ -185,6 +198,10 @@ import { IconComponent } from '../../shared/components/icon.component';
       }
     </div>
 
+    @if (changeFee(); as cf) {
+      <app-bill-change [fee]="cf" [studentName]="getStudentName(cf)" [mode]="changeMode()" (closed)="changeFee.set(null)" (done)="load()" />
+    }
+
     <!-- Payment Modal -->
     @if (showPaymentModal()) {
       <div class="modal-backdrop" (click)="closePaymentModal()">
@@ -196,7 +213,7 @@ import { IconComponent } from '../../shared/components/icon.component';
           <div class="payment-summary">
             <div class="payment-row"><span>Student:</span><strong>{{ getStudentName(selectedFee()!) }}</strong></div>
             <div class="payment-row"><span>Period:</span><strong>{{ selectedFee()?.periodLabel }}</strong></div>
-            <div class="payment-row"><span>Total Amount:</span><strong>{{ selectedFee()?.totalAmount | schoolCurrency }}</strong></div>
+            <div class="payment-row"><span>To pay:</span><strong>{{ netOf(selectedFee()) | schoolCurrency }}</strong></div>
             <div class="payment-row"><span>Already Paid:</span><strong class="text-success">{{ selectedFee()?.paidAmount | schoolCurrency }}</strong></div>
             <div class="payment-row highlight"><span>Due Amount:</span><strong class="text-danger">{{ getDueAmount(selectedFee()) | schoolCurrency }}</strong></div>
           </div>
@@ -271,7 +288,17 @@ import { IconComponent } from '../../shared/components/icon.component';
                 }
               </tbody>
               <tfoot>
-                <tr><td><strong>Total</strong></td><td class="text-right"><strong>{{ detailsFee()!.totalAmount | schoolCurrency }}</strong></td></tr>
+                <tr><td>Total</td><td class="text-right">{{ detailsFee()!.totalAmount | schoolCurrency }}</td></tr>
+                @for (a of $any(detailsFee())!.adjustments || []; track $index) {
+                  @if (a.kind !== 'extra') {
+                    <tr class="adj"><td>{{ a.label }} <small>({{ a.kind === 'waiver' ? 'waiver' : 'discount' }})</small></td><td class="text-right">− {{ a.amount | schoolCurrency }}</td></tr>
+                  }
+                }
+                @for (c of $any(detailsFee())!.changeLog || []; track $index) {
+                  <tr class="adj"><td>{{ c.reason || c.type }} <small>({{ c.type === 'fine' ? 'fine' : c.type === 'waive' ? 'waived' : 'discount' }} · {{ c.at | date:'mediumDate' }})</small></td>
+                    <td class="text-right">{{ c.type === 'fine' ? '+' : '−' }} {{ c.amount | schoolCurrency }}</td></tr>
+                }
+                <tr><td><strong>To pay</strong></td><td class="text-right"><strong>{{ netOf(detailsFee()!) | schoolCurrency }}</strong></td></tr>
               </tfoot>
             </table>
             
@@ -297,7 +324,10 @@ import { IconComponent } from '../../shared/components/icon.component';
     }
   `,
   styles: [`
-    .header-actions { display: flex; gap: var(--space-3); }
+    .header-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+    .was { display: block; font-size: 11.5px; color: var(--text-muted); text-decoration: line-through; }
+    tr.adj td { font-size: 12.5px; color: var(--text-secondary); }
+    tr.adj small { color: var(--text-muted); }
     
     .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-4); }
     .summary-card { display: flex; align-items: center; gap: var(--space-4); background: var(--bg-card); border-radius: var(--radius-lg); padding: var(--space-4); border: 1px solid var(--border-color); }
@@ -317,6 +347,8 @@ import { IconComponent } from '../../shared/components/icon.component';
     .check-col { width: 40px; text-align: center; }
     .student-info { display: flex; flex-direction: column; }
     .student-name { font-weight: 500; }
+    .as-link { border: 0; background: none; padding: 0; color: var(--brand); font-weight: 600; cursor: pointer; text-align: left; }
+    .as-link:hover { text-decoration: underline; }
     .student-id { font-size: var(--text-xs); color: var(--text-secondary); }
     .text-right { text-align: right; }
     .text-success { color: #22c55e; }
@@ -358,9 +390,20 @@ import { IconComponent } from '../../shared/components/icon.component';
   `]
 })
 export class FeeListComponent implements OnInit {
+  /** Inside the Fees hub: no page title; student names open their fee account */
+  @Input() embedded = false;
+  @Output() openStudent = new EventEmitter<string>();
+  /** Inside the Fees hub, paying happens in the student's fee account (one place, with receipt). */
+  pay(fee: Fee): void {
+    if (this.embedded && !this.isStudentView()) this.openStudent.emit(this.studentIdOf(fee));
+    else this.openPaymentModal(fee);
+  }
+  studentIdOf(fee: any): string { return typeof fee?.student === 'string' ? fee.student : fee?.student?._id; }
   readonly currency = inject(CurrencyService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private activity = inject(FeeActivityService);
+  private undoWatch = this.activity.watchUndo(() => this.load());
   private auth = inject(AuthService);
 
   loading = signal(true);
@@ -381,6 +424,16 @@ export class FeeListComponent implements OnInit {
   
   selectedFeeIds = signal<Set<string>>(new Set());
   
+  readonly changeFee = signal<Fee | null>(null);
+  readonly changeMode = signal<BillChangeMode>('discount');
+  openChange(fee: Fee, mode: BillChangeMode): void { this.changeMode.set(mode); this.changeFee.set(fee); }
+  /** What the student actually pays (after discounts, waivers and fines) */
+  netOf(fee: any): number { return Number(fee?.netAmount ?? fee?.totalAmount) || 0; }
+  adjustText(fee: any): string {
+    const parts = [...(fee?.adjustments || []).map((a: any) => a.label), ...(fee?.changeLog || []).map((c: any) => c.reason || c.type)];
+    return parts.length ? 'Includes: ' + parts.join(', ') : '';
+  }
+
   showPaymentModal = signal(false);
   selectedFee = signal<Fee | null>(null);
   paymentSaving = signal(false);
@@ -453,11 +506,13 @@ export class FeeListComponent implements OnInit {
       
       this.api.get<any>('/fees', params).subscribe({
         next: (res) => {
-          const data = res.data?.items || res.data || [];
-          this.fees.set(data);
+          const data = res.data?.items || res.data?.data || res.data || [];
+          this.fees.set(Array.isArray(data) ? data : []);
           this.totalPages.set(res.data?.totalPages || 1);
           this.loading.set(false);
-          this.calculateSummary(data);
+          // totals for everything matching the filters, not just this page
+          if (res.data?.summary) this.summary.set(res.data.summary);
+          else this.calculateSummary(Array.isArray(data) ? data : []);
           this.selectedFeeIds.set(new Set());
         },
         error: () => this.loading.set(false),
@@ -468,7 +523,7 @@ export class FeeListComponent implements OnInit {
   calculateSummary(fees: Fee[]): void {
     let pending = 0, collected = 0, overdue = 0, total = 0;
     fees.forEach(f => {
-      total += f.totalAmount || 0;
+      total += this.netOf(f);
       collected += f.paidAmount || 0;
       if (f.status === 'overdue') overdue += this.getDueAmount(f);
       else if (f.status === 'pending' || f.status === 'partial') pending += this.getDueAmount(f);
@@ -549,7 +604,8 @@ export class FeeListComponent implements OnInit {
     this.api.post('/fees/bulk-mark-paid', { feeIds: ids }).subscribe({
       next: (res: any) => {
         const data = res.data || res;
-        this.toast.success(`Marked ${data.success} fees as paid`);
+        this.activity.done(`Marked ${data.success} bill${data.success === 1 ? '' : 's'} as paid`, data.failed ? `${data.failed} could not be marked` : 'Changed your mind? Press Undo.', data);
+        this.selectedFeeIds.set(new Set());
         this.load();
       },
       error: (err) => this.toast.error(err?.error?.message || 'Failed to mark fees as paid'),
@@ -558,8 +614,8 @@ export class FeeListComponent implements OnInit {
 
   markAsPaid(fee: Fee): void {
     this.api.post(`/fees/${fee._id}/mark-paid`, {}).subscribe({
-      next: () => {
-        this.toast.success('Fee marked as paid');
+      next: (res: any) => {
+        this.activity.done('Bill marked as paid', `${this.getStudentName(fee)} · ${fee.periodLabel || ''}`, res?.data ?? res);
         this.load();
       },
       error: (err) => this.toast.error(err?.error?.message || 'Failed to mark fee as paid'),
@@ -610,7 +666,7 @@ export class FeeListComponent implements OnInit {
   // Payment Modal
   openPaymentModal(fee: Fee): void {
     this.selectedFee.set(fee);
-    this.payment = { amount: this.getDueAmount(fee), method: '', transactionId: '', remarks: '' };
+    this.payment = { amount: this.getDueAmount(fee), method: 'cash', transactionId: '', remarks: '' };
     this.showPaymentModal.set(true);
   }
 
@@ -633,8 +689,8 @@ export class FeeListComponent implements OnInit {
     }
     this.paymentSaving.set(true);
     this.api.post(`/fees/${fee._id}/payment`, this.payment).subscribe({
-      next: () => {
-        this.toast.success('Payment recorded successfully');
+      next: (res: any) => {
+        this.activity.done('Payment recorded', (res?.data ?? res)?.receiptNumber ? `Receipt ${(res?.data ?? res).receiptNumber}` : undefined, res?.data ?? res);
         this.closePaymentModal();
         this.paymentSaving.set(false);
         this.load();

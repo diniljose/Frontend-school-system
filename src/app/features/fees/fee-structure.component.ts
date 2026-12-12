@@ -1,7 +1,8 @@
-import { Component, inject, OnInit, signal, ChangeDetectorRef } from '@angular/core';
+import { FeeActivityService } from '../../core/services/fee-activity.service';
+import { Component, inject, OnInit, signal, ChangeDetectorRef, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { RouterLink, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -38,13 +39,17 @@ interface FeeStructurePreview {
   standalone: true,
   imports: [IconComponent, SchoolCurrencyPipe, FeePlanWizardComponent, FeeQuickToolsComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
-    <div class="page-header">
+    <div class="page-header" [class.embedded-bar]="embedded">
+      @if (!embedded) {
       <div>
         <h1>Fee Plans</h1>
         <p>Set fees once for many classes. Students are charged automatically.</p>
       </div>
+      } @else {
+        <p class="embedded-hint">One plan per class tells the system what to charge. Bills are created for every student automatically.</p>
+      }
       <div class="header-actions">
-        <button *appHasPermission="'fee:create'" class="btn btn-secondary" (click)="copyOpen.set(true)" [disabled]="!structures().length">
+        <button *appHasPermission="'fee:create'" class="btn btn-secondary" (click)="copyOpen.set(true)" [disabled]="!allStructures().length">
           <app-icon name="copy" [size]="16" /> Copy to new year
         </button>
         <button *appHasPermission="'fee:create'" class="btn btn-primary" (click)="openWizard()">
@@ -64,13 +69,13 @@ interface FeeStructurePreview {
     <!-- Filters -->
     <div class="card filter-card">
       <div class="filters">
-        <select class="form-select" [(ngModel)]="filterAcademicYear" (change)="load()">
+        <select class="form-select" [(ngModel)]="filterAcademicYear" (change)="refilter()">
           <option value="">All Academic Years</option>
           @for (ay of academicYearsList; track $index) {
             <option [value]="ay._id">{{ ay.name }}</option>
           }
         </select>
-        <select class="form-select" [(ngModel)]="filterClass" (change)="load()">
+        <select class="form-select" [(ngModel)]="filterClass" (change)="refilter()">
           <option value="">All Classes</option>
           @for (cls of classesList; track $index) {
             <option [value]="cls._id">{{ cls.name }}</option>
@@ -156,11 +161,11 @@ interface FeeStructurePreview {
     </div>
 
     @if (wizardOpen()) {
-      <app-fee-plan-wizard [classes]="classesList" [academicYears]="academicYearsList" [structures]="structures()"
-        [prefill]="wizardPrefill()" [preselect]="wizardPreselect()" (closed)="wizardOpen.set(false)" (saved)="load()" />
+      <app-fee-plan-wizard [classes]="classesList" [academicYears]="academicYearsList" [structures]="allStructures()"
+        [prefill]="wizardPrefill()" [preselect]="wizardPreselect()" (wantDiscount)="goDiscounts()" (closed)="wizardOpen.set(false)" (saved)="load()" />
     }
     @if (copyOpen()) {
-      <app-fee-quick-tools [academicYears]="academicYearsList" [structures]="structures()"
+      <app-fee-quick-tools [academicYears]="academicYearsList" [structures]="allStructures()"
         (closed)="copyOpen.set(false)" (done)="load()" />
     }
 
@@ -407,6 +412,8 @@ interface FeeStructurePreview {
 
   `,
   styles: [`
+    .embedded-bar { align-items: center; margin-bottom: var(--space-4); }
+    .embedded-hint { margin: 0; color: var(--text-muted); font-size: 13.5px; max-width: 560px; }
     .gap-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: var(--space-4); border-radius: var(--radius-lg);
       background: color-mix(in srgb, var(--warning-base) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warning-base) 30%, transparent); color: var(--text-primary); }
     .gap-banner app-icon { color: var(--warning-base); }
@@ -521,9 +528,16 @@ interface FeeStructurePreview {
   `]
 })
 export class FeeStructureComponent implements OnInit {
+  private hubRouter = inject(Router);
+  goDiscounts(): void { this.hubRouter.navigate(['/fees'], { queryParams: { tab: 'discounts', new: '1' } }); }
+  @Input() embedded = false;
+  /** Open the "new fee plan" form as soon as the page loads */
+  @Input() openNew = false;
   readonly FeeComponentPricingType = FeeComponentPricingType;
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private activity = inject(FeeActivityService);
+  private undoWatch = this.activity.watchUndo(() => this.load());
   private cdr = inject(ChangeDetectorRef);
 
   loading = signal(true);
@@ -538,6 +552,15 @@ export class FeeStructureComponent implements OnInit {
   readonly wizardOpen = signal(false);
   readonly wizardPrefill = signal<FeeStructure | null>(null);
   readonly copyOpen = signal(false);
+  /** Every plan of every year (the visible list is filtered) */
+  readonly allStructures = signal<FeeStructure[]>([]);
+  private idOf(v: any): string { return v?._id || v || ''; }
+  applyFilters(list: FeeStructure[] = this.allStructures()): FeeStructure[] {
+    return list.filter(s =>
+      (!this.filterAcademicYear || this.idOf(s.academicYear) === this.filterAcademicYear) &&
+      (!this.filterClass || this.idOf(s.class) === this.filterClass));
+  }
+  refilter(): void { this.structures.set(this.applyFilters()); }
   readonly wizardPreselect = signal<string[]>([]);
   
   // Using plain arrays instead of signals for dropdown data
@@ -566,6 +589,11 @@ export class FeeStructureComponent implements OnInit {
     this.loadInitialData();
   }
 
+  /** After classes / years load, honour [openNew] */
+  private maybeOpenNew(): void {
+    if (this.openNew && !this.wizardOpen() && this.academicYearsList.length) { this.openNew = false; this.openWizard(); }
+  }
+
   private loadInitialData(): void {
     // Load academic years
     this.loadingAcademicYears.set(true);
@@ -577,8 +605,13 @@ export class FeeStructureComponent implements OnInit {
           data = [];
         }
         this.academicYearsList = [...data];
+        if (!this.filterAcademicYear) {
+          this.filterAcademicYear = (data.find((y: any) => y.isCurrent) || data[0])?._id || '';
+          this.refilter();
+        }
         this.loadingAcademicYears.set(false);
         this.cdr.detectChanges();
+        this.maybeOpenNew();
       },
       error: (err) => {
         this.academicYearsError.set(err?.error?.message || err?.message || 'Failed to load academic years');
@@ -616,17 +649,16 @@ export class FeeStructureComponent implements OnInit {
 
   load(): void {
     this.loading.set(true);
-    const params: any = {};
-    if (this.filterAcademicYear) params.academicYear = this.filterAcademicYear;
-    if (this.filterClass) params.classId = this.filterClass;
-    
-    this.api.get<any>('/fees/structures', params).subscribe({
+    // Plans are one per class and year, so load them all and filter here;
+    // "copy to new year" and the plan form need every year's plans.
+    this.api.get<any>('/fees/structures', {}).subscribe({
       next: (res) => {
         let data = res?.data?.items || res?.data?.data || res?.data || [];
         if (!Array.isArray(data)) {
           data = [];
         }
-        this.structures.set(data);
+        this.allStructures.set(data);
+        this.structures.set(this.applyFilters(data));
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -658,9 +690,10 @@ export class FeeStructureComponent implements OnInit {
   togglePause(structure: FeeStructure): void {
     const next = !structure.isActive;
     this.api.patch(`/fees/structures/${structure._id}`, { isActive: next }).subscribe({
-      next: () => {
+      next: (res: any) => {
         this.structures.update(list => list.map(s => s._id === structure._id ? { ...s, isActive: next } : s));
-        this.toast.success(next ? 'Plan resumed: students will be charged automatically' : 'Plan paused: no new fees will be added');
+        this.allStructures.update(list => list.map(s => s._id === structure._id ? { ...s, isActive: next } : s));
+        this.activity.done(next ? 'Plan resumed' : 'Plan paused', next ? 'Students will be charged automatically' : 'No new fees will be added', res?.data ?? res);
       },
       error: (err) => this.toast.error(err?.error?.message || 'Could not update the plan'),
     });
@@ -681,7 +714,7 @@ export class FeeStructureComponent implements OnInit {
   }
   classesWithoutPlan(): ClassModel[] {
     const year = this.currentYearId();
-    const covered = new Set(this.structures()
+    const covered = new Set(this.allStructures()
       .filter(s => s.isActive && ((s.academicYear as any)?._id || s.academicYear) === year)
       .map(s => (s.class as any)?._id || s.class));
     return this.classesList.filter((c: ClassModel) => !covered.has(c._id));
@@ -895,8 +928,11 @@ export class FeeStructureComponent implements OnInit {
       : this.api.post('/fees/structures', payload);
     
     request.subscribe({
-      next: () => {
-        this.toast.success(this.editingStructure() ? 'Structure updated' : 'Structure created');
+      next: (res: any) => {
+        const d = res?.data ?? res ?? {};
+        const changed = (Number(d.billsUpdated) || 0) + (Number(d.billsRemoved) || 0);
+        this.activity.done(this.editingStructure() ? 'Fee plan updated' : 'Fee plan created',
+          changed ? `${changed} unpaid bill(s) updated to match` : undefined, d);
         this.closeModal();
         this.saving.set(false);
         this.load();
