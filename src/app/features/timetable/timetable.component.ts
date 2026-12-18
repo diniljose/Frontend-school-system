@@ -1,3 +1,5 @@
+import { ActivatedRoute } from '@angular/router';
+import { ClassContextService } from '../../core/services/class-context.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -497,6 +499,8 @@ interface TeacherScheduleConflict {
 })
 export class TimetableComponent implements OnInit {
   private api = inject(ApiService);
+  private ctx = inject(ClassContextService);
+  private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
   private auth = inject(AuthService);
 
@@ -559,6 +563,12 @@ export class TimetableComponent implements OnInit {
       next: (res) => {
         const data = res.data?.data || res.data || [];
         this.classes.set(Array.isArray(data) ? data : []);
+        const c = this.ctx.initial(this.route);
+        if (c && this.classes().some(x => x._id === c.classId)) {
+          this.selectedClass = c.classId;
+          this.onClassChange();
+          if (c.section && this.availableSections().includes(c.section)) { this.selectedSection = c.section; this.loadTimetable(); }
+        }
       },
       error: () => this.classes.set([])
     });
@@ -596,6 +606,7 @@ export class TimetableComponent implements OnInit {
         } else if (data.length > 0) {
           this.selectedAcademicYear = data[0]._id;
         }
+        if (this.selectedClass && this.selectedSection) this.loadTimetable();
       },
       error: () => this.academicYears.set([])
     });
@@ -622,6 +633,7 @@ export class TimetableComponent implements OnInit {
 
   loadTimetable(): void {
     if (!this.selectedClass || !this.selectedSection) return;
+    this.ctx.set(this.selectedClass, this.selectedSection);
     
     this.loading.set(true);
     const params: any = { classId: this.selectedClass, section: this.selectedSection };

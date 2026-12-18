@@ -1,6 +1,6 @@
 import {
   Component, ContentChildren, Directive, EventEmitter, Input, OnDestroy, OnInit, Output, QueryList, TemplateRef,
-  computed, inject, signal,
+  computed, inject, signal, OnChanges, SimpleChanges,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -63,11 +63,13 @@ export class SmartCellDirective {
     <div class="st card">
       <!-- Toolbar -->
       <div class="st-bar">
+        @if (showSearch) {
         <div class="st-search">
           <app-icon name="search" [size]="16" />
           <input #q type="search" [placeholder]="searchPlaceholder" [ngModel]="search()" (ngModelChange)="onSearch($event)" aria-label="Search" />
           @if (search()) { <button class="st-clear" (click)="onSearch(''); q.focus()" aria-label="Clear"><app-icon name="x" [size]="14" /></button> }
         </div>
+        } @else { <div class="st-lead"><ng-content select="[lead]" /></div> }
 
         @for (f of filters; track f.key) {
           <select class="form-select st-filter" [ngModel]="filterValues()[f.key] || ''" (ngModelChange)="setFilter(f.key, $event)" [attr.aria-label]="f.label">
@@ -212,6 +214,7 @@ export class SmartCellDirective {
   styles: [`
     .st { padding: 0; overflow: hidden; }
     .st-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px; border-bottom: 1px solid var(--border-light); }
+    .st-lead { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; }
     .st-search { position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 260px; max-width: 420px; height: var(--control-h); padding: 0 10px; border-radius: var(--radius-md); background: var(--bg-input); border: 1px solid var(--border-color); color: var(--text-muted); transition: all var(--transition-fast); }
     .st-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-ring); }
     .st-search input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text-primary); font-size: 14px; min-width: 0; }
@@ -290,7 +293,7 @@ export class SmartCellDirective {
     }
   `],
 })
-export class SmartTableComponent implements OnInit, OnDestroy {
+export class SmartTableComponent implements OnInit, OnDestroy, OnChanges {
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private theme = inject(ThemeService);
@@ -302,6 +305,8 @@ export class SmartTableComponent implements OnInit, OnDestroy {
   @Input() filters: SmartFilter[] = [];
   @Input() actions: SmartAction[] = [];
   @Input() params: Record<string, any> = {};
+  /** false = the page has its own search box (pass the text in params.search) */
+  @Input() showSearch = true;
   @Input() storageKey = '';
   @Input() selectable = true;
   @Input() searchPlaceholder = 'Search…';
@@ -365,6 +370,12 @@ export class SmartTableComponent implements OnInit, OnDestroy {
     });
     document.addEventListener('click', this.docClick);
     this.reload();
+  }
+
+  /** Outside filters changed (e.g. a class picked above the table): back to page 1 and reload. */
+  ngOnChanges(ch: SimpleChanges): void {
+    const p = ch['params'];
+    if (p && !p.firstChange && JSON.stringify(p.previousValue) !== JSON.stringify(p.currentValue)) { this.page.set(1); this.reload(); }
   }
 
   ngOnDestroy(): void {

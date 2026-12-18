@@ -33,7 +33,8 @@
     "activity_logs": "Registro de Actividad",
     "enrollments": "Inscripciones",
     "pending_teachers": "Profesores Pendientes",
-    "branding": "Estudio de marca"
+    "branding": "Estudio de marca",
+    "all_staff": "Todo el personal"
   },
   "auth": {
     "login": "Iniciar Sesión",

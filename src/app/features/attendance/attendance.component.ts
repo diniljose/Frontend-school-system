@@ -1,3 +1,5 @@
+import { ActivatedRoute } from '@angular/router';
+import { ClassContextService } from '../../core/services/class-context.service';
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -19,6 +21,14 @@ interface AttendanceRow {
   rollNumber: string;
   status: AttendanceMark;
   note: string;
+  /** what is saved on the server now ('' when this register was never taken) */
+  saved: AttendanceMark | '';
+}
+
+interface RegisterStatus {
+  taken: boolean; takenAt?: string; takenBy?: string; lastChangedAt?: string; lastChangedBy?: string;
+  lateAfter?: string; lateAfterHours: number; counts?: Record<string, number>; students?: number;
+  changes?: { at: string; byName: string; reason: string; late: boolean; notified: number; items: { name: string; from: string; to: string }[] }[];
 }
 
 interface BulkAttendanceUndo {
@@ -60,15 +70,53 @@ interface BulkAttendanceUndo {
             @for (s of availableSections(); track s) { <option [value]="s">{{ s }}</option> }
           </select>
         </div>
-        <button *appHasPermission="'attendance:create'" class="btn btn-primary save-button" [disabled]="!selectedClass || loading() || !!loadError() || rosterChanged() || !isDirty() || savingAll() || records().length === 0" (click)="saveAll()">
+        <button *appHasPermission="'attendance:create'" class="btn btn-primary save-button" [disabled]="!canSave()" (click)="saveAll()">
           @if (savingAll()) { <span class="spinner-sm"></span> }
-          Save attendance
+          {{ reg()?.taken ? 'Save changes' : 'Save attendance' }}
         </button>
       </div>
     </div>
 
     @if (selectedClass) {
       <div class="card" style="margin-top:var(--space-4)">
+        @if (reg(); as R) {
+          @if (R.taken) {
+            <div class="reg-state taken" [class.editing]="editing()" role="status">
+              <app-icon name="check-circle" [size]="20" />
+              <div class="rs-t">
+                <b>Attendance taken {{ R.takenAt | date:'h:mm a' }}@if (R.takenBy) { by {{ R.takenBy }} }</b>
+                <small>{{ R.counts?.['present'] || 0 }} present · {{ R.counts?.['absent'] || 0 }} absent@if (R.counts?.['late']) { · {{ R.counts?.['late'] }} late }@if (R.lastChangedAt) { · last changed {{ R.lastChangedAt | date:'h:mm a' }}@if (R.lastChangedBy) { by {{ R.lastChangedBy }} } }</small>
+              </div>
+              @if (canTake && !editing()) { <button type="button" class="btn btn-outline btn-sm" (click)="startEditing()"><app-icon name="edit" [size]="15" /> Change attendance</button> }
+              @if (editing()) { <button type="button" class="btn btn-ghost btn-sm" [disabled]="savingAll()" (click)="cancelEditing()">Cancel changes</button> }
+            </div>
+            @if (editing()) {
+              <div class="reg-note" [class.late]="isLate()">
+                <app-icon [name]="isLate() ? 'bell' : 'info'" [size]="16" />
+                @if (isLate()) { <span>It’s more than {{ R.lateAfterHours }} hours since attendance was taken. When you save, each student you change, and their parents, will get a message saying what changed.</span> }
+                @else { <span>You can fix mistakes until {{ R.lateAfter | date:'h:mm a' }} without telling families. After that, students and parents get a message for every change.</span> }
+              </div>
+            }
+            @if (R.changes?.length) {
+              <details class="reg-hist">
+                <summary>Changes after it was taken ({{ R.changes!.length }})</summary>
+                @for (c of R.changes; track c.at) {
+                  <div class="rh">
+                    <b>{{ c.at | date:'d MMM, h:mm a' }}@if (c.byName) { · {{ c.byName }} }</b>@if (c.late) { <span class="tag">{{ c.notified ? 'families told (' + c.notified + ')' : 'late, nobody had the app' }}</span> }
+                    <small>@for (i of c.items.slice(0, 6); track $index; let l = $last) { {{ i.name }}: {{ label(i.from) }} → {{ label(i.to) }}{{ l ? '' : '; ' }} }@if (c.items.length > 6) { and {{ c.items.length - 6 }} more }</small>
+                    @if (c.reason) { <small class="why">Reason: {{ c.reason }}</small> }
+                  </div>
+                }
+              </details>
+            }
+          } @else {
+            <div class="reg-state todo" role="status">
+              <app-icon name="attendance" [size]="20" />
+              <div class="rs-t"><b>Not taken yet for {{ selectedDate | date:'EEE d MMM' }}</b><small>Everyone starts as present. Mark who is absent or late, then save.</small></div>
+            </div>
+          }
+        }
+        <fieldset class="lock" [disabled]="locked()">
         <div class="roster-heading">
           <div>
             <h2>Class register</h2>
@@ -226,6 +274,7 @@ interface BulkAttendanceUndo {
             </div>
           }
         }
+        </fieldset>
       </div>
     } @else {
       <div class="card" style="margin-top:var(--space-4)">
@@ -236,8 +285,48 @@ interface BulkAttendanceUndo {
         </div>
       </div>
     }
-  `,
+  
+    @if (confirmOpen()) {
+      <div class="cf-bg" (click)="confirmOpen.set(false)"></div>
+      <section class="cf" role="dialog" aria-modal="true" aria-labelledby="cf-t">
+        <h2 id="cf-t">Tell families about {{ pendingChanges().length }} {{ pendingChanges().length === 1 ? 'change' : 'changes' }}?</h2>
+        <p>Attendance was taken more than {{ reg()?.lateAfterHours }} hours ago. Each student below, and their parents, will get a message in the app.</p>
+        <ul class="cf-list">
+          @for (c of pendingChanges().slice(0, 8); track c.studentId) { <li><b>{{ c.studentName }}</b> {{ label(c.saved || 'not marked') }} → {{ label(c.status) }}</li> }
+          @if (pendingChanges().length > 8) { <li class="muted">and {{ pendingChanges().length - 8 }} more</li> }
+        </ul>
+        <label class="cf-r"><span>Reason (included in the message)</span>
+          <input class="form-input" [(ngModel)]="changeReason" maxlength="200" placeholder="e.g. Came after assembly" /></label>
+        <div class="cf-b">
+          <button type="button" class="btn btn-ghost" (click)="confirmOpen.set(false)">Go back</button>
+          <button type="button" class="btn btn-primary" (click)="confirmOpen.set(false); send()">Save and tell families</button>
+        </div>
+      </section>
+    }
+`,
   styles: [`
+    .reg-state { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; margin-bottom: 12px; }
+    .reg-state .rs-t { flex: 1; min-width: 200px; } .reg-state b { display: block; font-size: 14.5px; color: var(--text-primary); } .reg-state small { color: var(--text-muted); font-size: 13px; }
+    .reg-state.taken { background: color-mix(in srgb, var(--success-base) 9%, transparent); border: 1px solid color-mix(in srgb, var(--success-base) 30%, var(--border-light)); }
+    .reg-state.taken > app-icon { color: var(--success-base); }
+    .reg-state.taken.editing { background: color-mix(in srgb, var(--brand) 6%, transparent); border-color: color-mix(in srgb, var(--brand) 30%, var(--border-light)); }
+    .reg-state.todo { background: var(--bg-muted); } .reg-state.todo > app-icon { color: var(--brand); }
+    .reg-note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 12px; margin-bottom: 12px; font-size: 13.5px; color: var(--text-secondary); background: var(--bg-muted); }
+    .reg-note app-icon { color: var(--brand); flex-shrink: 0; margin-top: 1px; }
+    .reg-note.late { background: color-mix(in srgb, var(--warning-base) 10%, transparent); color: var(--text-primary); } .reg-note.late app-icon { color: var(--warning-base); }
+    .reg-hist { margin-bottom: 12px; font-size: 13px; } .reg-hist summary { cursor: pointer; font-weight: 700; color: var(--brand); padding: 4px 0; }
+    .rh { padding: 8px 0; border-bottom: 1px solid var(--border-light); } .rh b { font-size: 13px; } .rh small { display: block; color: var(--text-muted); }
+    .rh .tag { margin-left: 8px; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--warning-base) 14%, transparent); color: var(--warning-base); }
+    .rh .why { font-style: italic; }
+    .lock { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .lock:disabled .status-btn, .lock:disabled .status-select, .lock:disabled .note-details { opacity: .65; }
+    .cf-bg { position: fixed; inset: 0; z-index: 1100; background: rgba(4, 20, 19, .35); }
+    .cf { position: fixed; z-index: 1101; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto; padding: 22px; border-radius: 20px; background: var(--bg-surface-solid); box-shadow: 0 30px 80px -20px rgba(0,0,0,.4); }
+    .cf h2 { margin: 0 0 6px; font-size: 19px; } .cf p { margin: 0 0 12px; color: var(--text-secondary); font-size: 14px; }
+    .cf-list { margin: 0 0 14px; padding: 10px 14px 10px 30px; border-radius: 12px; background: var(--bg-muted); font-size: 13.5px; } .cf-list li { margin: 3px 0; }
+    .cf-r { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 650; color: var(--text-muted); margin-bottom: 16px; }
+    .cf-b { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
     .attendance-toolbar { display: flex; gap: var(--space-4); align-items: flex-end; flex-wrap: wrap; }
     .attendance-toolbar .form-group { margin-bottom: 0; min-width: 160px; flex: 1; max-width: 240px; }
     .save-button { min-width: 170px; }
@@ -333,6 +422,8 @@ interface BulkAttendanceUndo {
 export class AttendanceComponent implements OnInit {
   auth = inject(AuthService);
   private api = inject(ApiService);
+  private ctx = inject(ClassContextService);
+  private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
   private loadRequestId = 0;
 
@@ -343,6 +434,22 @@ export class AttendanceComponent implements OnInit {
   records = signal<AttendanceRow[]>([]);
   loadError = signal('');
   isDirty = signal(false);
+  /** server state of this register: taken? by whom? when do changes start telling families? */
+  reg = signal<RegisterStatus | null>(null);
+  editing = signal(false);
+  confirmOpen = signal(false);
+  changeReason = '';
+  readonly canTake = inject(AuthService).hasPermission('attendance:create');
+  /** a taken register is read-only until someone presses "Change attendance" */
+  locked = computed(() => !!this.reg()?.taken && !this.editing());
+  isLate = computed(() => { const r = this.reg(); return !!r?.taken && !!r.lateAfter && Date.now() > new Date(r.lateAfter).getTime(); });
+  /** students whose status differs from what is saved */
+  pendingChanges = computed(() => this.records().filter(r => (r.saved || 'present') !== r.status || (!r.saved && !!this.reg()?.taken)));
+  /** A new register can be saved as it is (everyone present); a taken one only after changing something. */
+  canSave(): boolean {
+    return !!this.selectedClass && !this.loading() && !this.loadError() && !this.rosterChanged() && !this.savingAll() && this.records().length > 0
+      && (this.reg()?.taken ? this.editing() && this.pendingChanges().length > 0 : true);
+  }
   rosterChanged = signal(false);
   selectedStudentIds = signal<Set<string>>(new Set());
   bulkUndo = signal<BulkAttendanceUndo | null>(null);
@@ -394,19 +501,25 @@ export class AttendanceComponent implements OnInit {
       next: (res) => {
         const data = res.data?.data || res.data || res || [];
         this.classes.set(Array.isArray(data) ? data : []);
+        // open on the class the person was already working with
+        const c = this.ctx.initial(this.route);
+        if (c && this.classes().some(x => x._id === c.classId)) {
+          this.selectedClass = c.classId;
+          this.onClassChange(c.section);
+        }
       },
       error: () => this.toast.error('Could not load classes. Refresh the page and try again.'),
     });
   }
 
-  onClassChange(): void {
+  onClassChange(preferSection = ''): void {
     const selectedClassData = this.classes().find(c => c._id === this.selectedClass);
     if (selectedClassData?.sections && Array.isArray(selectedClassData.sections)) {
       this.availableSections.set(selectedClassData.sections.map((s: any) => typeof s === 'string' ? s : s.name));
     } else {
       this.availableSections.set([]);
     }
-    this.selectedSection = this.availableSections()[0] || '';
+    this.selectedSection = this.availableSections().includes(preferSection) ? preferSection : (this.availableSections()[0] || '');
     this.loadAttendance();
   }
 
@@ -428,6 +541,9 @@ export class AttendanceComponent implements OnInit {
     this.loadError.set('');
     this.rosterChanged.set(false);
     this.isDirty.set(false);
+    this.editing.set(false);
+    this.reg.set(null);
+    this.loadStatus(requestId);
     this.searchQuery.set('');
     this.currentPage.set(1);
     this.selectedStudentIds.set(new Set());
@@ -435,6 +551,7 @@ export class AttendanceComponent implements OnInit {
     const classId = this.selectedClass;
     const section = this.selectedSection;
     const date = this.selectedDate;
+    this.ctx.set(classId, section);
 
     try {
       const [students, attendanceResponse] = await Promise.all([
@@ -478,6 +595,7 @@ export class AttendanceComponent implements OnInit {
           rollNumber: String(student.rollNumber || ''),
           status: saved?.status || 'present',
           note: saved?.note || '',
+          saved: saved?.status || '',
         };
       }));
       this.updateCounts();
@@ -605,11 +723,36 @@ export class AttendanceComponent implements OnInit {
     this.updateCounts();
   }
 
+  private loadStatus(requestId = this.loadRequestId): void {
+    if (!this.selectedClass) return;
+    this.api.get<any>('/attendance/status', { classId: this.selectedClass, section: this.selectedSection || undefined, date: this.selectedDate }).subscribe({
+      next: (r: any) => { if (requestId === this.loadRequestId) this.reg.set((r?.data ?? r) as RegisterStatus); },
+      error: () => { if (requestId === this.loadRequestId) this.reg.set({ taken: false, lateAfterHours: 3 }); },
+    });
+  }
+
+  label(st: string): string {
+    return ({ present: 'Present', absent: 'Absent', late: 'Late', half_day: 'Half day', excused: 'Excused', leave: 'On leave', 'not marked': 'Not marked' } as any)[st] || st;
+  }
+
+  startEditing(): void { this.editing.set(true); this.changeReason = ''; }
+  cancelEditing(): void {
+    if (this.pendingChanges().length && !confirm('Throw away the changes you made?')) return;
+    this.records.update(rs => rs.map(r => ({ ...r, status: (r.saved || 'present') as AttendanceMark })));
+    this.isDirty.set(false); this.bulkUndo.set(null); this.editing.set(false); this.updateCounts();
+  }
+
   saveAll(): void {
     if (!this.selectedClass || this.records().length === 0) {
       this.toast.error('No attendance data to save');
       return;
     }
+    // late changes reach families: say who will be told, and ask for a reason
+    if (this.reg()?.taken && this.isLate() && this.pendingChanges().length) { this.confirmOpen.set(true); return; }
+    this.send();
+  }
+
+  send(): void {
 
     this.updateCounts();
     this.savingAll.set(true);
@@ -630,12 +773,20 @@ export class AttendanceComponent implements OnInit {
       expectedStudentCount: this.records().length,
       ...(isQuickMode ? { defaultStatus: 'present' } : {}),
       records: cleanRecords,
+      ...(this.changeReason.trim() ? { changeReason: this.changeReason.trim().slice(0, 200) } : {}),
     }).subscribe({
-      next: () => {
-        this.toast.success(`Attendance saved for ${this.records().length} students.`);
+      next: (r: any) => {
+        const cs = (r?.data ?? r)?.changeSummary || {};
+        if (cs.first || !this.reg()?.taken) this.toast.success(`Attendance saved for ${this.records().length} students.`);
+        else if (cs.late) this.toast.success(`${cs.changed} ${cs.changed === 1 ? 'change' : 'changes'} saved`, cs.notified ? `${cs.notified} people were told (students and parents).` : 'Nobody was told: none of them use the app yet.');
+        else this.toast.success(`${cs.changed ?? this.pendingChanges().length} ${cs.changed === 1 ? 'change' : 'changes'} saved`);
+        this.records.update(rs => rs.map(x => ({ ...x, saved: x.status })));
         this.isDirty.set(false);
         this.bulkUndo.set(null);
         this.savingAll.set(false);
+        this.editing.set(false);
+        this.changeReason = '';
+        this.loadStatus();
       },
       error: (err) => {
         const message = err?.error?.message;

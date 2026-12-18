@@ -16,6 +16,10 @@ export interface MenuItem {
   badge?: string;
   /** Accent color for module identity */
   accent?: string;
+  /** Show the item when the person has any of these permissions (instead of only `permission`) */
+  anyPermission?: string[];
+  /** Other screens that belong to this item, so it stays highlighted there (e.g. Teachers under Staff) */
+  alsoActive?: string[];
 }
 
 /**
@@ -90,8 +94,7 @@ export const NAV_GROUPS: NavGroup[] = [
     accent: '#3b82f6',
     gradient: 'linear-gradient(135deg, #3b82f6, #60a5fa)',
     items: [
-      { label: 'All Students', icon: 'graduation-cap', route: '/students', translationKey: 'nav.students', permission: 'student:view', accent: '#3b82f6' },
-      { label: 'Pending Approval', icon: 'user-check', route: '/pending-students', translationKey: 'nav.pending_students', permission: 'student:approve', accent: '#f59e0b' },
+      { label: 'All Students', icon: 'graduation-cap', route: '/students', translationKey: 'nav.students', permission: 'student:view', accent: '#3b82f6', alsoActive: ['/pending-students'] },
       { label: 'Enrollments', icon: 'user-plus', route: '/enrollments', translationKey: 'nav.enrollments', permission: 'enrollment:view', accent: '#06b6d4' },
       { label: 'Attendance', icon: 'clipboard-check', route: '/attendance', translationKey: 'nav.attendance', permission: 'attendance:view', accent: '#8b5cf6' },
       { label: 'Promotions', icon: 'trending-up', route: '/promotions', translationKey: 'nav.promotions', permission: 'promotion:view', accent: '#10b981' },
@@ -110,8 +113,8 @@ export const NAV_GROUPS: NavGroup[] = [
     accent: '#f59e0b',
     gradient: 'linear-gradient(135deg, #f59e0b, #fbbf24)',
     items: [
-      { label: 'Teachers', icon: 'briefcase', route: '/teachers', translationKey: 'nav.teachers', permission: 'teacher:view', accent: '#f59e0b' },
-      { label: 'Pending Teachers', icon: 'user-plus', route: '/pending-teachers', translationKey: 'nav.pending_teachers', permission: 'teacher:approve', accent: '#d97706' },
+      { label: 'All staff', icon: 'users', route: '/staff', translationKey: 'nav.all_staff', permission: 'user:view', accent: '#f59e0b' },
+      { label: 'Teachers', icon: 'briefcase', route: '/teachers', translationKey: 'nav.teachers', permission: 'teacher:view', accent: '#f59e0b', alsoActive: ['/pending-teachers'] },
     ]
   },
 

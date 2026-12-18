@@ -1,10 +1,11 @@
+import { ClassContextService } from '../../core/services/class-context.service';
 import { FeeActivityService } from '../../core/services/fee-activity.service';
 import { CurrencyService } from '../../core/services/currency.service';
 import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 import { Component, EventEmitter, Input, Output, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { RouterLink, ActivatedRoute } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -401,6 +402,10 @@ export class FeeListComponent implements OnInit {
   studentIdOf(fee: any): string { return typeof fee?.student === 'string' ? fee.student : fee?.student?._id; }
   readonly currency = inject(CurrencyService);
   private api = inject(ApiService);
+  private ctx = inject(ClassContextService);
+  /** only remember the class once the page has applied the remembered one */
+  private ctxReady = false;
+  private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
   private activity = inject(FeeActivityService);
   private undoWatch = this.activity.watchUndo(() => this.load());
@@ -461,6 +466,13 @@ export class FeeListComponent implements OnInit {
       next: (res) => {
         const data = res.data?.items || res.data?.data || res.data || [];
         this.classes.set(Array.isArray(data) ? data : []);
+        const c = this.ctx.initial(this.route);
+        this.ctxReady = true;
+        if (c && !this.filterClass && this.classes().some(x => x._id === c.classId)) {
+          this.filterClass = c.classId; this.onClassChange();
+          if (this.sections().includes(c.section)) this.filterSection = c.section;
+          this.load();
+        }
       },
     });
   }
@@ -502,6 +514,7 @@ export class FeeListComponent implements OnInit {
       // Admin view - use regular fees endpoint with filters
       if (this.filterClass) params.classId = this.filterClass;
       if (this.filterSection) params.section = this.filterSection;
+      if (this.ctxReady) this.ctx.set(this.filterClass, this.filterSection);
       if (this.filterPeriodType) params.periodType = this.filterPeriodType;
       
       this.api.get<any>('/fees', params).subscribe({

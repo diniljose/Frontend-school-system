@@ -2,6 +2,8 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
+import { PlatformPlanService } from '../../core/services/platform-plan.service';
 
 @Component({
   selector: 'app-teacher-detail',
@@ -206,7 +208,7 @@ import { ApiService } from '../../core/services/api.service';
         <section class="content-card full-width slide-up" style="--delay: 0.55s">
           <h2 class="section-title">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            Assigned Events
+            Upcoming school events
           </h2>
           <div class="events-grid">
             @for (ev of events(); track ev._id; let i = $index) {
@@ -448,6 +450,8 @@ import { ApiService } from '../../core/services/api.service';
 })
 export class TeacherDetailComponent implements OnInit {
   private api = inject(ApiService);
+  private auth = inject(AuthService);
+  private plan = inject(PlatformPlanService);
   private route = inject(ActivatedRoute);
 
   loading = signal(true);
@@ -485,8 +489,10 @@ export class TeacherDetailComponent implements OnInit {
     });
   }
 
-  loadEvents(teacherId: string): void {
-    this.api.get<any>(`/events/teacher/${teacherId}`).subscribe({
+  loadEvents(_teacherId: string): void {
+    // there are no per-teacher events: show the school's upcoming events, when the school has that feature
+    if (!this.auth.hasPermission('event:view') || !this.plan.has('events')) return;
+    this.api.get<any>('/events/upcoming', { limit: 6 }).subscribe({
       next: (res) => {
         const data = res.data?.data || res.data?.items || res.data || [];
         this.events.set(Array.isArray(data) ? data : []);

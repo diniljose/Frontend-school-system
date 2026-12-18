@@ -1,0 +1,160 @@
+<img class="current" src="assets/landing/waves.svg" alt="" />
+<div class="splash">
+  <article class="pitch">
+    @if (badge()) {
+      <div class="context">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          stroke="currentColor"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.7"
+        >
+          <path d="m2 9 10-5 10 5-10 5L2 9Zm4 2v5q6 5 12 0v-5M22 10v6" />
+        </svg>
+        {{ badgeText() }}
+      </div>
+    }
+    <h1 id="intro-head">
+      {{ heading().lead }}
+      @if (heading().accent) { <br /><em>{{ heading().accent }}</em> }
+    </h1>
+    <p>{{ description() }}</p>
+    <div class="actions">
+      <a class="start" routerLink="/signup">
+        Start free trial
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+        >
+          <path d="M4 12h16m-7-7 7 7-7 7" />
+        </svg>
+      </a>
+      <button type="button" class="tour" (click)="down()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M10 8.5v7l5.6-3.5z" stroke-linejoin="round" fill="currentColor" />
+        </svg>
+        See how it works
+      </button>
+    </div>
+    <small>
+      {{ trialDays() }} {{ trialDays() === 1 ? "day" : "days" }} free
+      <i></i>
+      No credit card needed
+    </small>
+  </article>
+  <div class="showcase" role="group" aria-label="From school to home">
+    <div class="display" [class.initial]="initial()">
+      <div class="sheet rear"></div>
+      <div class="sheet middle"></div>
+      <div class="sheet paper">
+        <div class="scene">
+          <div
+            class="portrait"
+            role="img"
+            [attr.aria-label]="example().alt"
+            [style.background-position]="example().position"
+            style="background-image: url('assets/landing/school-photos.png')"
+          ></div>
+        </div>
+      </div>
+      <div class="parent" aria-label="Parent’s phone">
+        <div class="lockscreen">
+          <div class="wallpaper" aria-hidden="true"></div>
+          <div class="sensor"></div>
+          <span class="lockdate">Monday, 12 May</span>
+          <div class="locktime">{{ example().time }}</div>
+          <div class="shortcuts" aria-hidden="true">
+            <span>
+              <svg viewBox="0 0 24 24" fill="white">
+                <path d="M6 3h12l-1 3H7zm1 4h10l-2 5v8q0 2-3 2t-3-2v-8z" />
+              </svg>
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24" fill="white">
+                <path
+                  fill-rule="evenodd"
+                  d="M4 6h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2M8 13a4 4 0 1 0 8 0 4 4 0 0 0-8 0"
+                />
+              </svg>
+            </span>
+          </div>
+        </div>
+      </div>
+      <!-- Only the messages restart their animation when the example changes. -->
+      @for (story of [example()]; track story.label) {
+        <div class="sent">
+          <span class="sent-icon"><app-icon [name]="story.icon" [size]="18" [stroke]="2" /></span>
+          <div>
+            <small>{{ story.sender }}</small>
+            <strong>{{ story.event }}</strong>
+          </div>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            width="20"
+          >
+            <path d="m2 13 4 4 9-10m-4 9 2 2 9-11" />
+          </svg>
+        </div>
+        <svg aria-hidden="true" class="trajectory" viewBox="0 0 650 570">
+          <path
+            d="M60 470C93 545 297 564 391 435"
+            fill="none"
+            stroke="#2067ff"
+            stroke-width="1.7"
+            stroke-dasharray="6 7"
+          />
+          <circle r="5" fill="#134aff" stroke="white" stroke-width="3" class="signal" />
+        </svg>
+        <div class="received">
+          <span><img alt="" src="assets/landing/educore.svg" /></span>
+          <div>
+            <small>
+              <b>{{ brand() || "EduCore" }}</b>
+              <span>now</span>
+            </small>
+            <strong>{{ story.title }}</strong>
+            <p>{{ story.message }}</p>
+          </div>
+        </div>
+      }
+    </div>
+    <div class="examples" role="group" aria-label="Choose an example">
+      <div class="switches">
+        @for (story of examples; track story.label; let i = $index) {
+          <button type="button" [attr.aria-pressed]="selected() === i" (click)="select(i)">{{ story.label }}</button>
+        }
+      </div>
+      <button
+        type="button"
+        id="hold"
+        [attr.aria-label]="playing() ? 'Pause examples' : 'Play examples'"
+        (click)="togglePlay()"
+      >
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path [attr.d]="playing() ? 'M6 4h4v16H6zm8 0h4v16h-4z' : 'M6 3 21 12 6 21z'" />
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+<button type="button" class="downlink" (click)="down()">
+  <span aria-hidden="true">↓</span>
+  Explore the features
+</button>

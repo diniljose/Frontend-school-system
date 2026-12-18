@@ -11,7 +11,7 @@ import { HomeDayComponent } from './home-day.component';
 
 /**
  * Public home page — one school day, told in pictures:
- * morning campus → the app opens up → the day on a phone → who it's for → products → prices → questions → evening.
+ * school updates → the app opens up → the day on a phone → who it's for → products → prices → questions → evening.
  * Texts, trial days, plans, prices, FAQ and products come from the platform owner's settings.
  */
 @Component({
@@ -19,16 +19,17 @@ import { HomeDayComponent } from './home-day.component';
   standalone: true,
   imports: [CommonModule, RouterLink, IconComponent, PublicShellComponent, HomeHeroComponent, HomeExplodeComponent, HomeDayComponent],
   template: `
-    <app-public-shell>
+    <app-public-shell [landing]="true">
       @if (c(); as C) {
-        <app-home-hero [title]="C.home.heroTitle" [subtitle]="C.home.heroSubtitle" [badge]="C.home.heroBadge" [trialDays]="C.trialDays || 14" [currency]="C.currency" [brand]="C.brandName" />
+        <app-home-hero id="school" [title]="C.home.heroTitle" [subtitle]="C.home.heroSubtitle"
+          [badge]="C.home.heroBadge" [trialDays]="C.trialDays || 14" [brand]="C.brandName" />
 
-        <div id="inside"><app-home-explode [currency]="C.currency" /></div>
+        <div id="inside" tabindex="-1"><app-home-explode [currency]="C.currency" /></div>
 
-        <app-home-day [currency]="C.currency" />
+        <app-home-day [currency]="C.currency" [brand]="C.brandName" />
 
         <!-- people -->
-        <section class="wrap people">
+        <section class="wrap people" id="people">
           <h2 class="h" data-reveal>Everyone at school<br />gets their own app.</h2>
           <div class="ppl">
             @for (p of people; track p.who; let i = $index) {

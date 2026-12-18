@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -29,10 +30,11 @@ interface PendingStudent {
 @Component({
   selector: 'app-pending-students',
   standalone: true,
-  imports: [IconComponent, CommonModule, FormsModule, TranslateModule],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, RouterLink],
   template: `
     <div class="page-header">
       <div>
+        <a routerLink="/students" class="back-link"><app-icon name="chevron-left" [size]="15" /> Students</a>
         <h1>Pending Student Registrations</h1>
         <p>Review and approve student registration requests</p>
       </div>
@@ -227,6 +229,7 @@ interface PendingStudent {
     }
   `,
   styles: [`
+    .back-link { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 4px; font-size: 13.5px; font-weight: 700; color: var(--brand); text-decoration: none; } .back-link:hover { text-decoration: underline; }
     .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-6); }
     .header-stats { display: flex; gap: var(--space-3); }
     .stat-badge { 

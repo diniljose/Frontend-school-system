@@ -1,0 +1,52 @@
+<div class="device" #panel [style.--glow]="moment().glow">
+  <div class="inner">
+    <article class="words">
+      <div class="eyebrow">A school day on your phone</div>
+      <h2 id="day-title">{{ moment().title }}</h2>
+      <p>{{ moment().description }}</p>
+      <div class="clock" role="group" aria-label="Time of day">
+        @for (item of moments; track item.time; let i = $index) {
+          <button type="button" [attr.aria-pressed]="i === index()" (click)="select(i)">{{ item.time }}</button>
+        }
+      </div>
+    </article>
+    <div class="pod">
+      <div class="orbit"></div>
+      <div class="orbit b"></div>
+      <div class="phone" role="group" aria-label="Interactive mobile app demo">
+        @for (scene of [moment()]; track scene.time) {
+          <div class="screen">
+            <small>{{ brand() || "EduCore" }} · {{ scene.time }}</small>
+            <strong>{{ scene.label }}</strong>
+            <div class="art">
+              <img
+                src="assets/landing/phone-illustrations.png"
+                alt=""
+                loading="lazy"
+                [style.left.%]="scene.x"
+                [style.top.%]="scene.y"
+              />
+            </div>
+            <button type="button" (click)="done.set(true)" [disabled]="done()">
+              {{ done() ? '✓ ' + scene.done : scene.action }}
+            </button>
+          </div>
+        }
+      </div>
+      <div aria-live="polite">
+        @for (item of [moment()]; track item.time + done()) {
+          <div class="notice">
+            <app-icon name="check" [size]="24" />
+            <div>
+              {{ done() ? item.done : item.notification }}
+              @if (item.time === '2:00' && !done()) {
+                <small>{{ 4500 | currency:(currency() || 'USD'):'symbol':'1.0-0' }}</small>
+              }
+              <small>{{ done() ? item.label : item.message }}</small>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</div>

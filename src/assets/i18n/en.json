@@ -45,7 +45,8 @@
       "admin": "Administration",
       "platform": "Platform"
     },
-    "branding": "Branding Studio"
+    "branding": "Branding Studio",
+    "all_staff": "All staff"
   },
   "auth": {
     "login": "Sign In",

@@ -33,7 +33,8 @@
     "activity_logs": "Journal d'Activité",
     "enrollments": "Inscriptions",
     "pending_teachers": "Enseignants en Attente",
-    "branding": "Studio de marque"
+    "branding": "Studio de marque",
+    "all_staff": "Tout le personnel"
   },
   "auth": {
     "login": "Se Connecter",

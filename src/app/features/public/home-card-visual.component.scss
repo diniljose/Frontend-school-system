@@ -1,0 +1,55 @@
+// This component fills only the space below the existing card header.
+:host {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  text-align: center;
+  font-family: var(--font-display);
+}
+.demo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 6px 10px;
+  background: linear-gradient(125deg, #eef4f7, color-mix(in srgb, var(--tone) 16%, #f6ffff));
+}
+p {
+  padding: 10px 12px;
+  color: inherit;
+  font: 550 clamp(14px, 1.15vw, 17px)/1.3 var(--font-display);
+  text-wrap: balance;
+}
+text {
+  font-weight: 650;
+  text-anchor: middle;
+}
+.arrive {
+  animation: arrive 0.56s calc(var(--delay) + .2s) cubic-bezier(0.2, 0.8, 0.22, 1.1) both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translate(var(--ax), var(--ay));
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+}
+.coach {
+  offset-distance: 100%;
+  animation: coach 1.8s .5s both;
+}
+@keyframes coach {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrive, .coach { animation: none; }
+}

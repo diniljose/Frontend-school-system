@@ -1,3 +1,5 @@
+import { ActivatedRoute } from '@angular/router';
+import { ClassContextService } from '../../core/services/class-context.service';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -326,6 +328,8 @@ interface DateStats {
 })
 export class AttendanceReportComponent implements OnInit {
   private api = inject(ApiService);
+  private ctx = inject(ClassContextService);
+  private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
   private print = inject(BrandedPrintService);
   
@@ -373,11 +377,18 @@ export class AttendanceReportComponent implements OnInit {
       next: (res) => {
         const data = res.data?.data || res.data || [];
         this.classes.set(Array.isArray(data) ? data : []);
+        const c = this.ctx.initial(this.route);
+        if (c && this.classes().some(x => x._id === c.classId)) {
+          this.selectedClass = c.classId;
+          this.onClassChange();
+          if (c.section && this.availableSections().includes(c.section)) { this.selectedSection = c.section; this.loadStudentsForClass(); }
+        }
       }
     });
   }
 
   private loadStudentsForClass(): void {
+    this.ctx.set(this.selectedClass, this.selectedSection);
     if (!this.selectedClass) return;
     const params: any = { classId: this.selectedClass, limit: 500, status: 'active' };
     if (this.selectedSection) params.section = this.selectedSection;
@@ -413,6 +424,7 @@ export class AttendanceReportComponent implements OnInit {
       return;
     }
 
+    this.ctx.set(this.selectedClass, this.selectedSection);
     this.loading.set(true);
     this.reportLoaded = false;
 

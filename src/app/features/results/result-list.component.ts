@@ -1,6 +1,7 @@
+import { ClassContextService } from '../../core/services/class-context.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { RouterLink, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
@@ -35,13 +36,22 @@ import { IconComponent } from '../../shared/components/icon.component';
         </div>
         <div class="filter-group">
           <label>Class</label>
-          <select class="form-select" [(ngModel)]="filterClassId" (change)="load()">
+          <select class="form-select" [(ngModel)]="filterClassId" (change)="filterSection = ''; changed()">
             <option value="">All Classes</option>
             @for (cls of classes(); track cls._id) {
               <option [value]="cls._id">{{ cls.name }}</option>
             }
           </select>
         </div>
+        @if (sectionsOf(filterClassId).length) {
+          <div class="filter-group">
+            <label>Section</label>
+            <select class="form-select" [(ngModel)]="filterSection" (change)="changed()">
+              <option value="">All Sections</option>
+              @for (s of sectionsOf(filterClassId); track s) { <option [value]="s">{{ s }}</option> }
+            </select>
+          </div>
+        }
         <div class="filter-group">
           <label>Search</label>
           <input type="text" class="form-input" placeholder="Search student..." [(ngModel)]="search" (input)="onSearch()" />
@@ -102,6 +112,8 @@ import { IconComponent } from '../../shared/components/icon.component';
 })
 export class ResultListComponent implements OnInit {
   private api = inject(ApiService);
+  private ctx = inject(ClassContextService);
+  private route = inject(ActivatedRoute);
   loading = signal(true);
   results = signal<Result[]>([]);
   exams = signal<any[]>([]);
@@ -112,9 +124,15 @@ export class ResultListComponent implements OnInit {
   search = '';
   filterExamId = '';
   filterClassId = '';
+  filterSection = '';
   private searchTimeout: any;
 
+  sectionsOf(classId: string): string[] { return (this.classes().find(c => c._id === classId)?.sections || []).map((s: any) => s?.name || s).filter(Boolean); }
+  changed(): void { this.ctx.set(this.filterClassId, this.filterSection); this.currentPage.set(1); this.load(); }
+
   ngOnInit(): void {
+    const c = this.ctx.initial(this.route);
+    if (c) { this.filterClassId = c.classId; this.filterSection = c.section; }
     this.loadFilters();
     this.load();
   }
@@ -142,6 +160,7 @@ export class ResultListComponent implements OnInit {
     if (this.search) params.search = this.search;
     if (this.filterExamId) params.examId = this.filterExamId;
     if (this.filterClassId) params.classId = this.filterClassId;
+    if (this.filterClassId && this.filterSection) params.section = this.filterSection;
     
     this.api.get<any>('/results', params).subscribe({
       next: (res) => {

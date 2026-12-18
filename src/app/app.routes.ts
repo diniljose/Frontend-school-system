@@ -66,6 +66,7 @@ export const routes: Routes = [
       { path: 'students/:id', loadComponent: () => import('./features/students/student-detail.component').then(m => m.StudentDetailComponent), canActivate: [permissionGuard('student:view')] },
       { path: 'students/:id/analytics', loadComponent: () => import('./features/students/student-analytics.component').then(m => m.StudentAnalyticsComponent), canActivate: [permissionGuard('student:view')] },
       { path: 'students/:id/edit', loadComponent: () => import('./features/students/student-form.component').then(m => m.StudentFormComponent), canActivate: [permissionGuard('student:view'), permissionGuard('student:update')] },
+      { path: 'staff', loadComponent: () => import('./features/staff/staff-list.component').then(m => m.StaffListComponent), canActivate: [permissionGuard('user:view')] },
       { path: 'teachers', loadComponent: () => import('./features/teachers/teacher-list.component').then(m => m.TeacherListComponent), canActivate: [permissionGuard('teacher:view')] },
       { path: 'teachers/new', loadComponent: () => import('./features/teachers/teacher-form.component').then(m => m.TeacherFormComponent), canActivate: [permissionGuard('teacher:create')] },
       { path: 'teachers/:id/profile', loadComponent: () => import('./features/teachers/teacher-detail.component').then(m => m.TeacherDetailComponent), canActivate: [permissionGuard('teacher:view')] },

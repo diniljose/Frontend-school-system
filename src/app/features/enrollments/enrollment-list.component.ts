@@ -1,3 +1,4 @@
+import { ClassContextService } from '../../core/services/class-context.service';
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -507,6 +508,9 @@ import { IconComponent } from '../../shared/components/icon.component';
 })
 export class EnrollmentListComponent implements OnInit {
   private api = inject(ApiService);
+  private ctx = inject(ClassContextService);
+  /** only remember the class once the page has applied the remembered one */
+  private ctxReady = false;
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
 
@@ -577,6 +581,15 @@ export class EnrollmentListComponent implements OnInit {
       next: (res) => {
         const data = res.data?.data || res.data?.items || res.data || [];
         this.classes.set(Array.isArray(data) ? data : []);
+        const c = this.ctx.initial(this.route);
+        this.ctxReady = true;
+        if (c && !this.filterClass && this.classes().some(x => x._id === c.classId)) {
+          this.filterClass = c.classId;
+          const cls = this.classes().find(x => x._id === c.classId);
+          this.availableSections.set(cls?.sections?.map((s: any) => s.name) || []);
+          this.filterSection = this.availableSections().includes(c.section) ? c.section : '';
+          this.page.set(1); this.loadEnrollments();
+        }
       }
     });
   }
@@ -603,6 +616,7 @@ export class EnrollmentListComponent implements OnInit {
     if (this.filterAcademicYear) params.academicYearId = this.filterAcademicYear;
     if (this.filterClass) params.classId = this.filterClass;
     if (this.filterSection) params.section = this.filterSection;
+    if (this.ctxReady) this.ctx.set(this.filterClass, this.filterSection);
     if (this.filterStatus) params.status = this.filterStatus;
     if (this.searchText) params.search = this.searchText;
 

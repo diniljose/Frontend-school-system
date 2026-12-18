@@ -1,3 +1,4 @@
+import { ClassContextService } from '../../core/services/class-context.service';
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -266,6 +267,7 @@ import { IconComponent } from '../../shared/components/icon.component';
 })
 export class ExamListComponent implements OnInit {
   private api = inject(ApiService);
+  private ctx = inject(ClassContextService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   
@@ -333,13 +335,9 @@ export class ExamListComponent implements OnInit {
 
   ngOnInit(): void { 
     // Read query parameters to pre-set filters
-    const params = this.route.snapshot.queryParams;
-    if (params['classId']) {
-      this.selectedClass.set(params['classId']);
-    }
-    if (params['section']) {
-      this.selectedSection.set(params['section']);
-    }
+    // the link's class, or the class the person was already working with
+    const c = this.ctx.initial(this.route);
+    if (c) { this.selectedClass.set(c.classId); this.selectedSection.set(c.section); }
     
     this.load(); 
     this.loadClasses();
@@ -386,10 +384,12 @@ export class ExamListComponent implements OnInit {
     this.selectedClass.set(value);
     // Reset section when class changes
     this.selectedSection.set('');
+    this.ctx.set(value, '');
   }
 
   onSectionChange(value: string): void {
     this.selectedSection.set(value);
+    this.ctx.set(this.selectedClass(), value);
   }
 
   onTypeChange(value: string): void {

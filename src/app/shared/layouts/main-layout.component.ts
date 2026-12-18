@@ -64,7 +64,7 @@ const ALL_ROUTES = [...NAV_GROUPS, ...PLATFORM_NAV_GROUPS].flatMap(g => g.items.
             }
             <div class="grp-items">
               @for (item of group.items; track item.route) {
-                <a class="nav" [routerLink]="item.route" routerLinkActive="active"
+                <a class="nav" [routerLink]="item.route" routerLinkActive #rla="routerLinkActive" [class.active]="rla.isActive || isAlsoActive(item)"
                    [routerLinkActiveOptions]="{ exact: isExactRoute(item.route) }"
                    (click)="mobileOpen.set(false)" [attr.title]="rail() ? (item.translationKey | translate) : null">
                   <span class="nav-ico"><app-icon [name]="item.icon" [size]="19" /></span>
@@ -516,7 +516,7 @@ export class MainLayoutComponent implements OnInit {
     this.plan.enabled();
     return NAV_GROUPS
       .filter(g => !g.permission || this.auth.canViewMenuItem(g.permission))
-      .map(g => ({ ...g, items: g.items.filter(i => this.auth.canViewMenuItem(i.permission) && this.theme.isModuleVisible(i.route) && this.plan.routeAllowed(i.route)) }))
+      .map(g => ({ ...g, items: g.items.filter(i => (i.anyPermission ? i.anyPermission.some(x => this.auth.canViewMenuItem(x)) : this.auth.canViewMenuItem(i.permission)) && this.theme.isModuleVisible(i.route) && this.plan.routeAllowed(i.route)) }))
       .filter(g => g.items.length > 0);
   });
 
@@ -534,7 +534,7 @@ export class MainLayoutComponent implements OnInit {
     let best: { group: NavGroup; item: MenuItem } | null = null;
     for (const group of this.isPlatform() ? PLATFORM_NAV_GROUPS : NAV_GROUPS) {
       for (const item of group.items) {
-        if (url === item.route || url.startsWith(item.route + '/')) {
+        if (url === item.route || url.startsWith(item.route + '/') || item.alsoActive?.some(r => url === r || url.startsWith(r + '/'))) {
           if (!best || item.route.length > best.item.route.length) best = { group, item };
         }
       }
@@ -616,6 +616,11 @@ export class MainLayoutComponent implements OnInit {
   }
 
   /** A route is matched exactly when another menu route lives under it. */
+  isAlsoActive(item: MenuItem): boolean {
+    const url = this.url().split('?')[0];
+    return !!item.alsoActive?.some(r => url === r || url.startsWith(r + '/'));
+  }
+
   isExactRoute(route: string): boolean {
     return route === '/dashboard' || ALL_ROUTES.some(r => r !== route && r.startsWith(route + '/'));
   }

@@ -14,6 +14,7 @@ import { IconComponent } from '../../shared/components/icon.component';
  */
 @Component({
   selector: 'app-public-shell',
+  host: { '[class.landing]': 'landing' },
   standalone: true,
   imports: [CommonModule, RouterLink, RouterLinkActive, IconComponent],
   template: `
@@ -21,7 +22,11 @@ import { IconComponent } from '../../shared/components/icon.component';
       <header class="ps-nav" [class.scrolled]="scrolled()">
         <div class="ps-in">
           <a routerLink="/" class="brand" aria-label="Home">
-            <span class="logo">{{ (c()?.brandName || 'E')[0] }}</span>
+            @if (landing) {
+              <img src="assets/landing/educore.svg" width="38" height="36" alt="" />
+            } @else {
+              <span class="logo">{{ (c()?.brandName || 'E')[0] }}</span>
+            }
             <span class="bn">{{ c()?.brandName || 'EduCore' }}</span>
           </a>
           <nav class="links" [class.open]="menu()">
@@ -38,9 +43,19 @@ import { IconComponent } from '../../shared/components/icon.component';
                 </div>
               }
             </div>
-            <a class="lk" routerLink="/" fragment="pricing" (click)="close()">Pricing</a>
+            @if (landing) {
+              <a class="lk" href="#inside" (click)="close()">Features</a>
+              <a class="lk people-link" href="#people" (click)="close()">Who it’s for</a>
+            } @else {
+              <a class="lk" routerLink="/" fragment="pricing" (click)="close()">Pricing</a>
+            }
             @if (c()?.tuitionEnabled !== false) { <a class="lk" routerLink="/learn" routerLinkActive="on" (click)="close()">Find a tutor</a> }
-            <a class="lk" routerLink="/" fragment="faq" (click)="close()">FAQ</a>
+            @if (landing) {
+              @if (c()?.home?.showPricing) { <a class="lk" href="#pricing" (click)="close()">Pricing</a> }
+              @if (c()?.home?.faq?.length) { <a class="lk" href="#faq" (click)="close()">FAQ</a> }
+            } @else {
+              <a class="lk" routerLink="/" fragment="faq" (click)="close()">FAQ</a>
+            }
             <span class="sp"></span>
             <button class="lk icon" (click)="theme.toggleDark()" [attr.aria-label]="'Switch theme'"><app-icon [name]="theme.isDark() ? 'sun' : 'moon'" [size]="17" /></button>
             @if (tuition.signedIn() && learnArea) {
@@ -50,9 +65,14 @@ import { IconComponent } from '../../shared/components/icon.component';
               <a class="btn btn-primary btn-sm" [routerLink]="auth.defaultRoute()" (click)="close()">Open dashboard <app-icon name="arrow-right" [size]="14" /></a>
             } @else {
               <a class="lk" routerLink="/auth/login" (click)="close()">Sign in</a>
-              <a class="btn btn-primary btn-sm cta" routerLink="/signup" (click)="close()"><app-icon name="rocket" [size]="14" /> Start free trial</a>
+              @if (!landing) {
+                <a class="btn btn-primary btn-sm cta" routerLink="/signup" (click)="close()"><app-icon name="rocket" [size]="14" /> Start free trial</a>
+              }
             }
           </nav>
+          @if (landing && !auth.isAuthenticated()) {
+            <a class="get-started" routerLink="/signup" (click)="close()">Get started <span aria-hidden="true">↗</span></a>
+          }
           <button class="burger" (click)="menu.set(!menu())" aria-label="Menu"><app-icon [name]="menu() ? 'x' : 'menu'" [size]="22" /></button>
         </div>
       </header>
@@ -114,6 +134,44 @@ import { IconComponent } from '../../shared/components/icon.component';
     .dd-ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); flex-shrink: 0; }
     .dd-ic.t { background: color-mix(in srgb, var(--brand-2) 16%, transparent); color: var(--brand-2); }
     .burger { display: none; margin-left: auto; border: 0; background: none; color: var(--text-primary); cursor: pointer; }
+    /* The home header sits over the hero. Sign-up and tuition keep the default shell. */
+    :host(.landing) { --home-bar: 69px; --home-gutter: max(6.6vw, (100vw - 1390px) / 2); }
+    :host(.landing) .ps-nav { margin-bottom: calc(-1 * var(--home-bar)); font-family: var(--font-display); }
+    :host(.landing) .ps-nav .ps-in { max-width: none; padding-inline: var(--home-gutter); }
+    :host(.landing) .ps-nav .brand { gap: 9px; }
+    :host(.landing) .ps-nav .bn { font-size: 29px; letter-spacing: -.04em; }
+    :host(.landing) .ps-nav .lk { font: 540 15px/1.5 var(--font-display); color: var(--text-primary); }
+    :host(.landing) .ps-nav .lk:hover { color: #245bff; }
+    .get-started {
+      display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap;
+      color: var(--text-primary); border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+      border-radius: 30px; padding: 10px 20px; font: 620 15px/1.4 var(--font-display); text-decoration: none;
+    }
+    .get-started:hover { background: #124bff; border-color: #124bff; color: white; }
+    @media (min-width: 901px) {
+      :host(.landing) .links::before { content: ''; flex: 1; }
+      :host(.landing) .lk { white-space: nowrap; }
+    }
+    @media (max-width: 1250px) { :host(.landing) { --home-gutter: 5vw; } }
+    @media (min-width: 901px) and (max-width: 1190px) {
+      :host(.landing) .ps-nav .lk { padding-inline: 7px; font-size: 14px; }
+      .people-link { display: none; }
+    }
+    @media (max-width: 1000px) {
+      :host(.landing) .ps-nav .bn { font-size: 23px; }
+      :host(.landing) .ps-nav .ps-in { gap: 12px; }
+      .get-started { font-size: 13px; padding: 9px 15px; }
+    }
+    @media (max-width: 900px) {
+      .get-started + .burger { margin-left: 0; }
+      :host(.landing) .brand { min-width: 0; }
+      :host(.landing) .bn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+    @media (max-width: 365px) {
+      :host(.landing) .ps-nav .brand { gap: 4px; }
+      :host(.landing) .ps-nav .bn { font-size: 20px; }
+      .get-started { padding: 8px 10px; gap: 5px; }
+    }
     main { flex: 1; }
     .ps-foot { margin-top: 40px; border-top: 1px solid var(--border-light); padding: 44px 0 26px; background: color-mix(in srgb, var(--bg-muted) 40%, transparent); }
     .cols { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 28px; }
@@ -140,6 +198,7 @@ export class PublicShellComponent implements OnInit {
 
   /** Show the tuition account link (tuition pages). */
   @Input() learnArea = false;
+  @Input() landing = false;
 
   readonly c = signal<PublicCatalog | null>(null);
   readonly scrolled = signal(false);
