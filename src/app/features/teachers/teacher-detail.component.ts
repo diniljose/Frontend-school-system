@@ -22,6 +22,7 @@ import { PlatformPlanService } from '../../core/services/platform-plan.service';
       </div>
       @if (teacher()) {
         <div class="header-right">
+          <a [routerLink]="['/teachers', teacher()._id, 'analytics']" class="btn-outline">Teaching impact</a>
           <a [routerLink]="['/teachers', teacher()._id, 'assignments']" class="btn-outline">
             View Assignments
           </a>

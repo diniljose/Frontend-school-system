@@ -40,7 +40,7 @@ import { StudentFeeAccountComponent } from '../fees/student-fee-account.componen
       </div>
       @if (student()) {
         <div class="header-right">
-          <a [routerLink]="['/students', student()!._id, 'analytics']" class="btn-outline">Analytics</a>
+          <a [routerLink]="['/students', student()!._id, 'analytics']" class="btn-outline">Progress and career</a>
           <a [routerLink]="['/students', student()!._id, 'edit']" class="btn-primary">Edit Student</a>
         </div>
       }
@@ -304,6 +304,7 @@ import { StudentFeeAccountComponent } from '../fees/student-fee-account.componen
                   <h3 class="panel-title">Performance Analytics</h3>
                   <button class="btn-sm" (click)="loadStudentAnalytics()">Refresh</button>
                 </div>
+                <a class="btn-primary-sm" style="display:inline-block;margin-bottom:12px" [routerLink]="['/students', student()!._id, 'analytics']">Open the full progress and career assessment</a>
                 @if (loadingAnalytics()) {
                   <div class="loading-inline"><div class="loader-sm"></div></div>
                 } @else if (!studentAnalytics()) {

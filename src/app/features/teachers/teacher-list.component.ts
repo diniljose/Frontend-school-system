@@ -221,6 +221,7 @@ type Role = '' | 'class_teacher' | 'subject_only' | 'unassigned';
       }
       <div panel-foot>
         @if (cur(); as T) {
+          <a class="btn btn-primary btn-sm" [routerLink]="['/teachers', T._id, 'analytics']"><app-icon name="trending-up" [size]="15" /> Teaching impact</a>
           <a class="btn btn-secondary btn-sm" [routerLink]="['/teachers', T._id, 'profile']"><app-icon name="user" [size]="15" /> Full profile</a>
           <a *appHasPermission="'teacher:update'" class="btn btn-ghost btn-sm" [routerLink]="['/teachers', T._id]"><app-icon name="edit" [size]="15" /> Edit details</a>
         }

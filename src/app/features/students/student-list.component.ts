@@ -236,7 +236,7 @@ const STATUS: { value: string; label: string; tone: string }[] = [
         @if (cur(); as S) {
           <a class="btn btn-secondary btn-sm" [routerLink]="['/students', S._id]"><app-icon name="user" [size]="15" /> Full profile</a>
           <a *appHasPermission="'student:update'" class="btn btn-ghost btn-sm" [routerLink]="['/students', S._id, 'edit']"><app-icon name="edit" [size]="15" /> Edit</a>
-          <a class="btn btn-ghost btn-sm" [routerLink]="['/students', S._id, 'analytics']"><app-icon name="trending-up" [size]="15" /> Progress</a>
+          <a class="btn btn-ghost btn-sm" [routerLink]="['/students', S._id, 'analytics']"><app-icon name="trending-up" [size]="15" /> Progress and career</a>
         }
       </div>
     </app-side-panel>
