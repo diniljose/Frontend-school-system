@@ -459,6 +459,8 @@ export class StudentFeeAccountComponent implements OnChanges {
         this.paying.set(false);
         const m = err?.error?.message;
         this.toast.error('Payment not saved', Array.isArray(m) ? m.join(', ') : m || 'Please try again');
+        // someone else paid this student at the same moment: show what is due now
+        if (err?.status === 409) this.reload();
       },
     });
   }

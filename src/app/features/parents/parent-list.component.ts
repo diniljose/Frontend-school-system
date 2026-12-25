@@ -10,6 +10,8 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 import { IconComponent } from '../../shared/components/icon.component';
 import { PersonAvatarComponent } from '../../shared/components/person-avatar.component';
 import { SidePanelComponent } from '../../shared/components/side-panel.component';
+import { FamilyLoginComponent } from '../../shared/components/family-login.component';
+import { makePassword, passwordOk } from '../../shared/utils/passwords';
 
 type Chip = '' | 'linked' | 'notlinked' | 'login' | 'nologin';
 const REL: Record<string, string> = { father: 'Father', mother: 'Mother', guardian: 'Guardian', other: 'Family' };
@@ -22,7 +24,7 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
 @Component({
   selector: 'app-parent-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, HasPermissionDirective, IconComponent, PersonAvatarComponent, SidePanelComponent],
+  imports: [CommonModule, FormsModule, RouterLink, HasPermissionDirective, IconComponent, PersonAvatarComponent, SidePanelComponent, FamilyLoginComponent],
   template: `
     <div class="page">
       <header class="top">
@@ -156,6 +158,12 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
           }
         </div>
 
+        <h4 class="sub">App access</h4>
+        <div class="box acc">
+          <app-family-login kind="parent" [personId]="P._id" [name]="P.firstName" [canEdit]="canUpdate"
+            [initialHandover]="justGave()?.id === P._id ? justGave()!.login : null" (changed)="justGave.set(null); load(P._id)" />
+        </div>
+
         <h4 class="sub">Details</h4>
         @if (canUpdate) {
           <div class="form">
@@ -217,6 +225,18 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
           <label class="fl"><span>Email</span><input class="form-input" type="email" [(ngModel)]="n.email" placeholder="Optional" /></label>
         </div>
         @if (n.phone && !phoneOk(n.phone)) { <p class="warn small"><app-icon name="info" [size]="13" /> Use 6 to 15 digits; spaces, + - ( ) are fine.</p> }
+        <label class="tog"><input type="checkbox" [(ngModel)]="n.withLogin" /> <span><b>Let them sign in to the app</b><small>They see their children’s attendance, results, fees and notices.</small></span></label>
+        @if (n.withLogin) {
+          <div class="form">
+            @if (!n.email) { <p class="warn small"><app-icon name="info" [size]="13" /> Add their email above. They sign in with it.</p> }
+            <label class="fl"><span>Starting password *</span>
+              <span class="pwrow"><input class="form-input" [type]="n.showPw ? 'text' : 'password'" [(ngModel)]="n.password" autocomplete="new-password" />
+                <button type="button" class="btn btn-ghost btn-sm" (click)="n.showPw = !n.showPw" [attr.aria-label]="n.showPw ? 'Hide password' : 'Show password'"><app-icon [name]="n.showPw ? 'eye-off' : 'eye'" [size]="15" /></button>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="n.password = makePw(); n.showPw = true">Make one</button></span></label>
+          </div>
+          @if (n.password && !pwOk(n.password)) { <p class="warn small"><app-icon name="info" [size]="13" /> At least 8 characters with a letter and a number.</p> }
+          @else { <p class="muted small">They choose their own password when they first sign in.</p> }
+        }
         @if (!nKids().length) { <p class="muted small">You can add a parent without a child, but they won’t show on any student’s page until you link one.</p> }
       }
       <div panel-foot>
@@ -226,6 +246,10 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
     </app-side-panel>
   `,
   styles: [`
+    .tog { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-top: 10px; border: 1px solid var(--border-light); border-radius: 12px; cursor: pointer; }
+    .tog input { margin-top: 3px; width: 17px; height: 17px; accent-color: var(--brand); } .tog b { display: block; font-size: 14px; } .tog small { color: var(--text-muted); font-size: 12.5px; }
+    .pwrow { display: flex; gap: 6px; } .pwrow .form-input { flex: 1; min-width: 0; }
+    .box.acc { padding: 12px 14px; }
     .page { display: flex; flex-direction: column; gap: 14px; }
     .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
     h1 { margin: 0; font-size: clamp(24px, 3vw, 30px); letter-spacing: -.02em; } .sum { margin: 4px 0 0; color: var(--text-muted); font-size: 14.5px; }
@@ -377,7 +401,14 @@ export class ParentListComponent implements OnInit {
   picked(id: string) { return this.nKids().some(k => k._id === id); }
   without(list: any[], id: string) { return list.filter(x => x._id !== id); }
   detailsOk() { const e = this.e; return (e.firstName || '').trim().length >= 2 && this.phoneOk(e.phone) && (!e.email || /^\S+@\S+\.\S+$/.test(e.email)) && (!e.alternatePhone || this.phoneOk(e.alternatePhone)); }
-  newOk() { const n = this.n; return (n.firstName || '').trim().length >= 2 && this.phoneOk(n.phone) && !!n.relationship && (!n.email || /^\S+@\S+\.\S+$/.test(n.email)); }
+  newOk() {
+    const n = this.n;
+    return (n.firstName || '').trim().length >= 2 && this.phoneOk(n.phone) && !!n.relationship && (!n.email || /^\S+@\S+\.\S+$/.test(n.email))
+      && (!n.withLogin || (!!(n.email || '').trim() && passwordOk(n.password)));
+  }
+  readonly justGave = signal<{ id: string; login: { email: string; password: string } } | null>(null);
+  pwOk = passwordOk;
+  makePw = makePassword;
 
   open(p: any): void { this.openRow(p, true); }
   private openRow(p: any, fresh: boolean): void {
@@ -433,7 +464,7 @@ export class ParentListComponent implements OnInit {
   }
 
   startAdd(): void {
-    this.n = { relationship: 'father', firstName: '', lastName: '', phone: '', email: '' };
+    this.n = { relationship: 'father', firstName: '', lastName: '', phone: '', email: '', withLogin: false, password: '', showPw: false };
     this.nKids.set([]); this.sq.set(''); this.sFound.set([]); this.adding.set(true);
   }
   pickKid(s: any): void {
@@ -445,8 +476,14 @@ export class ParentListComponent implements OnInit {
     this.api.post<any>('/parents', {
       firstName: n.firstName.trim(), lastName: (n.lastName || '').trim() || undefined, relationship: n.relationship, phone: n.phone.trim(),
       email: (n.email || '').trim() || undefined, studentIds: this.nKids().map(k => k._id), isPrimary: this.nKids().some(k => !k.parents?.length),
+      login: n.withLogin ? { email: (n.email || '').trim(), password: n.password } : undefined,
     }).subscribe({
-      next: (r: any) => { this.busy.set(false); this.adding.set(false); this.toast.success(`${n.firstName} added`); this.load((r?.data ?? r)?._id || ''); },
+      next: (r: any) => {
+        const id = (r?.data ?? r)?._id || '';
+        this.busy.set(false); this.adding.set(false); this.toast.success(`${n.firstName} added`);
+        this.justGave.set(n.withLogin && id ? { id, login: { email: (n.email || '').trim().toLowerCase(), password: n.password } } : null);
+        this.load(id);
+      },
       error: (e) => this.err(e, 'Parent not added'),
     });
   }

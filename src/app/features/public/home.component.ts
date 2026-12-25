@@ -5,43 +5,23 @@ import { ApiService } from '../../core/services/api.service';
 import { CatalogPlan, PlatformPlanService, PublicCatalog } from '../../core/services/platform-plan.service';
 import { IconComponent } from '../../shared/components/icon.component';
 import { PublicShellComponent } from './public-shell.component';
-import { HomeHeroComponent } from './home-hero.component';
-import { HomeExplodeComponent } from './home-explode.component';
-import { HomeDayComponent } from './home-day.component';
+import { HomeTourComponent } from './home-tour.component';
 
 /**
- * Public home page — one school day, told in pictures:
- * school updates → the app opens up → the day on a phone → who it's for → products → prices → questions → evening.
+ * Public home page: a scroll tour (the school → paper files become one overview → every tool → the family's day),
+ * then products, prices, questions and a last call to start.
  * Texts, trial days, plans, prices, FAQ and products come from the platform owner's settings.
  */
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent, PublicShellComponent, HomeHeroComponent, HomeExplodeComponent, HomeDayComponent],
+  imports: [CommonModule, RouterLink, IconComponent, PublicShellComponent, HomeTourComponent],
   template: `
     <app-public-shell [landing]="true">
       @if (c(); as C) {
-        <app-home-hero id="school" [title]="C.home.heroTitle" [subtitle]="C.home.heroSubtitle"
-          [badge]="C.home.heroBadge" [trialDays]="C.trialDays || 14" [brand]="C.brandName" />
-
-        <div id="inside" tabindex="-1"><app-home-explode [currency]="C.currency" /></div>
-
-        <app-home-day [currency]="C.currency" [brand]="C.brandName" />
-
-        <!-- people -->
-        <section class="wrap people" id="people">
-          <h2 class="h" data-reveal>Everyone at school<br />gets their own app.</h2>
-          <div class="ppl">
-            @for (p of people; track p.who; let i = $index) {
-              <article class="pp" data-reveal [style.--d]="i * 90 + 'ms'" [style.--tone]="p.tone">
-                <div class="av" [attr.data-k]="p.k" aria-hidden="true"><i class="body"></i><i class="head"></i><i class="hair"></i>@if (p.k === 'principal') { <i class="specs"></i> }</div>
-                <span class="sees">{{ p.sees }}</span>
-                <h3>{{ p.who }}</h3>
-                <p>{{ p.line }}</p>
-              </article>
-            }
-          </div>
-        </section>
+        <app-home-tour [brand]="C.brandName || 'EduCore'" [title]="C.home.heroTitle" [subtitle]="C.home.heroSubtitle"
+          [trialDays]="C.trialDays || 14" [currency]="C.currency" />
+        <div class="bridge" aria-hidden="true"></div>
 
         <!-- products -->
         @if (showTuition()) {
@@ -161,19 +141,20 @@ import { HomeDayComponent } from './home-day.component';
           </section>
         }
 
-        <!-- evening -->
-        <section class="wrap end">
-          <div class="night" data-reveal>
-            <div class="end-copy">
-              <h2>Tomorrow morning,<br />your school runs itself.</h2>
-              <p>Set up in a day. Free for {{ C.trialDays || 14 }} days.</p>
-              <div class="end-btns">
-                <a class="b-sun" routerLink="/signup"><app-icon name="rocket" [size]="18" /> Start your free trial</a>
-                @if (C.home.contactEmail) { <a class="b-glass" [href]="'mailto:' + C.home.contactEmail"><app-icon name="mail" [size]="18" /> Talk to us</a> }
-              </div>
-            </div>
-            <div class="windows" aria-hidden="true">
-              @for (w of windows; track $index) { <i [style.animation-delay.s]="w"></i> }
+        <!-- last -->
+        <section class="last" data-last>
+          <picture>
+            <source media="(max-width: 700px)" srcset="assets/landing/tour/campus-sm.webp" />
+            <img src="assets/landing/tour/campus.webp" width="1672" height="941" alt="A teacher talking with two students in the school garden" loading="lazy" decoding="async" />
+          </picture>
+          <div class="last-copy" data-reveal>
+            <p class="kicker">{{ C.brandName || 'EduCore' }}</p>
+            <h2>More time<br />for students.</h2>
+            <p>Set up in a day. Free for {{ C.trialDays || 14 }} days, no card needed.</p>
+            <div class="end-btns">
+              <a class="b-sun" routerLink="/signup">Start your free trial <app-icon name="arrow-right" [size]="18" /></a>
+              <a class="b-glass" routerLink="/auth/login">Sign in</a>
+              @if (C.home.contactEmail) { <a class="b-glass" [href]="'mailto:' + C.home.contactEmail"><app-icon name="mail" [size]="18" /> Talk to us</a> }
             </div>
           </div>
         </section>
@@ -203,13 +184,6 @@ export class HomeComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly cycle = signal<'monthly' | 'yearly'>('monthly');
   readonly openFaq = signal(0);
 
-  readonly people = [
-    { k: 'principal', who: 'Principals', line: 'The whole school on one screen — who is here, what is paid, what is next.', sees: 'Fees on track ✓', tone: '#0faaa1' },
-    { k: 'teacher', who: 'Teachers', line: 'Attendance and marks from the phone. More time for teaching.', sees: 'Marks saved', tone: '#8a5cf6' },
-    { k: 'parent', who: 'Parents', line: 'Notices, fees and results arrive on their phone — no more lost notes.', sees: 'New notice 📣', tone: '#f28b5b' },
-    { k: 'student', who: 'Students', line: 'Timetable, homework and results, always in their pocket.', sees: 'A+ in Maths', tone: '#22b07d' },
-  ];
-  readonly windows = Array.from({ length: 24 }, (_, i) => ((i * 7) % 11) * 0.45);
 
   readonly showTuition = computed(() => !!this.c()?.tuitionEnabled && this.c()!.home.showTuition !== false);
 

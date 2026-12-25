@@ -1,7 +1,8 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ViewingYearService } from '../../core/services/viewing-year.service';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -41,6 +42,14 @@ type Focus = '' | 'over' | 'noct' | 'nosub';
       </header>
 
       @if (o(); as O) {
+        @if (!O.totals.students && O.totals.studentsWithoutClass) {
+          <div class="newyear" role="status">
+            <app-icon name="calendar" [size]="20" />
+            <div><b>No students are placed in {{ O.academicYear?.name }} yet</b>
+              <span>A new year starts empty. Move last year’s classes up on the Promotions page, or place students one by one from the Students page.</span></div>
+            <a *appHasPermission="'promotion:view'" routerLink="/promotions" class="btn btn-primary btn-sm">Go to Promotions</a>
+          </div>
+        }
         <!-- what needs attention -->
         <div class="health" role="group" aria-label="What needs attention">
           <button type="button" class="hc" [class.on]="focus() === 'over'" [class.bad]="O.totals.overCapacity" (click)="toggleFocus('over')" [disabled]="!O.totals.overCapacity">
@@ -56,7 +65,7 @@ type Focus = '' | 'over' | 'noct' | 'nosub';
             {{ O.totals.missingSubjectTeacher ? O.totals.missingSubjectTeacher + ' subjects need a teacher' : 'Every subject has a teacher' }}
           </button>
           @if (O.totals.studentsWithoutClass) {
-            <a class="hc bad" routerLink="/students" [queryParams]="{ noClass: 'yes' }"><app-icon name="students" [size]="16" /> {{ O.totals.studentsWithoutClass }} students without a class</a>
+            <a class="hc bad" routerLink="/students" [queryParams]="{ noClass: 'yes' }"><app-icon name="students" [size]="16" /> {{ O.totals.studentsWithoutClass }} students not placed in {{ O.academicYear?.name || 'a class' }}</a>
           }
         </div>
 
@@ -235,7 +244,7 @@ type Focus = '' | 'over' | 'noct' | 'nosub';
                 <app-icon name="chevron-right" [size]="15" />
               </a>
             } @empty {
-              @if (!stBusy()) { <p class="muted small pad">{{ sq() ? 'Nobody matches “' + sq() + '”.' : 'No students in this section yet.' }}</p> }
+              @if (!stBusy()) { <p class="muted small pad">{{ sq() ? 'Nobody matches “' + sq() + '”.' : 'No students in this section in ' + (year.viewing()?.name || 'this year') + '.' }}</p> }
             }
             @if (stBusy()) { @for (i of [1, 2, 3]; track i) { <div class="str sk-row"></div> } }
           </div>
@@ -255,6 +264,8 @@ type Focus = '' | 'over' | 'noct' | 'nosub';
     </app-side-panel>
   `,
   styles: [`
+    .newyear { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; margin-bottom: 14px; border-radius: 16px; background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--border-light)); }
+    .newyear > app-icon { color: var(--brand); flex-shrink: 0; } .newyear div { flex: 1; min-width: 220px; } .newyear b { display: block; } .newyear span { font-size: 13.5px; color: var(--text-secondary); }
     .secsw { display: flex; gap: 6px; padding: 4px; margin-bottom: 14px; border-radius: 14px; background: var(--bg-muted); overflow-x: auto; scrollbar-width: none; }
     .secsw::-webkit-scrollbar { display: none; }
     .secsw button { flex: 1 0 auto; min-width: 92px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; font: inherit; color: var(--text-secondary); cursor: pointer; text-align: left; }
@@ -367,6 +378,16 @@ type Focus = '' | 'over' | 'noct' | 'nosub';
   `],
 })
 export class ClassListComponent implements OnInit {
+  readonly year = inject(ViewingYearService);
+  /** the year the page last loaded for ('' until the years are known: then the first known year reloads the page) */
+  private yearSeen = this.year.id();
+  /** another academic year chosen in the top bar: show that year's classes */
+  private yearWatch = effect(() => {
+    const y = this.year.id();
+    if (!y || y === this.yearSeen) return;
+    this.yearSeen = y;
+    untracked(() => { this.sel.set(null); this.reload(true); });
+  });
   readonly structure = inject(SchoolStructureService);
   private ctx = inject(ClassContextService);
   private api = inject(ApiService);
@@ -493,7 +514,8 @@ export class ClassListComponent implements OnInit {
   private fetchStudents(): void {
     const cur = this.sel(); if (!cur) return;
     this.stBusy.set(true);
-    const p: any = { classId: cur.c._id, page: this.stPage, limit: 30, sortBy: 'rollNumber', status: 'active' };
+    // the students in this section in the year being viewed (in another year: whoever was there, whatever their status today)
+    const p: any = { classId: cur.c._id, page: this.stPage, limit: 30, sortBy: 'rollNumber', ...this.year.params(), ...(this.year.other() ? {} : { status: 'active' }) };
     if (cur.s.name) p.section = cur.s.name;
     if (this.sq().trim()) p.search = this.sq().trim();
     this.api.get<any>('/students', p).subscribe({

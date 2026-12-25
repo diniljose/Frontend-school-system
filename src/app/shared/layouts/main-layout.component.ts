@@ -7,6 +7,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { CommandPaletteService } from '../../core/services/command-palette.service';
 import { NAV_GROUPS, PLATFORM_NAV_GROUPS, NavGroup, MenuItem } from '../../core/constants';
+import { ViewingYearService } from '../../core/services/viewing-year.service';
 import { PlatformPlanService } from '../../core/services/platform-plan.service';
 import { UserRole } from '../../core/models';
 import { QUICK_ACTIONS, QuickAction } from '../../core/constants/quick-actions';
@@ -121,6 +122,26 @@ const ALL_ROUTES = [...NAV_GROUPS, ...PLATFORM_NAV_GROUPS].flatMap(g => g.items.
             <kbd>Ctrl K</kbd>
           </button>
 
+          @if (!isPlatform() && year.years().length) {
+            <div class="drop">
+              <button class="year-chip" [class.other]="year.other()" (click)="toggleMenu('year', $event)" aria-haspopup="menu" [attr.aria-label]="'Academic year ' + (year.viewing()?.name || '') + ', change'" title="Academic year shown on the screens">
+                <app-icon name="calendar" [size]="15" /><span>{{ year.viewing()?.name }}</span><app-icon name="chevron-down" [size]="14" />
+              </button>
+              @if (menu() === 'year') {
+                <div class="pop pop-sm pop-year" role="menu" (click)="$event.stopPropagation()">
+                  <div class="pop-title">Show the school in</div>
+                  @for (y of year.years(); track y._id) {
+                    <button class="pop-item" role="menuitemradio" [attr.aria-checked]="y._id === year.id()" [class.active]="y._id === year.id()" (click)="pickYear(y._id)">
+                      {{ y.name }} @if (y.isCurrent) { <span class="yr-now">current</span> }
+                      @if (y._id === year.id()) { <app-icon name="check" [size]="16" class="ml-auto" /> }
+                    </button>
+                  }
+                  @if (auth.hasPermission('academic-year:view')) { <a class="pop-item muted-link" routerLink="/academic-years" (click)="menu.set(null)"><app-icon name="settings" [size]="15" /> Manage academic years</a> }
+                </div>
+              }
+            </div>
+          }
+
           @if (createActions().length) {
             <div class="drop">
               <button class="btn btn-primary btn-sm create-btn" (click)="toggleMenu('create', $event)" aria-haspopup="menu">
@@ -215,6 +236,17 @@ const ALL_ROUTES = [...NAV_GROUPS, ...PLATFORM_NAV_GROUPS].flatMap(g => g.items.
       </header>
 
       <main class="main-content" id="main-content">
+        @if (!isPlatform() && year.other()) {
+          <div class="year-banner" role="status">
+            <app-icon name="calendar" [size]="17" />
+            @if (year.past()) {
+              <span>You’re looking back at <b>{{ year.viewing()?.name }}</b>, a past year. Classes and students show who was in each class then; nothing here changes today’s classes.</span>
+            } @else {
+              <span>You’re looking ahead at <b>{{ year.viewing()?.name }}</b>, which hasn’t started. Classes show students already booked for it; they move in when it becomes the current year.</span>
+            }
+            <button type="button" class="btn btn-sm btn-primary" (click)="pickYear('')">Back to {{ year.current()?.name }}</button>
+          </div>
+        }
         <router-outlet />
       </main>
     </div>
@@ -369,6 +401,15 @@ const ALL_ROUTES = [...NAV_GROUPS, ...PLATFORM_NAV_GROUPS].flatMap(g => g.items.
     :host-context(:root:not(.dark)) .pop { background: rgb(255 255 255 / .97); }
     .pop-up { bottom: calc(100% + 8px); left: 0; right: 0; transform-origin: bottom left; }
     .pop-user, .pop-sm, .pop-create { top: calc(100% + 8px); right: 0; }
+    .year-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 12px; border-radius: 999px; border: 1px solid var(--border-light); background: var(--bg-surface-solid); color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; white-space: nowrap; }
+    .year-chip:hover { border-color: var(--brand); color: var(--brand); }
+    .year-chip.other { background: color-mix(in srgb, var(--warning-base) 14%, var(--bg-surface-solid)); border-color: color-mix(in srgb, var(--warning-base) 45%, transparent); color: var(--text-primary); }
+    .pop-year { min-width: 220px; } .yr-now { font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+    .muted-link { border-top: 1px solid var(--border-light); margin-top: 4px; border-radius: 0 !important; }
+    .year-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 16px; border-radius: 14px; font-size: 14px;
+      background: color-mix(in srgb, var(--warning-base) 11%, var(--bg-surface-solid)); border: 1px solid color-mix(in srgb, var(--warning-base) 35%, var(--border-light)); color: var(--text-primary); }
+    .year-banner app-icon { color: var(--warning-base); flex-shrink: 0; } .year-banner span { flex: 1; min-width: 200px; }
+    @media (max-width: 560px) { .year-chip span { max-width: 64px; overflow: hidden; text-overflow: ellipsis; } .year-chip { padding: 0 8px; } }
     .trial-chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 750; text-decoration: none; white-space: nowrap; background: var(--brand-soft); color: var(--brand); }
     .trial-chip.late { background: color-mix(in srgb, var(--danger-base) 12%, transparent); color: var(--danger-base); }
     @media (max-width: 700px) { .trial-chip { display: none; } }
@@ -496,6 +537,7 @@ export class MainLayoutComponent implements OnInit {
   readonly rail = signal<boolean>(localStorage.getItem('sidebarRail') === '1' || this.theme.branding().navLayout === 'rail');
   readonly mobileOpen = signal(false);
   readonly menu = signal<string | null>(null);
+  readonly year = inject(ViewingYearService);
   readonly currentLang = signal(localStorage.getItem('lang') || 'en');
   readonly url = signal(this.router.url);
   private expanded = signal<Set<string>>(this.loadExpanded());
@@ -558,6 +600,7 @@ export class MainLayoutComponent implements OnInit {
   ngOnInit(): void {
     this.theme.loadFromServer();
     if (this.isPlatform()) { this.plan.clear(); return; }
+    this.year.load();
     this.plan.ensureLoaded().subscribe(() => {
       this.checkModule();
       // the bell only polls when messages are part of the school's plan
@@ -572,6 +615,12 @@ export class MainLayoutComponent implements OnInit {
     if (!this.plan.routeAllowed(url)) {
       this.router.navigate(['/settings/plan'], { queryParams: { locked: this.plan.moduleForRoute(url) } });
     }
+  }
+
+  /** Show the school in another academic year (or back to the current one); pages that follow the year reload. */
+  pickYear(id: string): void {
+    this.menu.set(null);
+    this.year.set(id);
   }
 
   @HostListener('document:click')

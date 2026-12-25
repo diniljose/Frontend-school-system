@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, of, tap, map, catchError, shareReplay } from 'rxjs';
+import { ViewingYearService } from './viewing-year.service';
 import { ApiService } from './api.service';
 
 export interface SPerson { _id: string; name: string; photo?: string; designation?: string; }
@@ -10,7 +11,7 @@ export interface SSection {
 }
 export interface SClass { _id: string; name: string; grade: number; roomNumber?: string; students: number; capacity: number; hasSections: boolean; sections: SSection[]; }
 export interface StructureOverview {
-  academicYear: { _id: string; name: string } | null;
+  academicYear: { _id: string; name: string; isCurrent?: boolean } | null;
   totals: { classes: number; sections: number; students: number; capacity: number; boys: number; girls: number; noClassTeacher: number; overCapacity: number; missingSubjectTeacher: number; studentsWithoutClass: number };
   staff: { admins: number; office: { role: string; count: number }[] };
   subjects: { _id: string; name: string; code: string }[];
@@ -26,13 +27,18 @@ export class SchoolStructureService {
   readonly overview = signal<StructureOverview | null>(null);
   private inflight?: Observable<StructureOverview | null>;
   private loadedAt = 0;
+  private loadedYear = '';
+  private inflightYear = '';
+  private year = inject(ViewingYearService);
 
-  /** Cached for a minute; force = true after a change. */
+  /** For the year being viewed (top bar). Cached for a minute; force = true after a change. */
   load(force = false): Observable<StructureOverview | null> {
-    if (!force && this.overview() && Date.now() - this.loadedAt < 60_000) return of(this.overview());
-    if (!force && this.inflight) return this.inflight;
-    this.inflight = this.api.get<any>('/structure/classes').pipe(
-      map(unwrap), tap(o => { this.overview.set(o); this.loadedAt = Date.now(); this.inflight = undefined; }),
+    const y = this.year.id();
+    if (!force && this.overview() && this.loadedYear === y && Date.now() - this.loadedAt < 60_000) return of(this.overview());
+    if (!force && this.inflight && this.inflightYear === y) return this.inflight;
+    this.inflightYear = y;
+    this.inflight = this.api.get<any>('/structure/classes', y ? { academicYearId: y } : {}).pipe(
+      map(unwrap), tap(o => { this.overview.set(o); this.loadedAt = Date.now(); this.loadedYear = y; this.inflight = undefined; }),
       catchError(() => { this.inflight = undefined; return of(null); }), shareReplay(1));
     return this.inflight;
   }
@@ -41,13 +47,13 @@ export class SchoolStructureService {
   section(classId: string, section: string): SSection | undefined { return this.classById(classId)?.sections.find(s => s.name === (section || '')); }
 
   setClassTeacher(classId: string, sectionKey: string, teacherId: string | null) {
-    return this.api.put<any>(`/structure/classes/${classId}/sections/${encodeURIComponent(sectionKey || '_')}/class-teacher`, { teacherId }).pipe(map(unwrap));
+    return this.api.put<any>(`/structure/classes/${classId}/sections/${encodeURIComponent(sectionKey || '_')}/class-teacher`, { teacherId, ...this.year.params() }).pipe(map(unwrap));
   }
   setSubjectTeacher(classId: string, sectionKey: string, subjectId: string, teacherId: string | null) {
-    return this.api.put<any>(`/structure/classes/${classId}/sections/${encodeURIComponent(sectionKey || '_')}/subjects/${subjectId}`, { teacherId }).pipe(map(unwrap));
+    return this.api.put<any>(`/structure/classes/${classId}/sections/${encodeURIComponent(sectionKey || '_')}/subjects/${subjectId}`, { teacherId, ...this.year.params() }).pipe(map(unwrap));
   }
-  teachers(params: Record<string, any>) { return this.api.get<any>('/structure/teachers', params).pipe(map(unwrap)); }
-  studentAccess(id: string) { return this.api.get<any>(`/structure/students/${id}/access`).pipe(map(unwrap)); }
+  teachers(params: Record<string, any>) { return this.api.get<any>('/structure/teachers', { ...this.year.params(), ...params }).pipe(map(unwrap)); }
+  studentAccess(id: string) { return this.api.get<any>(`/structure/students/${id}/access`, this.year.params()).pipe(map(unwrap)); }
 
   /** Groups for <app-people-stack> describing who can see a section. */
   sectionGroups(s: SSection | undefined, staff?: StructureOverview['staff']) {

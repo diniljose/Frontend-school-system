@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, moduleGuard, permissionGuard, roleGuard } from './core/guards';
+import { authGuard, choosePasswordGuard, guestGuard, moduleGuard, permissionGuard, roleGuard } from './core/guards';
 import { UserRole } from './core/models';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
@@ -20,6 +20,7 @@ export const routes: Routes = [
   { path: 'learn/join', loadComponent: () => import('./features/learn/learn-auth.component').then(m => m.LearnAuthComponent) },
   { path: 'learn/login', loadComponent: () => import('./features/learn/learn-auth.component').then(m => m.LearnAuthComponent) },
   { path: 'learn/me', loadComponent: () => import('./features/learn/learn-me.component').then(m => m.LearnMeComponent) },
+  { path: 'choose-password', canActivate: [choosePasswordGuard], loadComponent: () => import('./features/auth/choose-password.component').then(m => m.ChoosePasswordComponent) },
   {
     path: 'auth',
     canActivate: [guestGuard],

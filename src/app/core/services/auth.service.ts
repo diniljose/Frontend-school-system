@@ -16,6 +16,8 @@ export class AuthService {
   readonly user = this.currentUser.asReadonly();
   readonly school = this.schoolInfo.asReadonly();
   readonly isAuthenticated = computed(() => !!this.currentUser());
+  /** true until they replace a password the school gave them */
+  readonly mustChangePassword = computed(() => !!this.currentUser()?.mustChangePassword);
   readonly userRole = computed(() => {
     const user = this.currentUser();
     return user?.role ?? null;
@@ -155,7 +157,16 @@ export class AuthService {
   }
 
   changePassword(currentPassword: string, newPassword: string): Observable<any> {
-    return this.api.post('auth/change-password', { oldPassword: currentPassword, newPassword });
+    return this.api.post('auth/change-password', { oldPassword: currentPassword, newPassword }).pipe(tap(() => this.passwordChosen()));
+  }
+
+  /** they now use a password of their own */
+  private passwordChosen(): void {
+    const u = this.currentUser();
+    if (!u?.mustChangePassword) return;
+    const next = { ...u, mustChangePassword: false };
+    this.currentUser.set(next);
+    localStorage.setItem('user', JSON.stringify(next));
   }
 
   /**

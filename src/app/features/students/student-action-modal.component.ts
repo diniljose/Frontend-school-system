@@ -96,7 +96,11 @@ export class StudentActionModalComponent implements OnChanges {
   is(a: string[]): boolean { return !!this.action && a.includes(this.action.action); }
   danger(): boolean { return this.is(DANGER); }
   sections(): string[] { return (this.classes.find(c => c._id === this.d.toClassId)?.sections || []).map(s => s.name).filter(Boolean); }
-  valid(): boolean { return !(this.action?.requiresClass && !this.d.toClassId) && !(this.action?.requiresAcademicYear && !this.d.toAcademicYearId); }
+  valid(): boolean {
+    return !(this.action?.requiresClass && !this.d.toClassId)
+      && !(this.action?.requiresClass && this.sections().length && !this.d.toSection)
+      && !(this.action?.requiresAcademicYear && !this.d.toAcademicYearId);
+  }
 
   run(): void {
     if (!this.action || !this.valid()) return;
@@ -109,7 +113,12 @@ export class StudentActionModalComponent implements OnChanges {
       next: (r: any) => {
         this.saving.set(false);
         const d = r?.data?.data || r?.data || {};
-        if (this.ids.length > 1) this.toast.success(`${d.success ?? this.ids.length} students updated${d.failed ? `, ${d.failed} could not be changed` : ''}`);
+        if (this.ids.length > 1) {
+          const why = d.errors?.[0]?.error;
+          if (d.failed && !d.success) this.toast.error(`None of the ${d.failed} students could be changed`, why);
+          else if (d.failed) this.toast.warning(`${d.success} students updated, ${d.failed} not changed`, why ? `For example: ${why}` : '');
+          else this.toast.success(`${d.success ?? this.ids.length} students updated`);
+        }
         else this.toast.success(r?.message || `${this.action!.label}: done`);
         this.done.emit();
       },

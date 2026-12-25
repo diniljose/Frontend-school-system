@@ -1,7 +1,8 @@
-import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, computed, inject, signal, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ViewingYearService } from '../../core/services/viewing-year.service';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SchoolStructureService } from '../../core/services/school-structure.service';
@@ -54,7 +55,7 @@ const STATUS: { value: string; label: string; tone: string }[] = [
           <button type="button" role="tab" class="rc" [class.on]="classId() === c._id" (click)="pickClass(c._id)" [attr.aria-selected]="classId() === c._id"><b>{{ c.name }}</b><small>{{ c.students }}</small></button>
         }
         @if (o()?.totals?.studentsWithoutClass) {
-          <button type="button" class="rc warn" [class.on]="noClass()" (click)="pickNoClass()"><b>No class</b><small>{{ o()!.totals.studentsWithoutClass }}</small></button>
+          <button type="button" class="rc warn" [class.on]="noClass()" (click)="pickNoClass()" [title]="'Active students who have no class in ' + (year.viewing()?.name || 'this year')"><b>Not placed in {{ year.viewing()?.name || 'a class' }}</b><small>{{ o()!.totals.studentsWithoutClass | number }}</small></button>
         }
       </div>
       <button type="button" class="ra right" (click)="railBy(1)" aria-label="More classes" tabindex="-1"><app-icon name="chevron-right" [size]="18" /></button>
@@ -115,6 +116,23 @@ const STATUS: { value: string; label: string; tone: string }[] = [
         </div>
       }
 
+      @if (noClass()) {
+        <div class="np-note" role="note">
+          <app-icon name="info" [size]="18" />
+          <div>
+            <b>{{ (o()?.totals?.studentsWithoutClass ?? 0) | number }} active student{{ o()?.totals?.studentsWithoutClass === 1 ? ' has' : 's have' }} no class in {{ year.viewing()?.name || 'this year' }}.</b>
+            Each row says why. Tick students and choose <b>Place in a class</b> from “Do something…”, or move whole classes up in <a routerLink="/promotions">Promotions</a>.
+            @if (npKinds(); as K) {
+              <div class="npk" role="group" aria-label="Show only">
+                <button type="button" [class.on]="npKind() === 'new'" (click)="pickKind('new')" [disabled]="!K.new"><b>{{ K.new | number }}</b> new, never had a class</button>
+                <button type="button" [class.on]="npKind() === 'earlier'" (click)="pickKind('earlier')" [disabled]="!K.earlier"><b>{{ K.earlier | number }}</b> had a class last year, not moved up yet</button>
+                <button type="button" [class.on]="npKind() === 'later'" (click)="pickKind('later')" [disabled]="!K.later"><b>{{ K.later | number }}</b> placed only for a later year</button>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
       @if (view() === 'list') {
         <app-smart-table #table endpoint="/students" storageKey="students.v2" [columns]="columns" [params]="params()" [showSearch]="false" [selectable]="canBulk"
           exportName="students" emptyIcon="students" [emptyTitle]="q() ? 'Nobody matches “' + q() + '”' : 'No students here yet'" emptyText="Try another class, status or search." (rowClick)="open($event)" (loaded)="onLoaded($event)">
@@ -123,7 +141,8 @@ const STATUS: { value: string; label: string; tone: string }[] = [
             <div class="pc"><app-person-avatar [name]="r.firstName + ' ' + r.lastName" [photo]="r.photo" [size]="34" [dot]="dotOf(r.status)" /><div><b>{{ r.firstName }} {{ r.lastName }}</b><small>{{ r.admissionNumber }}</small></div></div>
           </ng-template>
           <ng-template appCell="class" let-r>
-            @if (r.currentClass) { <span class="clp">{{ r.currentClass?.name || 'Class' }}@if (r.currentSection) { <i>{{ r.currentSection }}</i> }</span> } @else { <span class="muted">No class</span> }
+            @if (r.notPlaced) { <span [class]="'why ' + r.notPlaced.kind">{{ r.notPlaced.text }}</span> }
+            @else if (r.currentClass) { <span class="clp">{{ r.currentClass?.name || 'Class' }}@if (r.currentSection) { <i>{{ r.currentSection }}</i> }</span> } @else { <span class="muted">No class</span> }
           </ng-template>
           <ng-template appCell="parents" let-r>
             @if (r.parents?.length) { <span class="par">{{ r.parents[0].firstName }} {{ r.parents[0].lastName }} @if (r.parents[0].phone) { <small>{{ r.parents[0].phone }}</small> }</span> } @else { <span class="muted">—</span> }
@@ -134,7 +153,7 @@ const STATUS: { value: string; label: string; tone: string }[] = [
           <div bulk class="bulk">
             <select class="form-select form-select-sm" [ngModel]="''" (ngModelChange)="bulk($event)" aria-label="Do something with the selected students">
               <option value="">Do something…</option>
-              @for (a of actions(); track a.action) { <option [value]="a.action">{{ a.label }}</option> }
+              @for (a of actions(); track a.action) { @if (a.action !== 'transfer_out') { <option [value]="a.action">{{ a.label }}</option> } }
             </select>
           </div>
         </app-smart-table>
@@ -180,7 +199,7 @@ const STATUS: { value: string; label: string; tone: string }[] = [
       <article class="sc" tabindex="0" (click)="open(r)" (keydown.enter)="open(r)">
                 <div class="sch">
                   <app-person-avatar [name]="r.firstName + ' ' + r.lastName" [photo]="r.photo" [size]="46" [dot]="dotOf(r.status)" />
-                  <div class="scn"><b>{{ r.firstName }} {{ r.lastName }}</b><small>{{ r.currentClass?.name || 'No class' }}{{ r.currentSection ? ' · ' + r.currentSection : '' }}{{ r.rollNumber ? ' · Roll ' + r.rollNumber : '' }}</small></div>
+                  <div class="scn"><b>{{ r.firstName }} {{ r.lastName }}</b>@if (r.notPlaced) { <small [class]="'why ' + r.notPlaced.kind">{{ r.notPlaced.text }}</small> } @else { <small>{{ r.currentClass?.name || 'No class' }}{{ r.currentSection ? ' · ' + r.currentSection : '' }}{{ r.rollNumber ? ' · Roll ' + r.rollNumber : '' }}</small> }</div>
                 </div>
                 <div class="scf">
                   <span (click)="$event.stopPropagation()"><app-people-stack [groups]="groupsFor(r)" [max]="3" [size]="22" [title]="'Who can see ' + r.firstName" emptyText="No teachers" /></span>
@@ -227,9 +246,34 @@ const STATUS: { value: string; label: string; tone: string }[] = [
           <div><dt>School bus</dt><dd>{{ S.transportInfo?.usesTransport ? 'Yes' : 'No' }}</dd></div>
         </dl>
 
-        @if (canAct && actionsFor(S.status).length) {
+        <h4 class="sub">School journey</h4>
+        @if (journey(); as J) {
+          @for (t of J.transfers; track t._id) {
+            @if (t.status === 'pending') { <a class="jt" [routerLink]="['/transfers']" [queryParams]="{ open: t._id }"><app-icon name="shuffle" [size]="15" /> Leaving for {{ t.toSchool }} on {{ t.transferDate | date: 'd MMM y' }}</a> }
+            @else { <div class="jt done"><app-icon name="shuffle" [size]="15" /> Left for {{ t.toSchool }} on {{ t.transferDate | date: 'd MMM y' }} · {{ t.tcNumber }}</div> }
+          }
+          @if (J.years.length) {
+            <ol class="jy">
+              @for (y of J.years; track y._id) {
+                <li [class]="'jy-' + y.stage">
+                  <div class="jyh"><b>{{ y.name }}</b><span>{{ y.stage === 'current' ? 'This year' : y.stage === 'next' ? 'Next year' : y.stage === 'past' ? 'Past' : '' }}</span></div>
+                  @for (e of y.entries; track $index) {
+                    <div class="je"><span class="jd" [class]="'jd ' + journeyTone(e, y.stage)"></span>
+                      <div><b>{{ e.className }}{{ e.section ? ' ' + e.section : '' }}</b><small>{{ journeyText(e, y.stage) }}</small></div>
+                    </div>
+                  }
+                </li>
+              }
+            </ol>
+          } @else { <p class="muted small">No class in any year yet.</p> }
+        } @else { <div class="sk-line"></div> }
+
+        @if (canAct && actionGroups(S).length) {
           <h4 class="sub">Change something</h4>
-          <div class="acts">@for (a of actionsFor(S.status); track a.action) { <button type="button" class="act" [class.danger]="isDanger(a.action)" (click)="startAction(a, [S._id], S.firstName + ' ' + S.lastName)">{{ a.label }}</button> }</div>
+          @for (g of actionGroups(S); track g.label) {
+            <p class="ag">{{ g.label }}@if (g.hint) { <span> · {{ g.hint }} <a routerLink="/promotions">Promotions</a></span> }</p>
+            <div class="acts">@for (a of g.items; track a.action) { <button type="button" class="act" [class.danger]="isDanger(a.action)" (click)="startAction(a, [S._id], S.firstName + ' ' + S.lastName)">{{ a.label }}</button> }</div>
+          }
         }
       }
       <div panel-foot>
@@ -291,6 +335,26 @@ const STATUS: { value: string; label: string; tone: string }[] = [
     .par { display: flex; flex-direction: column; font-size: 13.5px; white-space: nowrap; max-width: 190px; overflow: hidden; text-overflow: ellipsis; } .par small { color: var(--text-muted); }
     .whoc { display: inline-flex; min-width: 120px; }
     .muted { color: var(--text-muted); } .small { font-size: 13.5px; } .pad { padding: 4px 2px; margin: 0; }
+    .np-note { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: 14px; margin-bottom: 12px; font-size: 13.5px; color: var(--text-secondary);
+      background: color-mix(in srgb, var(--warning-base) 9%, transparent); border: 1px solid color-mix(in srgb, var(--warning-base) 28%, var(--border-light)); }
+    .np-note app-icon { color: var(--warning-base); flex-shrink: 0; margin-top: 1px; } .np-note b { color: var(--text-primary); } .np-note a { color: var(--brand); font-weight: 650; }
+    .npk { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .npk button { border: 1px solid var(--border-light); background: var(--bg-surface-solid); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+    .npk button b { color: var(--text-primary); } .npk button.on { background: var(--brand); border-color: var(--brand); color: var(--on-brand); } .npk button.on b { color: inherit; }
+    .npk button:disabled { opacity: .5; cursor: default; }
+    .why { display: inline-block; font-size: 12.5px; font-weight: 600; line-height: 1.35; max-width: 260px; }
+    .why.new { color: var(--brand); } .why.earlier { color: var(--warning-base); } .why.later { color: var(--text-muted); }
+    .jt { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; font-size: 13.5px; font-weight: 650; text-decoration: none;
+      background: color-mix(in srgb, var(--warning-base) 10%, transparent); color: var(--warning-base); } .jt.done { background: var(--bg-muted); color: var(--text-secondary); }
+    .jy { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    .jy > li { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-light); }
+    .jy > li.jy-current { border-color: color-mix(in srgb, var(--brand) 35%, var(--border-light)); background: color-mix(in srgb, var(--brand) 4%, transparent); }
+    .jyh { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; } .jyh b { font-size: 14px; } .jyh span { font-size: 12px; color: var(--text-muted); font-weight: 650; }
+    .je { display: flex; gap: 10px; align-items: flex-start; padding: 3px 0; } .je b { display: block; font-size: 13.5px; } .je small { color: var(--text-muted); font-size: 12.5px; }
+    .jd { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: var(--border-color); }
+    .jd.now { background: var(--brand); } .jd.booked { background: transparent; border: 2px solid var(--brand); } .jd.good { background: var(--success-base); } .jd.warn { background: var(--warning-base); }
+    .ag { margin: 8px 0 6px; font-size: 12.5px; font-weight: 700; color: var(--text-muted); } .ag span { font-weight: 500; } .ag a { color: var(--brand); font-weight: 650; }
+    .sk-line { height: 60px; border-radius: 12px; background: var(--bg-muted); }
     .bulk { display: inline-flex; } .bulk select { min-width: 180px; }
     .cards-head { display: flex; justify-content: space-between; }
     .sgrp { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 20px; background: var(--bg-surface); border: 1px solid var(--border-light); }
@@ -337,6 +401,16 @@ const STATUS: { value: string; label: string; tone: string }[] = [
   `],
 })
 export class StudentListComponent implements OnInit, AfterViewInit {
+  readonly year = inject(ViewingYearService);
+  /** the year the page last loaded for ('' until the years are known: then the first known year reloads the page) */
+  private yearSeen = this.year.id();
+  /** a different academic year was chosen in the top bar: show that year's classes and students */
+  private yearWatch = effect(() => {
+    const y = this.year.id();
+    if (!y || y === this.yearSeen) return;
+    this.yearSeen = y;
+    untracked(() => { this.structure.load(true).subscribe(() => { if (this.classId() && !this.structure.classById(this.classId())) this.pickClass(''); else this.changed(); }); });
+  });
   private structure = inject(SchoolStructureService);
   private api = inject(ApiService);
   private auth = inject(AuthService);
@@ -361,8 +435,10 @@ export class StudentListComponent implements OnInit, AfterViewInit {
       { label: 'Exams', icon: 'exam', route: '/exams', perm: 'exam:view', q },
       { label: 'Results', icon: 'results', route: '/results', perm: 'result:view', q },
       { label: 'Fees', icon: 'wallet', route: '/fees', perm: 'fee:view', q: { ...q, tab: 'bills' } },
-      { label: 'Enrollments', icon: 'user-plus', route: '/enrollments', perm: 'enrollment:view', q },
-    ].filter(l => this.auth.hasPermission(l.perm) && this.plan.routeAllowed(l.route));
+    ]
+      // the register is always for today, so it is hidden while another year is being viewed
+      .filter(l => !(l.route === '/attendance' && this.year.other()))
+      .filter(l => this.auth.hasPermission(l.perm) && this.plan.routeAllowed(l.route));
   });
 
   readonly o = this.structure.overview;
@@ -402,12 +478,24 @@ export class StudentListComponent implements OnInit, AfterViewInit {
   readonly sec = computed(() => { const c = this.cls(); if (!c) return undefined; return c.hasSections ? (this.section() ? c.sections.find(s => s.name === this.section()) : undefined) : c.sections[0]; });
   readonly secGroups = computed(() => this.structure.sectionGroups(this.sec(), this.o()?.staff));
   readonly moreCount = computed(() => [this.gender(), this.transport(), this.sortBy() !== 'name' ? 1 : ''].filter(Boolean).length);
+  /** "Not placed": which of the three kinds is shown ('' = all), and how many of each */
+  readonly npKind = signal<'' | 'new' | 'earlier' | 'later'>('');
+  readonly npKinds = signal<{ new: number; earlier: number; later: number } | null>(null);
+  pickKind(k: '' | 'new' | 'earlier' | 'later'): void { this.npKind.set(this.npKind() === k ? '' : k); this.changed(); }
+  // counts follow the list: opening "Not placed", switching year
+  private kindsFx = effect(() => { if (this.noClass()) { this.year.id(); untracked(() => this.loadKinds()); } });
+  private loadKinds(): void {
+    this.npKinds.set(null);
+    this.api.get<any>('/students', { noClass: 'yes', limit: 1, ...this.year.params() }).subscribe({ next: (r: any) => this.npKinds.set(r?.data?.notPlacedKinds || null) });
+  }
   readonly params = computed(() => {
-    const p: Record<string, any> = { sortBy: this.sortBy() };
+    const p: Record<string, any> = { sortBy: this.sortBy(), ...this.year.params() };
     if (this.classId()) p['classId'] = this.classId();
     if (this.section()) p['section'] = this.section();
     if (this.noClass()) p['noClass'] = 'yes';
-    if (this.status()) p['status'] = this.status();
+    if (this.noClass() && this.npKind()) p['notPlacedKind'] = this.npKind();
+    // in another year, who was in the class that year counts, whatever their status is today
+    if (this.status() && !(this.year.other() && this.status() === 'active')) p['status'] = this.status();
     if (this.gender()) p['gender'] = this.gender();
     if (this.transport()) p['transport'] = this.transport();
     if (this.q().trim()) p['search'] = this.q().trim();
@@ -471,8 +559,8 @@ export class StudentListComponent implements OnInit, AfterViewInit {
     if (this.view() === 'cards') this.cLoad(true);
     setTimeout(() => this.railCheck(true));
   }
-  pickClass(id: string): void { this.classId.set(id); this.section.set(''); this.noClass.set(false); this.changed(); }
-  pickNoClass(): void { this.classId.set(''); this.section.set(''); this.noClass.set(true); this.changed(); }
+  pickClass(id: string): void { this.classId.set(id); this.section.set(''); this.noClass.set(false); this.npKind.set(''); this.changed(); }
+  pickNoClass(): void { this.classId.set(''); this.section.set(''); this.noClass.set(true); this.npKind.set(''); this.changed(); }
   pickSection(s: string): void { this.section.set(s); this.changed(); }
   onSearch(v: string): void { clearTimeout(this.timer); this.timer = setTimeout(() => { this.q.set(v); this.changed(); }, 280); }
   setP(k: 'status' | 'gender' | 'transport' | 'sortBy', v: string): void { (this as any)[k].set(v); this.changed(); }
@@ -524,6 +612,47 @@ export class StudentListComponent implements OnInit, AfterViewInit {
   role(r: string): string { return ({ principal: 'Principal', vice_principal: 'Vice principal', school_admin: 'School admin', admin: 'Admin' } as any)[r] || r; }
   primaryParent(s: any): any { return (s.parents || []).find((p: any) => p.isPrimary && p.phone) || (s.parents || []).find((p: any) => p.phone) || null; }
   actionsFor(status: string): StudentActionOption[] { return this.actions().filter(a => a.applicableStatuses?.includes(status)); }
+  /** Only the actions that fit this student now, grouped by when you'd use them */
+  actionGroups(S: any): { label: string; hint?: string; items: StudentActionOption[] }[] {
+    const has = !!S.currentClass;
+    const all = this.actionsFor(S.status).filter(a => {
+      if (a.action === 'enroll') return !has;
+      if (['change_section', 'promote', 'retain', 'pass', 'fail'].includes(a.action)) return has;
+      return true;
+    });
+    const yearEnd = ['promote', 'retain', 'pass', 'fail', 'graduate'];
+    const groups = [
+      { label: 'Now', items: all.filter(a => !yearEnd.includes(a.action)) },
+      { label: 'End of the year', hint: 'for whole classes use', items: all.filter(a => yearEnd.includes(a.action)) },
+    ];
+    return groups.filter(g => g.items.length);
+  }
+  readonly journey = signal<any>(null);
+  private loadJourney(id: string): void {
+    this.journey.set(null);
+    this.api.get<any>(`/year-end/student/${id}`).subscribe({ next: (r: any) => { const d = r?.data ?? r; if (String(d?.student?._id) === String(this.cur()?._id)) this.journey.set(d); }, error: () => this.journey.set({ years: [], transfers: [] }) });
+  }
+  journeyText(e: any, stage: string): string {
+    const d = (v: any) => (v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+    const pct = e.percentage != null ? ` · ${Math.round(e.percentage)}%` : '';
+    if (e.moved) return `${d(e.from)} – ${d(e.to)} · ${e.remarks || 'Moved'}`;
+    if (e.result === 'graduated') return `Finished school${pct}`;
+    if (e.status === 'promoted' || e.result === 'promoted') return `Promoted${pct}`;
+    if (e.status === 'retained' || e.result === 'retained') return `Kept back: repeats the class${pct}`;
+    if (e.status === 'passed') return `Passed${pct}`;
+    if (e.status === 'failed') return `Failed${pct}`;
+    if (e.status === 'transferred') return `Left the school${e.to ? ' on ' + d(e.to) : ''}`;
+    if (e.status === 'withdrawn') return `Withdrawn${e.to ? ' on ' + d(e.to) : ''}`;
+    if (e.status === 'active') return stage === 'next' || stage === 'later' ? (e.remarks || 'Class booked for this year') : `In this class${e.from ? ' since ' + d(e.from) : ''}`;
+    return e.remarks || e.status;
+  }
+  journeyTone(e: any, stage: string): string {
+    if (e.moved) return 'muted';
+    if (e.status === 'active') return stage === 'current' ? 'now' : 'booked';
+    if (['promoted', 'passed'].includes(e.status) || e.result === 'graduated') return 'good';
+    if (['retained', 'failed'].includes(e.status)) return 'warn';
+    return 'muted';
+  }
 
   /** Small "who can see" stack for a row: the section's teachers + this student's family + the office. */
   groupsFor(r: any): StackGroup[] {
@@ -535,7 +664,7 @@ export class StudentListComponent implements OnInit, AfterViewInit {
 
   // ── panel ──
   open(s: any): void {
-    this.cur.set(s); this.access.set(null); this.accessBusy.set(true);
+    this.cur.set(s); this.access.set(null); this.accessBusy.set(true); this.loadJourney(s._id);
     this.router.navigate([], { queryParams: { open: s._id }, queryParamsHandling: 'merge', replaceUrl: true });
     this.structure.studentAccess(s._id).subscribe({ next: a => { this.access.set(a); this.accessBusy.set(false); }, error: () => this.accessBusy.set(false) });
     // the list row is enough to show at once; fetch the full record for date of birth, photo, etc.
@@ -551,15 +680,21 @@ export class StudentListComponent implements OnInit, AfterViewInit {
   close(): void { this.cur.set(null); this.router.navigate([], { queryParams: { open: null }, queryParamsHandling: 'merge', replaceUrl: true }); }
 
   // ── actions ──
-  startAction(a: StudentActionOption, ids: string[], name = ''): void { this.actIds.set(ids); this.actName.set(name); this.act.set(a); }
+  startAction(a: StudentActionOption, ids: string[], name = ''): void {
+    // Leaving for another school goes through Transfers, so the certificate and the checks are always the same
+    if (a.action === 'transfer_out') { if (ids.length === 1) this.router.navigate(['/transfers'], { queryParams: { student: ids[0] } }); return; }
+    this.actIds.set(ids); this.actName.set(name); this.act.set(a);
+  }
   bulk(action: string): void {
     const ids = [...(this.table?.selected() || [])] as string[];
     const a = this.actions().find(x => x.action === action);
     if (a && ids.length) this.startAction(a, ids);
   }
   afterAction(): void {
+    if (this.noClass()) this.loadKinds();
     this.act.set(null); this.table?.clearSelection(); this.table?.reload(); this.structure.load(true).subscribe();
     if (this.view() === 'cards') this.cLoad(true);
-    const c = this.cur(); if (c) this.api.get<any>(`/students/${c._id}`).subscribe({ next: (r: any) => { const full = r?.data ?? r; if (full?._id) this.open(full); } });
+    const c = this.cur(); if (c) this.loadJourney(c._id);
+    if (c) this.api.get<any>(`/students/${c._id}`).subscribe({ next: (r: any) => { const full = r?.data ?? r; if (full?._id) this.open(full); } });
   }
 }

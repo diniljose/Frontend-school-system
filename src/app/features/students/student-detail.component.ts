@@ -16,10 +16,12 @@ import { StudentPerformanceInsightsComponent } from './student-performance-insig
 import { IconComponent } from '../../shared/components/icon.component';
 import { FeeAdjustment } from '../fees/fee-adjustment-form.component';
 import { StudentFeeAccountComponent } from '../fees/student-fee-account.component';
+import { FamilyLoginComponent } from '../../shared/components/family-login.component';
+import { AuthService } from '../../core/services/auth.service';
 @Component({
   selector: 'app-student-detail',
   standalone: true,
-  imports: [SchoolCurrencyPipe, StudentFeeAccountComponent, IconComponent, 
+  imports: [SchoolCurrencyPipe, StudentFeeAccountComponent, IconComponent, FamilyLoginComponent, 
     CommonModule,
     FormsModule,
     RouterLink,
@@ -120,6 +122,10 @@ import { StudentFeeAccountComponent } from '../fees/student-fee-account.componen
             <div class="detail-row"><span class="detail-label">Admission Date</span><span class="detail-value">{{ student()!.admissionDate ? (student()!.admissionDate | date:'mediumDate') : '—' }}</span></div>
             <div class="detail-row"><span class="detail-label">Admission No.</span><span class="detail-value highlight">{{ student()!.admissionNumber || '—' }}</span></div>
           </div>
+          <div class="access-block" id="app-access">
+            <h3 class="access-title"><app-icon name="smartphone" [size]="16" /> App access</h3>
+            <app-family-login kind="student" [personId]="student()!._id" [name]="student()!.firstName" [canEdit]="canEditStudent" />
+          </div>
         </section>
 
         <!-- Academic Journey -->
@@ -156,7 +162,7 @@ import { StudentFeeAccountComponent } from '../fees/student-fee-account.componen
             <div class="empty-state">
               <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <p>No enrollment history found</p>
-              <a *appHasPermission="'enrollment:create'" routerLink="/enrollments" class="link-btn">Enroll Student</a>
+              <small>A year record is added automatically when the student is placed in a class.</small>
             </div>
           }
         </section>
@@ -345,6 +351,9 @@ import { StudentFeeAccountComponent } from '../fees/student-fee-account.componen
                           <span class="parent-relation">{{ p.relation || 'Guardian' }}</span>
                           @if (p.phone) { <span class="parent-contact">{{ p.phone }}</span> }
                           @if (p.email) { <span class="parent-contact">{{ p.email }}</span> }
+                          @if (canViewParents) {
+                            <div class="parent-access"><app-family-login kind="parent" [personId]="p._id" [name]="p.firstName" [canEdit]="canEditParents" /></div>
+                          }
                         </div>
                       </div>
                     }
@@ -507,6 +516,9 @@ import { StudentFeeAccountComponent } from '../fees/student-fee-account.componen
     .content-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; margin-bottom: 24px; }
     .content-card { background: var(--bg-primary); border-radius: var(--radius); border: 1px solid var(--border); padding: 24px; box-shadow: var(--shadow-sm); transition: box-shadow var(--transition); }
     .content-card:hover { box-shadow: var(--shadow-md); }
+    .access-block { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .access-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--text-primary); margin: 0 0 10px; }
+    .parent-access { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
     .section-title { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; color: var(--text-primary); margin: 0 0 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
     .section-title svg { stroke: var(--accent); }
     .section-title .badge { margin-left: auto; background: var(--accent-light); color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 12px; }
@@ -685,7 +697,7 @@ import { StudentFeeAccountComponent } from '../fees/student-fee-account.componen
     .parents-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
     .parent-card { display: flex; gap: 16px; padding: 16px; background: var(--bg-secondary); border-radius: 10px; }
     .parent-avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--accent); color: white; display: flex; align-items: center; justify-content: center; font-weight: 600; flex-shrink: 0; }
-    .parent-info { display: flex; flex-direction: column; gap: 4px; }
+    .parent-info { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
     .parent-name { font-weight: 600; color: var(--text-primary); }
     .parent-relation { font-size: 12px; color: var(--accent); font-weight: 500; }
     .parent-contact { font-size: 13px; color: var(--text-secondary); }
@@ -733,6 +745,10 @@ export class StudentDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
   private activity = inject(FeeActivityService);
+  private auth = inject(AuthService);
+  readonly canEditStudent = this.auth.hasPermission('student:update');
+  readonly canViewParents = this.auth.hasPermission('parent:view');
+  readonly canEditParents = this.auth.hasPermission('parent:update');
   private undoWatch = this.activity.watchUndo(() => this.refreshAfterAdj());
 
   loading = signal(true);

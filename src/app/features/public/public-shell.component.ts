@@ -1,4 +1,4 @@
-import { Component, HostListener, Input, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, Input, NgZone, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
@@ -44,8 +44,8 @@ import { IconComponent } from '../../shared/components/icon.component';
               }
             </div>
             @if (landing) {
-              <a class="lk" href="#inside" (click)="close()">Features</a>
-              <a class="lk people-link" href="#people" (click)="close()">Who it’s for</a>
+              <a class="lk" href="#tools" (click)="close()">Features</a>
+              <a class="lk people-link" href="#day" (click)="close()">School day</a>
             } @else {
               <a class="lk" routerLink="/" fragment="pricing" (click)="close()">Pricing</a>
             }
@@ -190,11 +190,12 @@ import { IconComponent } from '../../shared/components/icon.component';
     }
   `],
 })
-export class PublicShellComponent implements OnInit {
+export class PublicShellComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   readonly tuition = inject(TuitionService);
   private plans = inject(PlatformPlanService);
+  private zone = inject(NgZone);
 
   /** Show the tuition account link (tuition pages). */
   @Input() learnArea = false;
@@ -208,10 +209,17 @@ export class PublicShellComponent implements OnInit {
 
   ngOnInit(): void {
     this.plans.catalog().subscribe({ next: c => { this.c.set(c); if (c?.brandName) document.title = c.brandName; }, error: () => {} });
+    // scrolling must not run change detection for the whole page on every event: only the header's own flag changes
+    this.zone.runOutsideAngular(() => addEventListener('scroll', this.onScroll, { passive: true }));
     this.onScroll();
   }
 
-  @HostListener('window:scroll') onScroll(): void { this.scrolled.set(window.scrollY > 8); }
+  ngOnDestroy(): void { removeEventListener('scroll', this.onScroll); }
+
+  private readonly onScroll = (): void => {
+    const s = window.scrollY > 8;
+    if (s !== this.scrolled()) this.zone.run(() => this.scrolled.set(s));
+  };
   @HostListener('document:click') onDoc(): void { this.prod.set(false); }
   close(): void { this.menu.set(false); this.prod.set(false); }
 }

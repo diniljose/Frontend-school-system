@@ -194,7 +194,7 @@ export class SettingsComponent {
     if (this.passwords.newPassword !== this.passwords.confirm) return;
     this.auth.changePassword(this.passwords.current, this.passwords.newPassword).subscribe({
       next: () => { this.toast.success('Password changed'); this.passwords = { current: '', newPassword: '', confirm: '' }; },
-      error: () => this.toast.error('Failed to change password'),
+      error: (e) => { const m = e?.error?.message; this.toast.error('Password not changed', Array.isArray(m) ? m[0] : m || 'Please try again.'); },
     });
   }
 

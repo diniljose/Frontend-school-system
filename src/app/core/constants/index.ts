@@ -95,7 +95,6 @@ export const NAV_GROUPS: NavGroup[] = [
     gradient: 'linear-gradient(135deg, #3b82f6, #60a5fa)',
     items: [
       { label: 'All Students', icon: 'graduation-cap', route: '/students', translationKey: 'nav.students', permission: 'student:view', accent: '#3b82f6', alsoActive: ['/pending-students'] },
-      { label: 'Enrollments', icon: 'user-plus', route: '/enrollments', translationKey: 'nav.enrollments', permission: 'enrollment:view', accent: '#06b6d4' },
       { label: 'Attendance', icon: 'clipboard-check', route: '/attendance', translationKey: 'nav.attendance', permission: 'attendance:view', accent: '#8b5cf6' },
       { label: 'Promotions', icon: 'trending-up', route: '/promotions', translationKey: 'nav.promotions', permission: 'promotion:view', accent: '#10b981' },
       { label: 'Transfers', icon: 'shuffle', route: '/transfers', translationKey: 'nav.transfers', permission: 'transfer:view', accent: '#64748b' },

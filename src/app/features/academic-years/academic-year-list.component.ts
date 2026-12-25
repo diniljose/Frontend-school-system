@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { TranslateModule } from '@ngx-translate/core';
+import { Router, RouterLink } from '@angular/router';
+import { ViewingYearService } from '../../core/services/viewing-year.service';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -23,7 +25,7 @@ interface AcademicYearForm {
 @Component({
   selector: 'app-academic-year-list',
   standalone: true,
-  imports: [IconComponent, CommonModule, FormsModule, CdkTrapFocus, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, CdkTrapFocus, TranslateModule, HasPermissionDirective, RouterLink],
   template: `
     <div class="page-header">
       <div>
@@ -56,8 +58,45 @@ interface AcademicYearForm {
             <option [value]="year._id">{{ year.name }}</option>
           }
         </select>
+        <small class="cur-hint">The year the school is in now: attendance, exams and fees go into it and every screen opens on it.
+          Making a later year current moves every student who has a class booked in it. To only look at another year, use the year switch at the top.</small>
       </div>
     </div>
+
+    @if (guide(); as G) {
+      <section class="card guide" aria-label="Getting ready for next year">
+        <header>
+          <div>
+            <h2>{{ G.to ? 'Getting ready for ' + G.to.name : 'Plan the next school year' }}</h2>
+            <p>{{ G.to ? 'Do these before ' + G.to.name + ' begins. Students stay in their ' + G.from?.name + ' classes until the last step.' : 'At the end of ' + (G.from?.name || 'this year') + ', create next year and move every class up.' }}</p>
+          </div>
+        </header>
+        <ol class="steps">
+          <li [class.done]="!!G.to">
+            <span class="dot">@if (G.to) { <app-icon name="check" [size]="14" [stroke]="3" /> } @else { 1 }</span>
+            <div class="sx"><b>Create the next year</b><small>{{ G.to ? G.to.name + ' exists.' : 'Add the year after ' + (G.from?.name || 'this one') + '.' }}</small></div>
+            @if (!G.to) { <button *appHasPermission="'academic-year:create'" type="button" class="btn btn-primary btn-sm" (click)="openCreateForm()">Add next year</button> }
+          </li>
+          <li [class.done]="!!G.to && G.totals?.waiting === 0" [class.off]="!G.to">
+            <span class="dot">@if (G.to && G.totals?.waiting === 0) { <app-icon name="check" [size]="14" [stroke]="3" /> } @else { 2 }</span>
+            <div class="sx"><b>Move classes up</b>
+              <small>@if (G.to && G.totals) { {{ G.totals.sectionsDone }} of {{ G.totals.sections }} sections decided: promoted, kept back or graduating. } @else { Promote each class, keep some students back, graduate the last class. }</small></div>
+            @if (G.to) { <a class="btn btn-ghost btn-sm" routerLink="/promotions">Open Promotions</a> }
+          </li>
+          <li [class.done]="!!G.to && G.totals?.notPlacedNext === 0" [class.off]="!G.to">
+            <span class="dot">@if (G.to && G.totals?.notPlacedNext === 0) { <app-icon name="check" [size]="14" [stroke]="3" /> } @else { 3 }</span>
+            <div class="sx"><b>Place everyone else</b>
+              <small>@if (G.to && G.totals) { @if (G.totals.notPlacedNext) { {{ G.totals.notPlacedNext | number }} active student{{ G.totals.notPlacedNext === 1 ? ' has' : 's have' }} no class for {{ G.to.name }} yet: new admissions, or classes not moved up. } @else { Every active student has a class for {{ G.to.name }}. } } @else { New admissions for next year get a class here. }</small></div>
+            @if (G.to && G.totals?.notPlacedNext) { <button type="button" class="btn btn-ghost btn-sm" (click)="seeNotPlaced(G.to)">See who</button> }
+          </li>
+          <li [class.off]="!G.to">
+            <span class="dot">4</span>
+            <div class="sx"><b>Start {{ G.to?.name || 'the new year' }}</b><small>On its first day, make it the current year. Everyone moves into their booked class and graduates leave the class lists.</small></div>
+            @if (G.to) { <button *appHasPermission="'academic-year:update'" type="button" class="btn btn-secondary btn-sm" [disabled]="changingCurrentYear()" (click)="setCurrentYear(G.to._id)">Make {{ G.to.name }} current</button> }
+          </li>
+        </ol>
+      </section>
+    }
 
     @if (showForm()) {
       <div class="modal-backdrop" role="presentation" (click)="onBackdropClick($event)">
@@ -257,9 +296,13 @@ interface AcademicYearForm {
                   <h3>{{ year.name }}</h3>
                   @if (year.isCurrent) {
                     <span class="badge badge-success">Current</span>
+                  } @else if (stageOf(year._id) === 'next') {
+                    <span class="badge stage-next">Next</span>
+                  } @else if (stageOf(year._id) === 'past') {
+                    <span class="badge stage-past">Past</span>
                   }
                 </div>
-                <p>{{ getDateRangeLabel(year) }}</p>
+                <p>{{ getDateRangeLabel(year) }} · {{ studentsOf(year._id) | number }} student{{ studentsOf(year._id) === 1 ? '' : 's' }}{{ stageOf(year._id) === 'next' ? ' booked so far' : stageOf(year._id) === 'past' ? ' that year' : ' in class' }}</p>
               </div>
               <div class="year-actions">
                 <button *appHasPermission="'academic-year:update'" class="btn btn-ghost btn-sm" type="button" (click)="edit(year)">Edit</button>
@@ -280,6 +323,17 @@ interface AcademicYearForm {
     </section>
   `,
   styles: [`
+    .guide { margin-bottom: var(--space-4); }
+    .guide h2 { margin: 0; font-size: 18px; } .guide header p { margin: 4px 0 0; color: var(--text-muted); font-size: 14px; }
+    .steps { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+    .steps li { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-light); flex-wrap: wrap; }
+    .steps li.done { background: color-mix(in srgb, var(--success-base) 7%, transparent); border-color: color-mix(in srgb, var(--success-base) 25%, var(--border-light)); }
+    .steps li.off { opacity: .6; }
+    .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; background: var(--bg-muted); color: var(--text-secondary); flex-shrink: 0; }
+    .done .dot { background: var(--success-base); color: #fff; }
+    .sx { flex: 1; min-width: 220px; } .sx b { display: block; font-size: 14.5px; } .sx small { color: var(--text-muted); font-size: 13px; }
+    .stage-next { background: var(--brand-soft); color: var(--brand); } .stage-past { background: var(--bg-muted); color: var(--text-muted); }
+    .cur-hint { display: block; margin-top: 8px; font-size: 12.5px; line-height: 1.45; color: var(--text-muted); max-width: 520px; }
     .page-subtitle { color: var(--text-secondary); font-size: var(--text-sm); margin-top: 4px; }
     .year-summary { display: grid; grid-template-columns: minmax(180px, 0.7fr) minmax(280px, 1.3fr); gap: var(--space-4); margin-bottom: var(--space-4); }
     .summary-card { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); min-height: 104px; }
@@ -360,6 +414,27 @@ interface AcademicYearForm {
   `],
 })
 export class AcademicYearListComponent implements OnInit {
+  private viewYear = inject(ViewingYearService);
+  private router = inject(Router);
+  /** Year-end progress (current → next) and each year's stage and student count */
+  readonly guide = signal<any>(null);
+  private readonly stats = signal<Map<string, any>>(new Map());
+  stageOf(id: string): string { return this.stats().get(id)?.stage || ''; }
+  studentsOf(id: string): number { return this.stats().get(id)?.students || 0; }
+  loadGuide(): void {
+    this.api.get<any>('/year-end/overview').subscribe({
+      next: (r: any) => {
+        const d = r?.data ?? r;
+        this.guide.set(d?.from ? d : null);
+        this.stats.set(new Map((d?.years || []).map((y: any) => [String(y._id), y])));
+      },
+      error: () => this.guide.set(null),
+    });
+  }
+  seeNotPlaced(to: any): void {
+    this.viewYear.set(String(to._id));
+    this.router.navigate(['/students'], { queryParams: { noClass: 'yes' } });
+  }
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
   private readonly auth = inject(AuthService);
@@ -391,6 +466,7 @@ export class AcademicYearListComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.loadGuide();
   }
 
   load(): void {
@@ -593,6 +669,7 @@ export class AcademicYearListComponent implements OnInit {
         this.saving.set(false);
         this.cancelForm();
         this.load();
+        this.viewYear.load(true); this.loadGuide();
       },
       error: (err) => {
         this.toast.error(this.getErrorMessage(err, 'Could not save academic year'));
@@ -603,6 +680,19 @@ export class AcademicYearListComponent implements OnInit {
 
   setCurrentYear(id: string): void {
     if (!id || id === this.selectedCurrentYearId()) return;
+    const target = this.years().find(y => y._id === id);
+    const cur = this.years().find(y => y.isCurrent);
+    const G = this.guide();
+    const later = target && cur && new Date(target.startDate as any) > new Date(cur.startDate as any);
+    let text = `Make ${target?.name} the current year?\n\nAttendance, exams and fees will go into ${target?.name}, and every screen opens on it.`;
+    if (later && G?.to?._id === id && G.totals) {
+      text += `\n\n${G.totals.placedNext} students move into their ${target?.name} classes now.`;
+      if (G.totals.notPlacedNext) text += `\n${G.totals.notPlacedNext} active students have no class in ${target?.name} yet; they will show under “Not placed”.`;
+      if (G.totals.waiting) text += `\n${G.totals.waiting} students in ${cur?.name} still have no promotion decision.`;
+    } else if (!later && cur) {
+      text += `\n\nThis goes back to an earlier year: students return to the classes they had in ${target?.name}.`;
+    }
+    if (!confirm(text)) { this.selectedCurrentYearId.set(cur?._id ?? ''); return; }
 
     this.changingCurrentYear.set(true);
     this.api.post(`/academic-years/${id}/set-current`).subscribe({
@@ -612,7 +702,10 @@ export class AcademicYearListComponent implements OnInit {
         );
         this.selectedCurrentYearId.set(id);
         this.changingCurrentYear.set(false);
-        this.toast.success('Current academic year updated');
+        this.viewYear.currentChanged();
+        const name = this.years().find(y => y._id === id)?.name || 'The new year';
+        this.toast.success(`${name} is now the current year`, 'Students with a class booked in it have moved across.');
+        this.loadGuide();
       },
       error: (err) => {
         this.selectedCurrentYearId.set(
@@ -633,6 +726,7 @@ export class AcademicYearListComponent implements OnInit {
         this.toast.success('Academic year deleted');
         this.deletingId.set(null);
         this.load();
+        this.viewYear.load(true); this.loadGuide();
       },
       error: (err) => {
         this.toast.error(this.getErrorMessage(err, 'Could not delete academic year'));

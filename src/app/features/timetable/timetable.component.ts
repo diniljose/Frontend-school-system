@@ -4,6 +4,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
+import { ViewingYearService } from '../../core/services/viewing-year.service';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ClassModel } from '../../core/models';
@@ -498,6 +499,7 @@ interface TeacherScheduleConflict {
   `]
 })
 export class TimetableComponent implements OnInit {
+  private viewYear = inject(ViewingYearService);
   private api = inject(ApiService);
   private ctx = inject(ClassContextService);
   private route = inject(ActivatedRoute);
@@ -600,7 +602,8 @@ export class TimetableComponent implements OnInit {
         const data = res.data?.data || res.data || [];
         this.academicYears.set(Array.isArray(data) ? data : []);
         // Auto-select current academic year
-        const current = data.find((y: any) => y.isCurrent);
+        // the year chosen at the top of the screen, else the current one
+        const current = data.find((y: any) => y._id === this.viewYear.id()) || data.find((y: any) => y.isCurrent);
         if (current) {
           this.selectedAcademicYear = current._id;
         } else if (data.length > 0) {

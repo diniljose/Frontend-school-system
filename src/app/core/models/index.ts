@@ -58,6 +58,8 @@ export interface User {
   lastLogin?: string;
   createdAt?: string;
   updatedAt?: string;
+  /** the school gave or reset this password: choose your own before going on */
+  mustChangePassword?: boolean;
 }
 
 export enum UserRole {

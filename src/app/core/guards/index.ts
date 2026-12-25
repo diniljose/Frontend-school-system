@@ -8,9 +8,17 @@ import { map } from 'rxjs';
 export const authGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  if (auth.isAuthenticated()) return true;
+  if (auth.isAuthenticated()) return auth.mustChangePassword() ? router.parseUrl('/choose-password') : true;
   router.navigate(['/auth/login']);
   return false;
+};
+
+/** The "choose your own password" page: signed in, and still using the password the school gave. */
+export const choosePasswordGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.isAuthenticated()) return router.parseUrl('/auth/login');
+  return auth.mustChangePassword() ? true : router.parseUrl(auth.defaultRoute());
 };
 
 export const guestGuard: CanActivateFn = () => {

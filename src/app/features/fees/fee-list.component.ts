@@ -5,7 +5,7 @@ import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 import { Component, EventEmitter, Input, Output, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -85,11 +85,17 @@ import { BillChangeComponent, BillChangeMode } from './bill-change.component';
         </select>
         <select class="form-select filter-select" [(ngModel)]="filterStatus" (change)="load()">
           <option value="">All Status</option>
+          <option value="late">Late (past due)</option>
           <option value="pending">Pending</option>
           <option value="partial">Partial</option>
           <option value="paid">Paid</option>
           <option value="overdue">Overdue</option>
           <option value="waived">Waived</option>
+        </select>
+        <select class="form-select filter-select plan-select" [(ngModel)]="filterPlan" (change)="currentPage.set(1); load()" aria-label="Fee plan">
+          <option value="">All fee plans</option>
+          @for (pl of plans(); track pl._id) { <option [value]="pl._id">{{ pl.name }}</option> }
+          <option value="none">Not from a plan (single bills)</option>
         </select>
         <select class="form-select filter-select" [(ngModel)]="filterPeriodType" (change)="load()">
           <option value="">All Periods</option>
@@ -123,22 +129,23 @@ import { BillChangeComponent, BillChangeMode } from './bill-change.component';
       @if (loading()) {
         @for (i of [1,2,3,4]; track i) { <div class="skeleton" style="height:60px;margin-bottom:8px"></div> }
       } @else {
-        <table class="data-table">
+        <div class="bills-scroll">
+        <table class="data-table bills">
           <thead>
             <tr>
               @if (!isStudentView()) {
                 <th class="check-col">
-                  <input type="checkbox" [checked]="allSelected()" (change)="toggleSelectAll($event)" />
+                  <input type="checkbox" [checked]="allSelected()" (change)="toggleSelectAll($event)" aria-label="Select all bills on this page" />
                 </th>
-                <th>Student</th>
-                <th>Class</th>
+                <th class="col-student">Student</th>
+                <th class="col-class">Class</th>
               }
-              <th>Period</th>
-              <th>Total</th>
-              <th>Paid</th>
-              <th>Due</th>
-              <th>Status</th>
-              <th>Actions</th>
+              <th class="col-period">Period</th>
+              <th class="col-money text-right">Total</th>
+              <th class="col-money text-right">Paid</th>
+              <th class="col-money text-right">Due</th>
+              <th class="col-status">Status</th>
+              <th class="col-actions">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -161,32 +168,47 @@ import { BillChangeComponent, BillChangeMode } from './bill-change.component';
                       <span class="student-id">{{ getStudentAdmissionNo(fee) }}</span>
                     </div>
                   </td>
-                  <td data-label="Class">{{ getClassName(fee) }}{{ getSectionName(fee) ? ' - ' + getSectionName(fee) : '' }}</td>
+                  <td data-label="Class" class="col-class">{{ getClassName(fee) }}{{ getSectionName(fee) ? ' - ' + getSectionName(fee) : '' }}</td>
                 }
-                <td data-label="Period">{{ fee.periodLabel || (fee.month + '/' + fee.year) }}</td>
-                <td data-label="Total" class="text-right">
-                  {{ netOf(fee) | schoolCurrency }}
-                  @if (netOf(fee) !== fee.totalAmount) {
-                    <small class="was" [title]="adjustText(fee)">{{ fee.totalAmount | schoolCurrency }}</small>
+                <td data-label="Period">
+                  <span class="period">{{ fee.periodLabel || (fee.month + '/' + fee.year) }}</span>
+                  <small class="meta">Due {{ $any(fee).dueDate | date: 'd MMM y' }}</small>
+                  @if (!isStudentView()) {
+                    @if (planOf(fee); as pl) {
+                      <button type="button" class="plan-link" (click)="$event.stopPropagation(); openPlan(pl._id)" [title]="'Open the fee plan ' + pl.name">{{ pl.name }}</button>
+                    } @else { <small class="meta">Single bill (no plan)</small> }
                   }
                 </td>
-                <td data-label="Paid" class="text-right text-success">{{ fee.paidAmount | schoolCurrency }}</td>
-                <td data-label="Due" class="text-right text-danger">{{ getDueAmount(fee) | schoolCurrency }}</td>
+                <td data-label="Total" class="col-money text-right">
+                  {{ netOf(fee) | schoolCurrency }}
+                  @if (netOf(fee) !== fee.totalAmount) {
+                    <small class="parts" [title]="adjustText(fee)">
+                      {{ fee.totalAmount | schoolCurrency }}
+                      @for (pt of partsOf(fee); track pt.label) { <span [class.up]="pt.sign === '+'">{{ pt.sign }} {{ pt.amount | schoolCurrency }} {{ pt.label }}</span> }
+                    </small>
+                  }
+                </td>
+                <td data-label="Paid" class="col-money text-right text-success">{{ fee.paidAmount | schoolCurrency }}</td>
+                <td data-label="Due" class="col-money text-right text-danger">{{ getDueAmount(fee) | schoolCurrency }}</td>
                 <td data-label="Status">
                   <span class="badge" [class]="getStatusClass(fee.status)">{{ fee.status }}</span>
+                  @if (daysLate(fee); as dl) { <small class="meta late">{{ dl }} {{ dl === 1 ? 'day' : 'days' }} late</small> }
                 </td>
-                <td data-label="Actions" class="action-btns">
+                <td data-label="Actions" class="col-actions">
+                  <div class="action-btns">
                   @if (!isStudentView() && fee.status !== 'paid' && fee.status !== 'waived') {
                     <button *appHasPermission="'fee:update'" class="btn btn-primary btn-sm" (click)="pay(fee)">Pay</button>
                     <button *appHasPermission="'fee:update'" class="btn btn-secondary btn-sm" (click)="markAsPaid(fee)" title="Mark as paid"><app-icon name="check" [size]="15" /></button>
                     <button *appHasPermission="'fee:update'" class="btn btn-ghost btn-sm" (click)="openChange(fee, 'discount')" title="Discount, fine or waive this bill"><app-icon name="tag" [size]="15" /></button>
                   }
                   <button class="btn btn-ghost btn-sm" (click)="viewDetails(fee)" title="Details"><app-icon name="eye" [size]="15" /></button>
+                  </div>
                 </td>
               </tr>
             } @empty { <tr><td [attr.colspan]="isStudentView() ? 6 : 9" class="empty-state">No fee records found</td></tr> }
           </tbody>
         </table>
+        </div>
         
         <!-- Pagination -->
         @if (totalPages() > 1) {
@@ -327,6 +349,15 @@ import { BillChangeComponent, BillChangeMode } from './bill-change.component';
   styles: [`
     .header-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
     .was { display: block; font-size: 11.5px; color: var(--text-muted); text-decoration: line-through; }
+    .parts { display: flex; flex-direction: column; align-items: flex-end; font-size: 11.5px; color: var(--text-muted); line-height: 1.35; margin-top: 2px; }
+    .parts span { white-space: nowrap; }
+    .parts .up { color: var(--danger-base); }
+    .period { display: block; }
+    .meta { display: block; font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+    .meta.late { color: var(--danger-base); font-weight: 600; white-space: nowrap; }
+    .plan-link { display: block; margin-top: 2px; padding: 0; border: 0; background: none; font-size: 11.5px; font-weight: 600; color: var(--brand); cursor: pointer; text-align: left; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .plan-link:hover { text-decoration: underline; }
+    .plan-select { max-width: 220px; }
     tr.adj td { font-size: 12.5px; color: var(--text-secondary); }
     tr.adj small { color: var(--text-muted); }
     
@@ -354,7 +385,18 @@ import { BillChangeComponent, BillChangeMode } from './bill-change.component';
     .text-right { text-align: right; }
     .text-success { color: #22c55e; }
     .text-danger { color: #ef4444; }
-    .action-btns { display: flex; gap: var(--space-1); }
+    .action-btns { display: flex; align-items: center; gap: var(--space-1); flex-wrap: nowrap; }
+    /* bills table: every cell lined up on the middle, money on the right, nothing squeezed */
+    .bills-scroll { width: 100%; overflow-x: auto; }
+    .data-table.bills { width: 100%; }
+    .data-table.bills th, .data-table.bills td { vertical-align: middle; }
+    .data-table.bills .check-col { width: 44px; }
+    .data-table.bills .col-student { min-width: 130px; }
+    .data-table.bills .col-class { min-width: 80px; white-space: nowrap; }
+    .data-table.bills .col-period { min-width: 170px; }
+    .data-table.bills .col-money { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .data-table.bills .col-status { min-width: 96px; }
+    .data-table.bills .col-actions { width: 1%; white-space: nowrap; }
     tr.selected { background: rgba(59,130,246,0.08); }
     tr.selectable-row { cursor: pointer; touch-action: manipulation; }
     tr.selectable-row:hover { background: rgba(59,130,246,.05); }
@@ -406,6 +448,7 @@ export class FeeListComponent implements OnInit {
   /** only remember the class once the page has applied the remembered one */
   private ctxReady = false;
   private route = inject(ActivatedRoute);
+  private hubRouter = inject(Router);
   private toast = inject(ToastService);
   private activity = inject(FeeActivityService);
   private undoWatch = this.activity.watchUndo(() => this.load());
@@ -420,6 +463,9 @@ export class FeeListComponent implements OnInit {
   filterClass = '';
   filterSection = '';
   filterPeriodType = '';
+  filterPlan = '';
+  /** fee plans for the plan filter */
+  readonly plans = signal<{ _id: string; name: string }[]>([]);
   
   currentPage = signal(1);
   totalPages = signal(1);
@@ -434,6 +480,26 @@ export class FeeListComponent implements OnInit {
   openChange(fee: Fee, mode: BillChangeMode): void { this.changeMode.set(mode); this.changeFee.set(fee); }
   /** What the student actually pays (after discounts, waivers and fines) */
   netOf(fee: any): number { return Number(fee?.netAmount ?? fee?.totalAmount) || 0; }
+  planOf(fee: any): { _id: string; name: string } | null { const p = fee?.feeStructure; return p && typeof p === 'object' && p._id ? p : null; }
+  /** what changed the bill amount, in words: "+ ₹15.60 late fee", "− ₹50 discount" */
+  partsOf(fee: any): { sign: string; amount: number; label: string }[] {
+    const late = fee?.lateFee && !fee.lateFee.stopped ? Number(fee.lateFee.amount) || 0 : 0;
+    const fine = Math.max(0, (Number(fee?.fine) || 0) - late);
+    const disc = Number(fee?.discount) || 0;
+    const out = [];
+    if (late) out.push({ sign: '+', amount: late, label: 'late fee' });
+    if (fine) out.push({ sign: '+', amount: fine, label: 'fine' });
+    if (disc) out.push({ sign: '−', amount: disc, label: fee?.status === 'waived' ? 'waived' : 'discount' });
+    return out;
+  }
+  /** whole days past the due date while money is still owed (0 = not late) */
+  daysLate(fee: any): number {
+    if (!fee?.dueDate || ['paid', 'waived'].includes(fee?.status) || this.getDueAmount(fee) <= 0) return 0;
+    const d = new Date(fee.dueDate), t = new Date();
+    const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000);
+    return Math.max(0, days);
+  }
+  openPlan(id: string): void { this.hubRouter.navigate(['/fees'], { queryParams: { tab: 'plans', plan: id } }); }
   adjustText(fee: any): string {
     const parts = [...(fee?.adjustments || []).map((a: any) => a.label), ...(fee?.changeLog || []).map((c: any) => c.reason || c.type)];
     return parts.length ? 'Includes: ' + parts.join(', ') : '';
@@ -454,6 +520,20 @@ export class FeeListComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    // a link can open the list already filtered, e.g. /fees?tab=bills&status=late from the home dashboard
+    const st = this.route.snapshot.queryParamMap.get('status');
+    if (st && ['late', 'pending', 'partial', 'paid', 'overdue', 'waived'].includes(st)) this.filterStatus = st;
+    const pl = this.route.snapshot.queryParamMap.get('plan');
+    if (pl) this.filterPlan = pl;
+    if (!this.isStudentView()) {
+      this.api.get<any>('/fees/structures').subscribe({
+        next: (r: any) => {
+          const d = r?.data?.data ?? r?.data ?? [];
+          this.plans.set((Array.isArray(d) ? d : []).map((x: any) => ({ _id: x._id, name: x.name })).sort((a: any, b: any) => a.name.localeCompare(b.name)));
+        },
+        error: () => this.plans.set([]),
+      });
+    }
     // Only load classes for admin view
     if (!this.isStudentView()) {
       this.loadClasses();
@@ -516,6 +596,7 @@ export class FeeListComponent implements OnInit {
       if (this.filterSection) params.section = this.filterSection;
       if (this.ctxReady) this.ctx.set(this.filterClass, this.filterSection);
       if (this.filterPeriodType) params.periodType = this.filterPeriodType;
+      if (this.filterPlan) params.feeStructure = this.filterPlan;
       
       this.api.get<any>('/fees', params).subscribe({
         next: (res) => {

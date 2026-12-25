@@ -181,7 +181,7 @@ const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
     }
 
     @if (tab() === 'bills') { <app-fee-list [embedded]="true" (openStudent)="pick($event)" /> }
-    @if (tab() === 'plans') { <app-fee-structure [embedded]="true" [openNew]="openNew()" /> }
+    @if (tab() === 'plans') { <app-fee-structure [embedded]="true" [openNew]="openNew()" [openPlan]="openPlanId()" /> }
     @if (tab() === 'insights') { <app-fee-insights-detail (openStudent)="pick($event)" /> }
     @if (tab() === 'history') {
       <section class="card history">
@@ -277,6 +277,8 @@ export class FeesHubComponent implements OnInit, OnDestroy {
   readonly tab = signal<Tab>('overview');
   readonly studentId = signal<string | null>(null);
   readonly openNew = signal(false);
+  /** /fees?tab=plans&plan=<id> opens that plan for editing (e.g. from a bill in the list) */
+  readonly openPlanId = signal<string | null>(null);
   readonly currentTab = computed(() => TABS.find(t => t.key === this.tab())!);
   readonly isStaff = computed(() => {
     const role = this.auth.userRole();
@@ -313,6 +315,7 @@ export class FeesHubComponent implements OnInit, OnDestroy {
       this.tab.set(TABS.some(x => x.key === t) ? t : 'overview');
       this.studentId.set(p.get('student'));
       this.openNew.set(p.get('new') === '1');
+      this.openPlanId.set(p.get('plan'));
     }));
     this.subs.push(this.q$.pipe(
       debounceTime(220), distinctUntilChanged(),

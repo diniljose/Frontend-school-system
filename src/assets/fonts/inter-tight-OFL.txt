@@ -1,0 +1,5 @@
+Inter Tight (assets/fonts/inter-tight-latin-wght.woff2)
+Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The license text is available at https://openfontlicense.org

@@ -9,6 +9,8 @@ import { Student, ClassModel, AcademicYear } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { AuthService } from '../../core/services/auth.service';
+import { makePassword, passwordOk } from '../../shared/utils/passwords';
 @Component({
   selector: 'app-student-form',
   standalone: true,
@@ -131,8 +133,35 @@ import { IconComponent } from '../../shared/components/icon.component';
         </div>
       }
 
+      @if (!isEdit()) {
+        <h3 class="section-title">App login</h3>
+        <label class="tog">
+          <input type="checkbox" [(ngModel)]="withLogin" name="withLogin" />
+          <span><b>Let {{ student.firstName || 'this student' }} sign in to the app</b><small>They see their own attendance, timetable, results and fees. You can also do this later from their profile.</small></span>
+        </label>
+        @if (withLogin) {
+          <div class="grid grid-2 login-grid">
+            <div class="form-group">
+              <label for="loginEmail">Email to sign in with *</label>
+              <input id="loginEmail" type="email" class="form-input" [(ngModel)]="loginEmail" name="loginEmail" [placeholder]="student.email || 'name@example.com'" autocomplete="off" />
+              @if (!loginEmail && !student.email) { <small class="hint">Type an email here or in Personal Information above.</small> }
+            </div>
+            <div class="form-group">
+              <label for="loginPw">Starting password *</label>
+              <div class="pwrow">
+                <input id="loginPw" class="form-input" [type]="showPw() ? 'text' : 'password'" [(ngModel)]="loginPassword" name="loginPassword" autocomplete="new-password" />
+                <button type="button" class="btn btn-ghost btn-sm" (click)="showPw.set(!showPw())" [attr.aria-label]="showPw() ? 'Hide password' : 'Show password'"><app-icon [name]="showPw() ? 'eye-off' : 'eye'" [size]="15" /></button>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="makePw()">Make one</button>
+              </div>
+              @if (loginPassword && !pwOk(loginPassword)) { <small class="hint warn">At least 8 characters with a letter and a number.</small> }
+              @else { <small class="hint">They choose their own password when they first sign in.</small> }
+            </div>
+          </div>
+        }
+      }
+
       <div class="transport-hint">
-        <span>🚌</span>
+        <app-icon name="bus" [size]="16" />
         <span>School bus enrollment and pickup details are managed from the Transport module.</span>
         <a *appHasPermission="'transport:view'" routerLink="/transport">Open Transport</a>
       </div>
@@ -145,6 +174,25 @@ import { IconComponent } from '../../shared/components/icon.component';
         </button>
       </div>
     </form>
+
+    @if (handover(); as H) {
+      <div class="modal-backdrop">
+        <div class="modal-card card" role="dialog" aria-modal="true" aria-labelledby="ho-title">
+          <h3 id="ho-title"><app-icon name="check-circle" [size]="20" /> {{ H.name }} is added and can sign in</h3>
+          <p class="muted">Give these details to {{ H.name }}. The password is shown only now.</p>
+          <dl>
+            @if (schoolCode()) { <dt>School code</dt><dd><code>{{ schoolCode() }}</code></dd> }
+            <dt>Email</dt><dd><code>{{ H.email }}</code></dd>
+            <dt>Password</dt><dd><code class="pw">{{ H.password }}</code></dd>
+          </dl>
+          <p class="muted small">They choose their own password the first time they sign in, on the website or the phone app.</p>
+          <div class="form-actions" style="margin-top:12px;padding-top:12px">
+            <button type="button" class="btn btn-secondary" (click)="copyHandover(H)"><app-icon name="copy" [size]="16" /> {{ copied() ? 'Copied' : 'Copy details' }}</button>
+            <button type="button" class="btn btn-primary" (click)="finish()">Done</button>
+          </div>
+        </div>
+      </div>
+    }
   `,
   styles: [`
     .form-card { max-width: 900px; }
@@ -156,6 +204,18 @@ import { IconComponent } from '../../shared/components/icon.component';
     .hint-icon { font-size: 16px; }
     .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .tog { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+    .tog input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--brand); }
+    .tog b { display: block; font-size: 14px; } .tog small { color: var(--text-muted); font-size: 13px; }
+    .login-grid { margin-top: var(--space-3); }
+    .pwrow { display: flex; gap: 6px; } .pwrow .form-input { flex: 1; min-width: 0; }
+    .hint { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12.5px; } .hint.warn { color: var(--warning-base); }
+    .modal-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--text-primary) 45%, transparent); display: grid; place-items: center; z-index: 1000; padding: 16px; }
+    .modal-card { width: min(460px, 100%); padding: 22px; }
+    .modal-card h3 { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; font-size: 17px; } .modal-card h3 app-icon { color: var(--success-base); }
+    .muted { color: var(--text-muted); margin: 0 0 10px; } .small { font-size: 13px; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 10px; padding: 12px 14px; border-radius: 12px; background: var(--bg-secondary); font-size: 14px; }
+    dt { color: var(--text-muted); } dd { margin: 0; overflow-wrap: anywhere; } code { font-family: inherit; font-weight: 700; } .pw { letter-spacing: .04em; font-size: 16px; }
   `]
 })
 export class StudentFormComponent implements OnInit {
@@ -163,6 +223,7 @@ export class StudentFormComponent implements OnInit {
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private auth = inject(AuthService);
 
   isEdit = signal(false);
   saving = signal(false);
@@ -173,6 +234,20 @@ export class StudentFormComponent implements OnInit {
   selectedAcademicYear = '';
   selectedClass = '';
   selectedSection = '';
+  withLogin = false;
+  loginEmail = '';
+  loginPassword = '';
+  showPw = signal(false);
+  copied = signal(false);
+  handover = signal<{ name: string; email: string; password: string } | null>(null);
+  schoolCode = () => (this.auth.school() as any)?.code || '';
+  pwOk = passwordOk;
+  makePw(): void { this.loginPassword = makePassword(); this.showPw.set(true); }
+  finish(): void { this.handover.set(null); this.router.navigate(['/students']); }
+  copyHandover(h: { email: string; password: string }): void {
+    const text = [this.schoolCode() ? `School code: ${this.schoolCode()}` : '', `Email: ${h.email}`, `Password: ${h.password}`].filter(Boolean).join('\n');
+    navigator.clipboard?.writeText(text).then(() => this.copied.set(true), () => this.toast.error('Could not copy', 'Select the details and copy them by hand.'));
+  }
 
   classHasSections(): boolean { return this.availableSections().length > 0; }
 
@@ -260,6 +335,12 @@ export class StudentFormComponent implements OnInit {
       }
     }
 
+    const signInEmail = (this.loginEmail || this.student.email || '').trim();
+    if (!this.isEdit() && this.withLogin) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(signInEmail)) { this.toast.error('Add an email to sign in with', 'Or untick "Let this student sign in".'); return; }
+      if (!passwordOk(this.loginPassword)) { this.toast.error('Starting password is too weak', 'Use at least 8 characters with a letter and a number, or press Make one.'); return; }
+    }
+
     this.saving.set(true);
 
     // Build clean payload with only DTO-valid fields
@@ -280,53 +361,26 @@ export class StudentFormComponent implements OnInit {
     if (this.student.admissionDate) payload.admissionDate = this.student.admissionDate;
     if (this.student.rollNumber) payload.rollNumber = this.student.rollNumber;
     if (this.student.address) payload.address = typeof this.student.address === 'string' ? { street: this.student.address } : this.student.address;
-    if (this.isEdit()) {
-      if (this.selectedClass) payload.currentClass = this.selectedClass;
-      if (this.selectedSection) payload.currentSection = this.selectedSection;
-      if (this.selectedAcademicYear) payload.currentAcademicYear = this.selectedAcademicYear;
-    }
+    // Class, section and year go with the student; the year record is created by the server
+    if (this.selectedClass) payload.currentClass = this.selectedClass;
+    if (this.selectedSection) payload.currentSection = this.selectedSection;
+    if (this.selectedAcademicYear) payload.currentAcademicYear = this.selectedAcademicYear;
+    if (!this.isEdit() && this.withLogin) payload.login = { email: signInEmail, password: this.loginPassword };
 
     const obs = this.isEdit()
       ? this.api.patch(`/students/${this.student._id}`, payload)
       : this.api.post('/students', payload);
 
     obs.subscribe({
-      next: (res: any) => {
-        // After creating a student, auto-enroll if class and year are set
-        if (!this.isEdit() && this.selectedClass && this.selectedAcademicYear) {
-          const studentId = res.data?._id || res.data?.data?._id;
-          if (studentId) {
-            this.api.post('/enrollments', {
-              studentId,
-              academicYearId: this.selectedAcademicYear,
-              classId: this.selectedClass,
-              section: this.selectedSection || undefined,
-              rollNumber: this.student.rollNumber || undefined,
-            }).subscribe({
-              next: () => {
-                this.toast.success('Student created and enrolled successfully');
-                this.saving.set(false);
-                this.router.navigate(['/students']);
-              },
-              error: (err) => {
-                const reason = err?.error?.message?.join?.(', ') || err?.error?.message;
-                this.toast.warning(
-                  `Student was created, but enrollment failed${reason ? `: ${reason}` : '. Complete enrollment from the Enrollments page.'}`,
-                );
-                this.saving.set(false);
-                this.router.navigate(['/students']);
-              }
-            });
-          } else {
-            this.toast.warning('Student was created, but enrollment could not start because its ID was missing.');
-            this.saving.set(false);
-            this.router.navigate(['/students']);
-          }
-        } else {
-          this.toast.success(this.isEdit() ? 'Student updated' : 'Student created');
-          this.saving.set(false);
-          this.router.navigate(['/students']);
+      next: () => {
+        this.saving.set(false);
+        if (!this.isEdit() && this.withLogin) {
+          this.copied.set(false);
+          this.handover.set({ name: this.student.firstName || 'The student', email: signInEmail.toLowerCase(), password: this.loginPassword });
+          return;
         }
+        this.toast.success(this.isEdit() ? 'Student updated' : 'Student added');
+        this.router.navigate(['/students']);
       },
       error: (err) => {
         this.saving.set(false);

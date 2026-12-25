@@ -61,6 +61,10 @@ describe('StudentFormComponent', () => {
       guardianRelation: 'mother',
       guardianPhone: '5550109001',
       admissionDate: '2026-12-01',
+      currentClass: 'class-id',
+      currentAcademicYear: 'year-id',
     });
+    // the class and year go with the student; no separate enrolment request
+    expect(api.post).toHaveBeenCalledTimes(1);
   });
 });

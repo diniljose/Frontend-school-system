@@ -125,6 +125,34 @@ import { accentColor, brandAlpha, brandColor, cssVar } from '../../core/theme/br
               <ul class="plain">@for (s of noSlots(); track s.key) { <li>{{ s.label }}: {{ s.message }}</li> }</ul>
             </details>
           }
+          @if (D.years?.rows?.length) {
+            <section class="card yby">
+              <div class="sh"><h2>Year by year</h2><span class="muted small">{{ D.years.rows.length }} year{{ D.years.rows.length === 1 ? '' : 's' }}</span></div>
+              <p class="sub">{{ D.years.summary }}</p>
+              @if (yearChart().labels?.length! > 1) {
+                <div class="chart short"><canvas baseChart type="bar" [data]="yearChart()" [options]="barOpts"></canvas></div>
+              }
+              <div class="ytable" role="region" aria-label="Year by year" tabindex="0">
+                <table>
+                  <thead><tr><th>Year</th><th>Taught</th><th>Students</th><th>Average</th><th>Pass rate</th><th>Other teachers</th><th>Change</th></tr></thead>
+                  <tbody>
+                    @for (y of D.years.rows; track y.yearId) {
+                      <tr [class.now]="y.stage === 'current'">
+                        <th scope="row">{{ y.year }}@if (y.stage === 'current') { <span class="tag">This year</span> } @else if (y.stage === 'next') { <span class="tag ghost">Next year</span> }</th>
+                        <td class="wrap">@for (t of y.taught; track t) { <span class="chip">{{ t }}</span> } @empty { <span class="muted">–</span> }</td>
+                        <td>{{ y.students || '–' }}</td>
+                        <td>@if (y.average !== null) { <b [attr.data-l]="tone(y.average)">{{ y.average }}%</b> <small class="muted">{{ y.results }} marks</small> } @else { <span class="muted">No results</span> }</td>
+                        <td>@if (y.passRate !== null) { {{ y.passRate }}% } @else { – }</td>
+                        <td>@if (y.othersAverage !== null) { {{ y.othersAverage }}% @if (y.vsOthers !== null) { <span [class.up]="y.vsOthers >= 0" [class.down]="y.vsOthers < 0">({{ y.vsOthers > 0 ? '+' : '' }}{{ y.vsOthers }})</span> } } @else { – }</td>
+                        <td>@if (y.change !== null) { <span [class.up]="y.change > 0" [class.down]="y.change < 0">{{ y.change > 0 ? '▲' : y.change < 0 ? '▼' : '=' }} {{ abs(y.change) }}</span> } @else { – }</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p class="muted small fine">“Other teachers” = students of the same subjects taught by someone else that year. Marks count for the section a student was in that year.</p>
+            </section>
+          }
           <details class="card">
             <summary>How the score works</summary>
             <ul class="plain">@for (m of D.method; track m) { <li>{{ m }}</li> }</ul>
@@ -134,6 +162,23 @@ import { accentColor, brandAlpha, brandColor, cssVar } from '../../core/theme/br
     </div>
   `,
   styles: [`
+    .yby .sh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .chart.short { height: 220px; }
+    .ytable { overflow-x: auto; margin-top: 12px; border: 1px solid var(--border-light); border-radius: 14px; }
+    .ytable table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 720px; }
+    .ytable th, .ytable td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border-light); white-space: nowrap; vertical-align: top; }
+    .ytable td.wrap { white-space: normal; max-width: 320px; }
+    .ytable .chip { display: inline-block; margin: 0 4px 4px 0; padding: 2px 8px; border-radius: 999px; background: var(--bg-muted); font-size: 12px; }
+    .ytable thead th { font-size: 12px; color: var(--text-muted); font-weight: 700; background: var(--bg-muted); }
+    .ytable tbody tr:last-child th, .ytable tbody tr:last-child td { border-bottom: 0; }
+    .ytable tr.now { background: color-mix(in srgb, var(--brand) 5%, transparent); }
+    .ytable .tag { margin-left: 6px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--brand); color: var(--on-brand); }
+    .ytable .tag.ghost { background: var(--brand-soft); color: var(--brand); }
+    .ytable [data-l='good'] { color: var(--success-base); } .ytable [data-l='mid'] { color: var(--warning-base); } .ytable [data-l='low'] { color: var(--danger-base); }
+    .ytable td small { margin-left: 6px; }
+    .ytable .up { color: var(--success-base); font-weight: 700; } .ytable .down { color: var(--danger-base); font-weight: 700; }
+    .small { font-size: 12.5px; } .fine { margin: 8px 0 0; }
+
     .page { display: flex; flex-direction: column; gap: 16px; max-width: 1200px; }
     .crumbs { display: flex; justify-content: space-between; align-items: center; } .crumbs a { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 700; text-decoration: none; font-size: 14px; }
     .hero { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 18px; padding: 22px; border-radius: 22px; background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 12%, var(--bg-surface-solid)), var(--bg-surface-solid)); border: 1px solid var(--border-light); }
@@ -202,6 +247,17 @@ export class TeacherInsightsPageComponent implements OnInit {
   private grid = () => cssVar('--border-light', 'rgba(0,0,0,.08)');
   private ink = () => cssVar('--text-muted', '#6b7280');
   barOpts: ChartConfiguration<'bar'>['options'] = {};
+  /** this teacher's students each year (bars) against other teachers' students in the same subjects (line) */
+  readonly yearChart = computed<ChartConfiguration<'bar'>['data']>(() => {
+    const rows = ((this.d()?.years?.rows || []) as any[]).filter(r => r.average !== null);
+    return {
+      labels: rows.map(r => r.year),
+      datasets: [
+        { type: 'bar', label: 'Their students', data: rows.map(r => r.average), backgroundColor: brandAlpha(0.75), borderRadius: 8, maxBarThickness: 56 } as any,
+        { type: 'line', label: 'Other teachers’ students', data: rows.map(r => r.othersAverage), borderColor: this.ink(), borderDash: [4, 4], pointRadius: 3, fill: false } as any,
+      ],
+    };
+  });
   private optsCache = new Map<string, any>();
 
   ngOnInit(): void {
@@ -264,6 +320,7 @@ export class TeacherInsightsPageComponent implements OnInit {
   }
 
   lvl(score: number) { return score >= 80 ? 'top' : score >= 65 ? 'good' : score >= 50 ? 'mid' : 'low'; }
+  abs(n: number) { return Math.abs(n); }
   tone(p: number) { return p >= 70 ? 'good' : p >= 50 ? 'mid' : 'low'; }
   sign(n: number) { return (n > 0 ? '+' : '') + n; }
   print() { window.print(); }

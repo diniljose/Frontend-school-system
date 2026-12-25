@@ -19,6 +19,7 @@ import {
 } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
+import { LateFeeEditorComponent, LateFeeRule, lateRuleFrom } from './late-fee-editor.component';
 import { IconComponent } from '../../shared/components/icon.component';
 import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 import { FeePlanWizardComponent, FeeQuickToolsComponent } from './fee-plan-wizard.component';
@@ -37,7 +38,7 @@ interface FeeStructurePreview {
 @Component({
   selector: 'app-fee-structure',
   standalone: true,
-  imports: [IconComponent, SchoolCurrencyPipe, FeePlanWizardComponent, FeeQuickToolsComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, SchoolCurrencyPipe, FeePlanWizardComponent, LateFeeEditorComponent, FeeQuickToolsComponent, CommonModule, FormsModule, RouterLink, TranslateModule, HasPermissionDirective],
   template: `
     <div class="page-header" [class.embedded-bar]="embedded">
       @if (!embedded) {
@@ -288,10 +289,8 @@ interface FeeStructurePreview {
                        min="1" max="28" placeholder="10" />
               </div>
               
-              <div class="form-group">
-                <label>Late Fee Penalty (%)</label>
-                <input type="number" class="form-input" [(ngModel)]="form.lateFeePenalty" name="lateFeePenalty" 
-                       min="0" max="100" placeholder="0" />
+              <div class="form-group late-group">
+                <app-late-fee-editor [rule]="lateRule" (ruleChange)="lateRule = $event" [sample]="sampleBill()" />
               </div>
             </div>
             
@@ -533,6 +532,18 @@ export class FeeStructureComponent implements OnInit {
   @Input() embedded = false;
   /** Open the "new fee plan" form as soon as the page loads */
   @Input() openNew = false;
+  /** a plan's id to open for editing as soon as the plans have loaded */
+  @Input() set openPlan(id: string | null) { this.pendingPlan = id; this.maybeOpenPlan(); }
+  private pendingPlan: string | null = null;
+  private maybeOpenPlan(): void {
+    if (!this.pendingPlan) return;
+    const plan = this.allStructures().find(s => s._id === this.pendingPlan);
+    if (!plan) return;
+    this.pendingPlan = null;
+    this.editStructure(plan);
+    // take the plan out of the address so a refresh doesn't open it again
+    this.hubRouter.navigate([], { queryParams: { plan: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
   readonly FeeComponentPricingType = FeeComponentPricingType;
   private api = inject(ApiService);
   private toast = inject(ToastService);
@@ -658,6 +669,7 @@ export class FeeStructureComponent implements OnInit {
           data = [];
         }
         this.allStructures.set(data);
+        this.maybeOpenPlan();
         this.structures.set(this.applyFilters(data));
         this.loading.set(false);
       },
@@ -724,8 +736,13 @@ export class FeeStructureComponent implements OnInit {
     return names.length > 5 ? names.slice(0, 5).join(', ') + ` +${names.length - 5} more` : names.join(', ');
   }
 
+  /** the plan's late fee, edited with the late fee editor */
+  lateRule: LateFeeRule = lateRuleFrom(null);
+  sampleBill(): number { return Math.round(this.calculateTotal()) || 1000; }
+
   openCreateModal(): void {
     this.form = this.getEmptyForm();
+    this.lateRule = lateRuleFrom(null);
     this.editingStructure.set(null);
     this.showModal.set(true);
     setTimeout(() => this.cdr.detectChanges(), 0);
@@ -733,6 +750,7 @@ export class FeeStructureComponent implements OnInit {
 
   editStructure(structure: FeeStructure): void {
     this.editingStructure.set(structure);
+    this.lateRule = lateRuleFrom(structure);
     this.form = {
       name: structure.name,
       academicYear: typeof structure.academicYear === 'object' ? structure.academicYear._id : structure.academicYear,
@@ -893,7 +911,11 @@ export class FeeStructureComponent implements OnInit {
       billingCycle: this.form.billingCycle,
       splitOption: this.form.billingCycle === 'yearly' ? this.form.splitOption : 'no_split',
       dueDays: [this.form.dueDay || 10],
-      lateFeePenalty: this.form.lateFeePenalty || 0,
+      lateFeePenalty: Number(this.lateRule.lateFeePenalty) || 0,
+      lateFeeType: this.lateRule.lateFeeType,
+      lateFeeRepeat: this.lateRule.lateFeeRepeat,
+      lateFeeMax: Number(this.lateRule.lateFeeMax) || 0,
+      gracePeriodDays: Number(this.lateRule.gracePeriodDays) || 0,
       components: this.form.components.map((component: FeeComponentDef) => {
         const pricingType = component.pricingType || FeeComponentPricingType.FIXED;
         return {
@@ -922,6 +944,10 @@ export class FeeStructureComponent implements OnInit {
           splitOption: payload.splitOption,
           dueDays: payload.dueDays,
           lateFeePenalty: payload.lateFeePenalty,
+          lateFeeType: payload.lateFeeType,
+          lateFeeRepeat: payload.lateFeeRepeat,
+          lateFeeMax: payload.lateFeeMax,
+          gracePeriodDays: payload.gracePeriodDays,
           components: payload.components,
           description: payload.description,
         })

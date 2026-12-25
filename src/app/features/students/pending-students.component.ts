@@ -171,6 +171,20 @@ interface PendingStudent {
       </div>
     }
 
+    @if (parentHandover(); as H) {
+      <div class="modal-overlay">
+        <div class="modal ho" role="dialog" aria-modal="true" aria-labelledby="pho-title">
+          <h3 id="pho-title">{{ H.student }}’s parent can sign in too</h3>
+          <p class="ho-p">We made an app login for the parent from the registration form. Give them these details. The password is shown only now, and they choose their own when they first sign in.</p>
+          <dl class="ho-dl"><dt>Email</dt><dd><b>{{ H.email }}</b></dd><dt>Password</dt><dd><b class="ho-pw">{{ H.password }}</b></dd></dl>
+          <div class="ho-row">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="copyParent(H)">{{ parentCopied() ? 'Copied' : 'Copy details' }}</button>
+            <button type="button" class="btn btn-primary btn-sm" (click)="parentHandover.set(null); parentCopied.set(false)">Done</button>
+          </div>
+        </div>
+      </div>
+    }
+
     <!-- Approve Modal -->
     @if (approveModalStudent()) {
       <div class="modal-overlay" (click)="closeApproveModal()">
@@ -229,6 +243,11 @@ interface PendingStudent {
     }
   `,
   styles: [`
+    .modal.ho { padding: 22px; max-width: 440px; }
+    .ho h3 { margin: 0 0 8px; font-size: 17px; } .ho-p { margin: 0 0 12px; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+    .ho-dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--bg-secondary); font-size: 14px; }
+    .ho-dl dt { color: var(--text-muted); } .ho-dl dd { margin: 0; overflow-wrap: anywhere; } .ho-pw { letter-spacing: .04em; font-size: 16px; }
+    .ho-row { display: flex; gap: 8px; justify-content: flex-end; }
     .back-link { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 4px; font-size: 13.5px; font-weight: 700; color: var(--brand); text-decoration: none; } .back-link:hover { text-decoration: underline; }
     .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-6); }
     .header-stats { display: flex; gap: var(--space-3); }
@@ -346,6 +365,12 @@ export class PendingStudentsComponent implements OnInit {
   classes = signal<any[]>([]);
   rejectModalStudent = signal<PendingStudent | null>(null);
   approveModalStudent = signal<PendingStudent | null>(null);
+  /** the parent's one-off sign-in made on approval, shown once */
+  parentHandover = signal<{ student: string; email: string; password: string } | null>(null);
+  parentCopied = signal(false);
+  copyParent(h: { email: string; password: string }): void {
+    navigator.clipboard?.writeText(`Email: ${h.email}\nPassword: ${h.password}`).then(() => this.parentCopied.set(true), () => this.toast.error('Could not copy', 'Select the details and copy them by hand.'));
+  }
   rejectReason = '';
   expandedId: string | null = null;
   
@@ -451,6 +476,8 @@ export class PendingStudentsComponent implements OnInit {
     
     this.api.post<any>(`/auth/students/${student._id}/approve`, payload).subscribe({
       next: (res) => {
+        const d: any = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+        if (d?.parentLogin?.password) this.parentHandover.set({ student: student.firstName, ...d.parentLogin });
         this.toast.success(`${student.firstName} ${student.lastName} has been approved!`);
         this.students.update(list => list.filter(s => s._id !== student._id));
         this.closeApproveModal();

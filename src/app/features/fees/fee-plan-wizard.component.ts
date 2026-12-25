@@ -7,6 +7,7 @@ import { CurrencyService } from '../../core/services/currency.service';
 import {
   AcademicYear, ClassModel, FeeStructure, FeeComponentDef, FeeComponentPricingType, FeeComponentApplicability,
 } from '../../core/models';
+import { LateFeeEditorComponent, LateFeeRule, lateRuleFrom } from './late-fee-editor.component';
 import { IconComponent } from '../../shared/components/icon.component';
 import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 
@@ -64,7 +65,7 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
 @Component({
   selector: 'app-fee-plan-wizard',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, SchoolCurrencyPipe],
+  imports: [CommonModule, FormsModule, IconComponent, SchoolCurrencyPipe, LateFeeEditorComponent],
   template: `
     <div class="wz-backdrop" (click)="close()">
       <div class="wz" role="dialog" aria-label="Create fee plan" (click)="$event.stopPropagation()">
@@ -248,17 +249,10 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
             </div>
 
             <details class="adv">
-              <summary><app-icon name="settings" [size]="14" /> More options <span class="opt">late fee, earlier months, plan name</span></summary>
+              <summary><app-icon name="settings" [size]="14" /> More options <span class="opt">late fee, earlier months, plan name</span>@if (lateRule.lateFeePenalty > 0) { <span class="opt on">late fee on</span> }</summary>
               <div class="two">
-                <div>
-                  <label class="lbl">Late fee</label>
-                  <div class="quick">
-                    @for (p of [0, 2, 5]; track p) { <button class="chip" [class.active]="lateFee === p" (click)="lateFee = p">{{ p === 0 ? 'None' : p + '%' }}</button> }
-                    <input class="form-input day" type="number" min="0" max="100" [(ngModel)]="lateFee" aria-label="Late fee percent" />
-                  </div>
-                  @if (lateFee > 0) {
-                    <small class="sub">After <input class="form-input day inline" type="number" min="0" max="60" [(ngModel)]="graceDays" /> days of grace</small>
-                  }
+                <div class="late-wide">
+                  <app-late-fee-editor [rule]="lateRule" (ruleChange)="lateRule = $event" [sample]="lateSample()" />
                 </div>
                 <div>
                   <label class="lbl">Starting mid-year?</label>
@@ -407,6 +401,8 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
     .cy-year { font-size: 11.5px; color: var(--text-muted); }
     .hint { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--text-muted); margin: 4px 0 0; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .two .late-wide { grid-column: 1 / -1; padding-bottom: 6px; border-bottom: 1px solid var(--border-color); }
+    summary .opt.on { color: var(--brand); font-weight: 600; }
     .day { width: 70px; height: 30px; }
     .day.inline { display: inline-block; width: 56px; height: 28px; margin: 0 4px; }
     .sub { display: block; margin-top: 6px; font-size: 12px; color: var(--text-muted); }
@@ -489,8 +485,8 @@ export class FeePlanWizardComponent implements OnInit {
   set academicYear(v: string) { this.yearSig.set(v || ''); }
   ifExists: 'skip' | 'replace' = 'skip';
   dueDay = 10;
-  lateFee = 0;
-  graceDays = 5;
+  /** the plan's late fee (all of it saved on the plan) */
+  lateRule: LateFeeRule = lateRuleFrom(null);
   billPast = false;
   nameTemplate = '{class} fees {year}';
   description = '';
@@ -507,8 +503,7 @@ export class FeePlanWizardComponent implements OnInit {
       this.loadComponents(this.prefill.components);
       this.cycle.set((this.prefill.billingCycle as Cycle) || 'monthly');
       this.dueDay = this.prefill.dueDays?.[0] || 10;
-      this.lateFee = this.prefill.lateFeePenalty || 0;
-      this.graceDays = this.prefill.gracePeriodDays ?? 5;
+      this.lateRule = lateRuleFrom(this.prefill);
     } else {
       this.useTemplate('standard');
     }
@@ -624,6 +619,8 @@ export class FeePlanWizardComponent implements OnInit {
   }
 
   readonly fixedRows = computed(() => { this.tick(); return this.rows().filter(r => r.pricingType !== 'distance_tiered' && r.appliesTo !== 'transport_users'); });
+  /** the example bill in the late fee preview: this plan's own amount when it is known */
+  lateSample(): number { return Math.round(this.basicTotal()) || 1000; }
   readonly basicTotal = computed(() => { this.tick(); return this.rows().filter(r => r.appliesTo !== 'transport_users' && r.pricingType !== 'distance_tiered' && !r.isOptional).reduce((t, r) => t + (Number(r.amount) || 0), 0); });
   readonly busTotal = computed(() => {
     this.tick();
@@ -722,8 +719,11 @@ export class FeePlanWizardComponent implements OnInit {
       billingCycle: this.cycle(),
       components,
       dueDay: Number(this.dueDay) || 10,
-      lateFeePenalty: Number(this.lateFee) || 0,
-      gracePeriodDays: Number(this.graceDays) || 0,
+      lateFeePenalty: Number(this.lateRule.lateFeePenalty) || 0,
+      lateFeeType: this.lateRule.lateFeeType,
+      lateFeeRepeat: this.lateRule.lateFeeRepeat,
+      lateFeeMax: Number(this.lateRule.lateFeeMax) || 0,
+      gracePeriodDays: Number(this.lateRule.gracePeriodDays) || 0,
       description: this.description || undefined,
       ifExists: this.ifExists,
       generate: 'auto',

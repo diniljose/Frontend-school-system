@@ -1,0 +1,123 @@
+<!-- 1. Hero: Maya's ID card opens into her school day, then the school office -->
+<app-hero-showcase [brand]="brand" [title]="title" [subtitle]="subtitle" [trialDays]="trialDays" [currency]="currency" />
+
+<!-- 2. From paper files to one school overview -->
+<section id="inside" class="archive" aria-label="From paper files to one school overview" tabindex="-1" #archiveSec>
+  <div class="pin">
+    <div class="stage" [class.ready]="archiveReady()" aria-hidden="true"><canvas #archiveCanvas></canvas></div>
+    <div class="words intro" #intro>
+      <p class="kicker">Before</p>
+      <h2>Shelves of files.<br /><strong>Hours of searching.</strong></h2>
+      <p>Registers, receipts and mark sheets in box files. Keep scrolling and watch them move into {{ brand }}.</p>
+    </div>
+    <div class="words outro" #outro>
+      <p class="kicker">After</p>
+      <h2>Every record,<br /><strong>one tap away.</strong></h2>
+      <p>Attendance, fees and results in one place, up to date the moment a teacher saves them. Try it with sample records.</p>
+      <div class="acts">
+        <button type="button" class="b-light" (click)="openTool(1)">Try attendance <app-icon name="arrow-right" [size]="16" /></button>
+        <button type="button" class="b-text" (click)="jump('tools')">All tools <app-icon name="chevron-down" [size]="16" /></button>
+      </div>
+    </div>
+    <div class="meter"><span #meter></span></div>
+  </div>
+</section>
+
+<!-- 3. Every tool around one core -->
+<section id="tools" class="tools-sec">
+  <div class="tools-copy" data-reveal>
+    <p class="kicker">School management</p>
+    <h2>One school.<br /><em>Connected.</em></h2>
+    <p>Open a tool and try it with a sample class. Mark attendance, publish a report or record a payment, then see what the family gets on their phone.</p>
+    <button type="button" class="b-light" (click)="jump('day')">See the family view <app-icon name="chevron-down" [size]="16" /></button>
+  </div>
+  <div class="system" data-reveal>
+    <div class="rings" aria-hidden="true"></div>
+    <div class="core"><img src="assets/landing/educore.svg" width="38" height="36" alt="" />{{ brand }}</div>
+    <div class="nodes">
+      @for (t of tools; track t.key; let i = $index) {
+        <button type="button" [style.left.%]="50 + 37.5 * sin(i)" [style.top.%]="50 - 37.5 * cos(i)" (click)="openTool(i)">
+          <span class="ic"><app-icon [name]="t.icon" [size]="26" /></span>{{ t.short }}
+        </button>
+      }
+    </div>
+  </div>
+</section>
+
+<!-- 4. The school day, as the family sees it -->
+<section id="day" class="day-sec">
+  <div class="day-intro" data-reveal>
+    <p class="kicker">For families</p>
+    <h2>From the first bell<br /><em>to the bus home.</em></h2>
+  </div>
+  <div class="timeline" #timeline>
+    <div class="moments">
+      @for (m of moments; track m.time; let i = $index) {
+        <div class="moment" #moment>
+          <p class="kicker">{{ m.time }}</p>
+          <h3>{{ m.title }}</h3>
+          <p>{{ m.text }}</p>
+        </div>
+      }
+    </div>
+    <div class="holder">
+      <div class="phone" #phone>
+        <div class="notch"></div>
+        <div class="screen">
+          <span class="date">Monday, 12 May</span>
+          <b class="clock">{{ moments[stage()].time }}</b>
+          @for (k of [stage()]; track k) {
+            <div class="note">
+              <span class="from">{{ brand }} · now</span>
+              <strong>{{ moments[k].head }}</strong>
+              {{ phoneText(k) }}
+              <button type="button" class="more" [attr.aria-expanded]="detailOpen()" (click)="detailOpen.set(!detailOpen())">
+                {{ detailOpen() ? 'Hide details' : 'View details' }} <app-icon [name]="detailOpen() ? 'chevron-down' : 'chevron-right'" [size]="14" />
+              </button>
+              @if (detailOpen()) { <div class="detail">{{ phoneDetail(k) }}</div> }
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- try-a-tool window -->
+<dialog class="demo" #demo (close)="active.set(-1)" (click)="backdropClose($event)" aria-labelledby="demo-title">
+  @if (active() >= 0) {
+    <button type="button" class="x" aria-label="Close" (click)="demo.close()"><app-icon name="x" [size]="20" /></button>
+    <div class="ui">
+      <div class="bar"><b>{{ brand }}</b><span>Class 9A · sample data</span></div>
+      <h3 id="demo-title">{{ card().title }}</h3>
+      <div class="summary">
+        <div><span>Students</span><b>4</b></div>
+        <div><span>Present</span><b>{{ presentCount() }}/4</b></div>
+        <div><span>Fees paid</span><b>{{ done()[4] ? '100%' : '95%' }}</b></div>
+      </div>
+      <div class="list">
+        @for (r of card().rows; track $index) {
+          <div class="row">
+            <span class="av" [attr.data-i]="$index % 3">{{ initials(r.a) }}</span>
+            <b>{{ r.a }}</b>
+            <span class="sub">{{ r.b }}</span>
+            @if (r.student !== undefined) {
+              <button type="button" class="tog" [attr.aria-pressed]="present()[r.student]" [attr.aria-label]="'Change ' + r.a" (click)="toggleStudent(r.student)">{{ r.c }}</button>
+            } @else {
+              <span class="tag" [class.warn]="r.warn">{{ r.c }}</span>
+            }
+          </div>
+        }
+      </div>
+      <div class="actions">
+        <button type="button" [disabled]="card().disabled" (click)="act()">{{ card().action }}</button>
+      </div>
+    </div>
+    <p class="explain">{{ tools[active()].explain }}</p>
+    <div class="pager">
+      <button type="button" aria-label="Previous tool" (click)="openTool(active() - 1)"><app-icon name="chevron-left" [size]="18" /></button>
+      <span>{{ active() + 1 }} / {{ tools.length }} · {{ tools[active()].short }}</span>
+      <button type="button" aria-label="Next tool" (click)="openTool(active() + 1)"><app-icon name="chevron-right" [size]="18" /></button>
+    </div>
+  }
+</dialog>

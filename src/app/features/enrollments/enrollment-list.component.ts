@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
+import { ViewingYearService } from '../../core/services/viewing-year.service';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Enrollment, Student, ClassModel, AcademicYear } from '../../core/models';
@@ -507,6 +508,7 @@ import { IconComponent } from '../../shared/components/icon.component';
   `]
 })
 export class EnrollmentListComponent implements OnInit {
+  private viewYear = inject(ViewingYearService);
   private api = inject(ApiService);
   private ctx = inject(ClassContextService);
   /** only remember the class once the page has applied the remembered one */
@@ -566,7 +568,7 @@ export class EnrollmentListComponent implements OnInit {
         const data = res.data?.data || res.data?.items || res.data || [];
         const years = Array.isArray(data) ? data : [];
         this.academicYears.set(years);
-        const current = years.find((y: any) => y.isCurrent);
+        const current = years.find((y: any) => y._id === this.viewYear.id()) || years.find((y: any) => y.isCurrent);
         if (current && !this.filterAcademicYear) {
           this.filterAcademicYear = current._id;
           this.loadEnrollments();
