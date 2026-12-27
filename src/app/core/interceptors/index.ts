@@ -41,21 +41,28 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         }
         return throwError(() => error);
       }
+      const shown = () => { try { (error as any).shownByApp = true; } catch { /* ignore */ } };
       if (error.status === 401 && !req.url.includes('/auth/')) {
         auth.logout();
-        toast.error('Session Expired', 'Please login again');
+        toast.error('Session Expired', 'Please login again'); shown();
       } else if (error.status === 403) {
-        toast.error('Access Denied', 'You do not have permission to perform this action');
+        // Loading something this person may not see is not their mistake: the page shows what it can, no pop-up.
+        // Only an action they tried (save, delete, …) gets a message.
+        if (req.method !== 'GET') {
+          const m = error.error?.message;
+          toast.error('Not allowed', typeof m === 'string' && m && !/insufficient permissions/i.test(m) ? m : 'Your role can’t do this. Ask your school office if you need it.');
+          shown();
+        }
       } else if (error.status === 0) {
-        toast.error('Connection Error', 'Unable to connect to the server');
+        toast.error('Connection Error', 'Unable to connect to the server'); shown();
       } else if (error.status >= 500) {
-        toast.error('Server Error', error.error?.message || 'Something went wrong');
+        toast.error('Server Error', error.error?.message || 'Something went wrong'); shown();
       } else if (error.status === 400 || error.status === 422) {
         const msg = error.error?.message;
         if (typeof msg === 'string') {
-          toast.error('Validation Error', msg);
+          toast.error('Please check', msg); shown();
         } else if (Array.isArray(msg)) {
-          toast.error('Validation Error', msg.join(', '));
+          toast.error('Please check', msg.join(', ')); shown();
         }
       }
       return throwError(() => error);

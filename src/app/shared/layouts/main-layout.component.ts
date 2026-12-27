@@ -562,7 +562,7 @@ export class MainLayoutComponent implements OnInit {
       .filter(g => g.items.length > 0);
   });
 
-  private allowed = (a: QuickAction) => !this.isPlatform() && this.auth.hasPermission(a.permission) && this.theme.isModuleVisible(a.route) && this.plan.routeAllowed(a.route);
+  private allowed = (a: QuickAction) => !this.isPlatform() && a.permission.split('|').some(x => this.auth.hasPermission(x)) && this.theme.isModuleVisible(a.route) && this.plan.routeAllowed(a.route);
   readonly createActions = computed(() => QUICK_ACTIONS.filter(a => a.creates && this.allowed(a)));
   readonly bottomActions = computed(() => {
     const chosen = this.brand().quickActions

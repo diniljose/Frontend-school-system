@@ -11,6 +11,7 @@ export interface QuickAction {
   icon: string;
   route: string;
   queryParams?: Record<string, string>;
+  /** one permission, or several separated by | (any of them) */
   permission: string;
   tone: 'brand' | 'accent' | 'success' | 'warning' | 'danger' | 'info' | 'violet';
   /** Shown in the "Create" menu */
@@ -19,13 +20,14 @@ export interface QuickAction {
 
 export const QUICK_ACTIONS: QuickAction[] = [
   { id: 'add-student', label: 'Add student', hint: 'New admission in one form', icon: 'user-plus', route: '/students/new', permission: 'student:create', tone: 'brand', creates: true },
-  { id: 'mark-attendance', label: 'Mark attendance', hint: 'Everyone present by default', icon: 'attendance', route: '/attendance', permission: 'attendance:create', tone: 'success' },
+  { id: 'mark-attendance', label: 'Mark attendance', hint: 'Everyone present by default', icon: 'attendance', route: '/attendance', permission: 'attendance:create|attendance:mark_own', tone: 'success' },
   { id: 'collect-fee', label: 'Collect fee', hint: 'Record a payment', icon: 'wallet', route: '/fees', permission: 'fee:view', tone: 'accent' },
   { id: 'enter-results', label: 'Enter marks', hint: 'Fast grid entry', icon: 'results', route: '/results/entry', permission: 'result:create', tone: 'violet' },
   { id: 'send-notice', label: 'Send notice', hint: 'Message parents & staff', icon: 'megaphone', route: '/notifications', permission: 'notification:create', tone: 'info', creates: true },
   { id: 'add-event', label: 'Add event', hint: 'Holiday, meeting, trip', icon: 'event', route: '/events', permission: 'event:create', tone: 'warning', creates: true },
   { id: 'add-teacher', label: 'Add teacher', hint: 'Invite a staff member', icon: 'teacher', route: '/teachers/new', permission: 'teacher:create', tone: 'brand', creates: true },
   { id: 'create-exam', label: 'Create exam', hint: 'Schedule & subjects', icon: 'exam', route: '/exams/new', permission: 'exam:create', tone: 'danger', creates: true },
+  { id: 'class-test', label: 'Set a class test', hint: 'For the classes you teach', icon: 'exam', route: '/exams/new', permission: 'exam:create_own', tone: 'danger', creates: true },
   { id: 'add-class', label: 'Add class', hint: 'Class with sections', icon: 'classes', route: '/classes/new', permission: 'class:create', tone: 'success', creates: true },
   { id: 'approve-students', label: 'Approve students', hint: 'Pending registrations', icon: 'user-check', route: '/pending-students', permission: 'student:approve', tone: 'warning' },
   { id: 'approve-teachers', label: 'Approve teachers', hint: 'Pending staff sign-ups', icon: 'user-check', route: '/pending-teachers', permission: 'teacher:approve', tone: 'warning' },

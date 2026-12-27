@@ -70,7 +70,7 @@ interface BulkAttendanceUndo {
             @for (s of availableSections(); track s) { <option [value]="s">{{ s }}</option> }
           </select>
         </div>
-        <button *appHasPermission="'attendance:create'" class="btn btn-primary save-button" [disabled]="!canSave()" (click)="saveAll()">
+        <button *ngIf="canMarkHere()" class="btn btn-primary save-button" [disabled]="!canSave()" (click)="saveAll()">
           @if (savingAll()) { <span class="spinner-sm"></span> }
           {{ reg()?.taken ? 'Save changes' : 'Save attendance' }}
         </button>
@@ -87,7 +87,7 @@ interface BulkAttendanceUndo {
                 <b>Attendance taken {{ R.takenAt | date:'h:mm a' }}@if (R.takenBy) { by {{ R.takenBy }} }</b>
                 <small>{{ R.counts?.['present'] || 0 }} present · {{ R.counts?.['absent'] || 0 }} absent@if (R.counts?.['late']) { · {{ R.counts?.['late'] }} late }@if (R.lastChangedAt) { · last changed {{ R.lastChangedAt | date:'h:mm a' }}@if (R.lastChangedBy) { by {{ R.lastChangedBy }} } }</small>
               </div>
-              @if (canTake && !editing()) { <button type="button" class="btn btn-outline btn-sm" (click)="startEditing()"><app-icon name="edit" [size]="15" /> Change attendance</button> }
+              @if (canMarkHere() && !editing()) { <button type="button" class="btn btn-outline btn-sm" (click)="startEditing()"><app-icon name="edit" [size]="15" /> Change attendance</button> }
               @if (editing()) { <button type="button" class="btn btn-ghost btn-sm" [disabled]="savingAll()" (click)="cancelEditing()">Cancel changes</button> }
             </div>
             @if (editing()) {
@@ -116,13 +116,19 @@ interface BulkAttendanceUndo {
             </div>
           }
         }
+        @if (!canMarkHere()) {
+          <div class="reg-note" role="note">
+            <app-icon name="info" [size]="16" />
+            <span>You can view this register. Only its class teacher or the principal can mark it.@if (myPlaces().length) { You mark {{ myPlaceText() }}. }</span>
+          </div>
+        }
         <fieldset class="lock" [disabled]="locked()">
         <div class="roster-heading">
           <div>
             <h2>Class register</h2>
             <p>Everyone starts as present. Mark only exceptions, or switch to individual status entry.</p>
           </div>
-          <button *appHasPermission="'attendance:create'" type="button" class="btn btn-outline" [disabled]="loading() || savingAll() || records().length === 0" (click)="markEveryonePresent()">
+          <button *ngIf="canMarkHere()" type="button" class="btn btn-outline" [disabled]="loading() || savingAll() || records().length === 0" (click)="markEveryonePresent()">
             Mark everyone present
           </button>
         </div>
@@ -136,7 +142,7 @@ interface BulkAttendanceUndo {
         </div>
 
         <div class="register-tools">
-          <div *appHasPermission="'attendance:create'" class="mode-switch" role="group" aria-label="Attendance marking mode">
+          <div *ngIf="canMarkHere()" class="mode-switch" role="group" aria-label="Attendance marking mode">
             <button type="button" [disabled]="savingAll()" [class.active]="markingMode() === 'absentees'" (click)="markingMode.set('absentees')">Quick: mark absentees</button>
             <button type="button" [disabled]="savingAll()" [class.active]="markingMode() === 'individual'" (click)="markingMode.set('individual')">Individual statuses</button>
           </div>
@@ -147,7 +153,7 @@ interface BulkAttendanceUndo {
           </label>
         </div>
 
-        <div *appHasPermission="'attendance:create'" class="selection-tools">
+        <div *ngIf="canMarkHere()" class="selection-tools">
           <div>
             <strong>Bulk select</strong>
             <span>Tap anywhere on a student row to select. Buttons still change attendance; selection stays while you search and change pages.</span>
@@ -161,7 +167,7 @@ interface BulkAttendanceUndo {
         </div>
 
         @if (selectedCount() > 0) {
-          <div *appHasPermission="'attendance:create'" class="bulk-action-bar" role="region" aria-label="Bulk attendance actions">
+          <div *ngIf="canMarkHere()" class="bulk-action-bar" role="region" aria-label="Bulk attendance actions">
             <div class="selection-count"><strong>{{ selectedCount() }}</strong><span>students selected</span></div>
             <div class="bulk-actions">
               <button type="button" class="btn btn-danger" [disabled]="savingAll()" (click)="applyBulkStatus('absent')">Mark selected absent</button>
@@ -204,7 +210,7 @@ interface BulkAttendanceUndo {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th *appHasPermission="'attendance:create'" class="select-col">
+                  <th *ngIf="canMarkHere()" class="select-col">
                     <input type="checkbox" aria-label="Select all matching students" [ngModel]="areAllFilteredSelected()" [indeterminate]="hasPartiallySelectedFiltered()" [ngModelOptions]="{standalone: true}" (ngModelChange)="selectFiltered($event)" />
                   </th>
                   <th class="roll-col">Roll</th><th>Student</th><th class="section-col">Section</th><th>Status / action</th><th class="note-col">Note</th>
@@ -216,14 +222,14 @@ interface BulkAttendanceUndo {
                     class="attendance-selectable-row"
                     [class.attendance-selected-row]="selectedStudentIds().has(record.studentId)"
                     (click)="toggleRowSelection($event, record.studentId)">
-                    <td *appHasPermission="'attendance:create'" class="select-col" data-label="Select">
+                    <td *ngIf="canMarkHere()" class="select-col" data-label="Select">
                       <input type="checkbox" [attr.aria-label]="'Select ' + record.studentName" [ngModel]="selectedStudentIds().has(record.studentId)" [ngModelOptions]="{standalone: true}" (click)="$event.stopPropagation()" (ngModelChange)="setStudentSelected(record.studentId, $event)" />
                     </td>
                     <td class="roll-col" data-label="Roll">{{ record.rollNumber || '—' }}</td>
                     <td data-label="Student Name"><strong>{{ record.studentName }}</strong></td>
                     <td class="section-col" data-label="Section"><span class="section-badge">{{ record.section || selectedSection || '—' }}</span></td>
                     <td data-label="Status">
-                      @if (auth.hasPermission('attendance:create')) {
+                      @if (canMarkHere()) {
                       @if (markingMode() === 'absentees') {
                         <div class="status-actions">
                           <button type="button" class="status-btn" [disabled]="savingAll()" [class.present]="record.status === 'present'" [class.absent]="record.status === 'absent'" (click)="setStatus(record, record.status === 'absent' ? 'present' : 'absent')">
@@ -247,7 +253,7 @@ interface BulkAttendanceUndo {
                       }
                     </td>
                     <td class="note-col" data-label="Note">
-                      @if (auth.hasPermission('attendance:create')) {
+                      @if (canMarkHere()) {
                       <details class="note-details">
                         <summary>{{ record.note ? 'Edit note' : 'Add note' }}</summary>
                         <input type="text" class="form-input note-input" [disabled]="savingAll()" [ngModel]="record.note" [ngModelOptions]="{standalone: true}" (ngModelChange)="setNote(record, $event)" placeholder="Optional note" />
@@ -440,6 +446,15 @@ export class AttendanceComponent implements OnInit {
   confirmOpen = signal(false);
   changeReason = '';
   readonly canTake = inject(AuthService).hasPermission('attendance:create');
+  /** principal/admin mark any register; a class teacher marks only their own section (or class without sections) */
+  private readonly markOwnOnly = !this.canTake && inject(AuthService).hasPermission('attendance:mark_own');
+  myPlaces = signal<{ classId: string; className: string; section: string }[]>([]);
+  canMarkHere(): boolean {
+    if (this.canTake) return true;
+    if (!this.markOwnOnly || !this.selectedClass) return false;
+    return this.myPlaces().some(p => p.classId === this.selectedClass && p.section === (this.selectedSection || ''));
+  }
+  myPlaceText(): string { return this.myPlaces().map(p => `${p.className}${p.section ? ' ' + p.section : ''}`).join(', '); }
   /** a taken register is read-only until someone presses "Change attendance" */
   locked = computed(() => !!this.reg()?.taken && !this.editing());
   isLate = computed(() => { const r = this.reg(); return !!r?.taken && !!r.lateAfter && Date.now() > new Date(r.lateAfter).getTime(); });
@@ -506,6 +521,21 @@ export class AttendanceComponent implements OnInit {
         if (c && this.classes().some(x => x._id === c.classId)) {
           this.selectedClass = c.classId;
           this.onClassChange(c.section);
+        }
+        // a class teacher starts on their own register
+        if (this.markOwnOnly) {
+          this.api.get<any>('/attendance/my-classes').subscribe({
+            next: (r) => {
+              const places = (r?.data ?? r)?.places || [];
+              this.myPlaces.set(places);
+              if (places.length && !places.some((p: any) => p.classId === this.selectedClass && p.section === (this.selectedSection || ''))
+                && this.classes().some(x => x._id === places[0].classId)) {
+                this.selectedClass = places[0].classId;
+                this.onClassChange(places[0].section);
+              }
+            },
+            error: () => this.myPlaces.set([]),
+          });
         }
       },
       error: () => this.toast.error('Could not load classes. Refresh the page and try again.'),
@@ -657,7 +687,7 @@ export class AttendanceComponent implements OnInit {
   }
 
   toggleRowSelection(event: MouseEvent, studentId: string): void {
-    if (!this.auth.hasPermission('attendance:create')) return;
+    if (!this.canMarkHere()) return;
     const target = event.target as Element | null;
     if (
       !target ||

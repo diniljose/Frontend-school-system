@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { AuthService } from '../../core/services/auth.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { Exam } from '../../core/models';
 
@@ -17,7 +18,11 @@ import { IconComponent } from '../../shared/components/icon.component';
   template: `
     <div class="page-header">
       <div><h1>{{ 'nav.exams' | translate }}</h1><p>Schedule and manage examinations</p></div>
-      <button *appHasPermission="'exam:create'" class="btn btn-primary" routerLink="/exams/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Create Exam</button>
+      @if (canCreateAll()) {
+        <button class="btn btn-primary" routerLink="/exams/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Create Exam</button>
+      } @else if (canCreateOwn()) {
+        <button class="btn btn-primary" routerLink="/exams/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Set a class test</button>
+      }
     </div>
 
     <!-- Filters and Tabs -->
@@ -82,9 +87,15 @@ import { IconComponent } from '../../shared/components/icon.component';
               </div>
               <div class="meta-item">
                 <span class="meta-icon"><app-icon name="school" [size]="18" /></span>
-                <span>{{ getClassNames(exam) }}</span>
+                <span>{{ exam.scope === 'teacher' ? placeText(exam) : getClassNames(exam) }}</span>
               </div>
-              @if (exam.sections?.length) {
+              @if (exam.scope === 'teacher') {
+                <div class="meta-item">
+                  <span class="meta-icon"><app-icon name="user" [size]="18" /></span>
+                  <span>Class test by {{ isMine(exam) ? 'you' : (exam.createdByName || 'a teacher') }}</span>
+                </div>
+              }
+              @if (exam.sections?.length && exam.scope !== 'teacher') {
                 <div class="meta-item">
                   <span class="meta-icon"><app-icon name="attendance" [size]="18" /></span>
                   <span>Sections: {{ exam.sections.join(', ') }}</span>
@@ -127,12 +138,16 @@ import { IconComponent } from '../../shared/components/icon.component';
             }
 
             <div class="exam-actions">
-              <a [routerLink]="['/exams', exam._id]" class="btn btn-ghost btn-sm"><app-icon name="edit" [size]="16" /> Edit</a>
-              <a [routerLink]="['/exams', exam._id, 'schedule']" class="btn btn-ghost btn-sm"><app-icon name="calendar" [size]="16" /> Schedule</a>
+              @if (canEdit(exam)) {
+                <a [routerLink]="['/exams', exam._id]" class="btn btn-ghost btn-sm"><app-icon name="edit" [size]="16" /> Edit</a>
+                <a [routerLink]="['/exams', exam._id, 'schedule']" class="btn btn-ghost btn-sm"><app-icon name="calendar" [size]="16" /> Schedule</a>
+              }
               @if (isCompleted(exam)) {
                 <a *appHasPermission="'result:create'" [routerLink]="['/results/entry']" [queryParams]="{examId: exam._id}" class="btn btn-primary btn-sm"><app-icon name="exam" [size]="16" /> Enter Marks</a>
               }
-              <button *appHasPermission="'exam:delete'" class="btn btn-ghost btn-sm text-danger" (click)="delete(exam._id)"><app-icon name="trash" [size]="16" /> Delete</button>
+              @if (canDelete(exam)) {
+                <button class="btn btn-ghost btn-sm text-danger" (click)="delete(exam._id)"><app-icon name="trash" [size]="16" /> Delete</button>
+              }
             </div>
           </div>
         } @empty { 
@@ -140,7 +155,9 @@ import { IconComponent } from '../../shared/components/icon.component';
             <span class="empty-icon"><app-icon name="exam" [size]="34" /></span>
             <h3>No exams found</h3>
             <p>{{ activeTab() === 'all' ? 'Create your first exam to get started.' : 'No exams in this category.' }}</p>
-            <button *appHasPermission="'exam:create'" class="btn btn-primary" routerLink="/exams/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Create Exam</button>
+            @if (canCreateAll() || canCreateOwn()) {
+              <button class="btn btn-primary" routerLink="/exams/new"><app-icon name="plus" [size]="16" [stroke]="2.25" /> {{ canCreateAll() ? 'Create Exam' : 'Set a class test' }}</button>
+            }
           </div>
         }
       </div>
@@ -270,7 +287,24 @@ export class ExamListComponent implements OnInit {
   private ctx = inject(ClassContextService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
-  
+  private auth = inject(AuthService);
+
+  /** leaders create any exam; teachers set class tests for what they teach and may change only their own */
+  canCreateAll = () => this.auth.hasPermission('exam:create');
+  canCreateOwn = () => this.auth.hasPermission('exam:create_own');
+  isMine(exam: any) { const me = (this.auth.user() as any)?._id || (this.auth.user() as any)?.id; return !!me && exam.scope === 'teacher' && String(exam.createdBy?._id || exam.createdBy || '') === String(me); }
+  canEdit(exam: any) { return this.auth.hasPermission('exam:update') || (this.canCreateOwn() && this.isMine(exam)); }
+  canDelete(exam: any) { return this.auth.hasPermission('exam:delete') || (this.canCreateOwn() && this.isMine(exam)); }
+  /** "Class 2 A, Class 3 B" from a class test's papers */
+  placeText(exam: any) {
+    const seen = new Set<string>(); const out: string[] = [];
+    for (const p of exam.schedule || []) {
+      const t = `${p.className || this.classes().find((c: any) => c._id === String(p.class?._id || p.class))?.name || ''}${p.section ? ' ' + p.section : ''}`.trim();
+      if (t && !seen.has(t)) { seen.add(t); out.push(t); }
+    }
+    return out.join(', ') || this.getClassNames(exam);
+  }
+
   loading = signal(true);
   exams = signal<any[]>([]);
   classes = signal<any[]>([]);
@@ -481,7 +515,7 @@ export class ExamListComponent implements OnInit {
         this.toast.success('Exam deleted'); 
         this.load(); 
       },
-      error: () => this.toast.error('Failed to delete exam')
+      error: (e) => { if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Failed to delete exam'); }
     });
   }
 

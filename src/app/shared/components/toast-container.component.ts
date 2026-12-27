@@ -1,21 +1,22 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ToastService } from '../../core/services/toast.service';
+import { IconComponent } from './icon.component';
 
 @Component({
   selector: 'app-toast-container',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent],
   template: `
     <div class="toast-container">
       @for (toast of toastService.toasts(); track toast.id) {
         <div class="toast" [class]="'toast-' + toast.type" (click)="toastService.dismiss(toast.id)">
           <span class="toast-icon">
             @switch (toast.type) {
-              @case ('success') { ✅ }
-              @case ('error') { ❌ }
-              @case ('warning') { ⚠️ }
-              @case ('info') { ℹ️ }
+              @case ('success') { <app-icon name="check-circle" [size]="18" /> }
+              @case ('error') { <app-icon name="alert" [size]="18" /> }
+              @case ('warning') { <app-icon name="alert" [size]="18" /> }
+              @case ('info') { <app-icon name="info" [size]="18" /> }
             }
           </span>
           <div class="toast-body">
@@ -25,7 +26,7 @@ import { ToastService } from '../../core/services/toast.service';
           @if (toast.action) {
             <button class="toast-action" (click)="$event.stopPropagation(); toastService.dismiss(toast.id); toast.action.run()">{{ toast.action.label }}</button>
           }
-          <button class="toast-close" (click)="toastService.dismiss(toast.id)">✕</button>
+          <button class="toast-close" (click)="toastService.dismiss(toast.id)" aria-label="Close"><app-icon name="x" [size]="14" /></button>
         </div>
       }
     </div>

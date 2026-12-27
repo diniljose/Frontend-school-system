@@ -1814,13 +1814,11 @@ export class DashboardComponent implements OnInit {
     // wait for the school's plan so we only ask for the parts it has
     // staff see the bento dashboard (HomeTodayComponent loads its own data); students and parents keep theirs
     if (!['student', 'parent'].includes(this.userRole())) { this.loading.set(false); return; }
+    // students and parents only ask for their own things (school-wide lists are for staff)
     this.plan.ensureLoaded().subscribe(() => {
-      this.loadReferenceData();
-      this.loadStats();
+      this.loading.set(false);
       this.loadRoleSpecificData();
-      if (this.plan.has('events')) this.loadEvents();
-      this.loadActivities();
-      if (this.plan.has('exams')) this.loadUpcomingExams();
+      if (this.plan.has('events') && this.auth.hasPermission('event:view')) this.loadEvents();
     });
   }
 
@@ -1887,7 +1885,7 @@ export class DashboardComponent implements OnInit {
     
     // Already an object with name
     if (typeof ref === 'object') {
-      return ref.name || ref.firstName ? `${ref.firstName || ''} ${ref.lastName || ''}`.trim() : '-';
+      return ref.name || (ref.firstName ? `${ref.firstName || ''} ${ref.lastName || ''}`.trim() : '-');
     }
     
     // String ID - lookup from reference data
@@ -2004,17 +2002,46 @@ export class DashboardComponent implements OnInit {
   }
 
   private loadStudentData(): void {
-    if (this.plan.has('timetable')) this.api.get('/timetable/my-schedule').subscribe({
-      next: (res: any) => this.todaySchedule.set(res.data || []),
-      error: () => this.todaySchedule.set([])
-    });
-    
     this.api.get('/dashboard/student').subscribe({
       next: (res: any) => {
         this.studentData.set(res.data);
         this.assignments.set(res.data?.assignments || []);
+        this.loadMyClass();
       },
-      error: () => this.studentData.set(null)
+      error: () => { this.studentData.set(null); this.loadMyClass(); }
+    });
+  }
+
+  /** Today's periods and the exams still to come, from the student's own class. */
+  private loadMyClass(): void {
+    this.api.get<any>('/my-class').subscribe({
+      next: (res: any) => {
+        const d = res?.data ?? res;
+        const now = new Date();
+        const day = now.toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
+        const mins = now.getHours() * 60 + now.getMinutes();
+        const toMin = (t: string) => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+        const today = (d?.timetable?.schedule || [])
+          .filter((p: any) => String(p.day).toLowerCase() === day && !p.isBreak)
+          .sort((a: any, b: any) => toMin(a.startTime) - toMin(b.startTime))
+          .map((p: any) => ({
+            time: `${p.startTime}–${p.endTime}`, subject: { name: p.subject?.name || p.periodName || 'Period' }, teacher: p.teacher?.name ? { name: p.teacher.name } : null,
+            current: mins >= toMin(p.startTime) && mins < toMin(p.endTime), completed: mins >= toMin(p.endTime),
+          }));
+        this.todaySchedule.set(today);
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const coming = (d?.exams || []).filter((e: any) => new Date(e.endDate || e.startDate) >= startOfToday);
+        this.upcomingExamsList.set(coming.slice(0, 5).map((e: any) => {
+          const start = new Date(e.startDate);
+          return {
+            _id: e._id, name: e.name, examType: (e.examType || 'exam').replace(/_/g, ' '),
+            startDay: String(start.getDate()), startMonth: start.toLocaleString('default', { month: 'short' }),
+            subjectCount: e.papers?.length || 0, daysLeft: Math.max(0, Math.ceil((start.getTime() - Date.now()) / 86400000)),
+          };
+        }));
+        this.studentData.set({ ...(this.studentData() || {}), upcomingExams: coming.length });
+      },
+      error: () => this.todaySchedule.set([]),
     });
   }
 

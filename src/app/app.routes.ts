@@ -8,6 +8,10 @@ import { AuthService } from './core/services/auth.service';
 /** The software owner has no school dashboard: send them to the platform overview. */
 const schoolOnly = () => (inject(AuthService).userRole() === UserRole.PLATFORM_ADMIN ? inject(Router).parseUrl('/platform') : true);
 const platformOnly = roleGuard(UserRole.PLATFORM_ADMIN);
+/** Students and parents get their own simple pages (only their own class and family) at the same addresses. */
+const familyOnly = () => inject(AuthService).isFamily();
+/** A parent opening a child's staff profile goes to their own My children page instead. Staff are not affected. */
+const familyToChildren = () => (inject(AuthService).isFamily() ? inject(Router).parseUrl('/students') : true);
 
 export const routes: Routes = [
   // ── public: home page, school sign-up, tuition marketplace ──
@@ -61,11 +65,13 @@ export const routes: Routes = [
       { path: 'classes', loadComponent: () => import('./features/classes/class-list.component').then(m => m.ClassListComponent), canActivate: [permissionGuard('class:view')] },
       { path: 'classes/new', loadComponent: () => import('./features/classes/class-form.component').then(m => m.ClassFormComponent), canActivate: [permissionGuard('class:create')] },
       { path: 'classes/:id', loadComponent: () => import('./features/classes/class-form.component').then(m => m.ClassFormComponent), canActivate: [permissionGuard('class:view'), permissionGuard('class:update')] },
+      { path: 'subjects', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-subjects.component').then(m => m.MySubjectsComponent), canActivate: [permissionGuard('subject:view')] },
       { path: 'subjects', loadComponent: () => import('./features/subjects/subject-list.component').then(m => m.SubjectListComponent), canActivate: [permissionGuard('subject:view')] },
+      { path: 'students', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-children.component').then(m => m.MyChildrenComponent), canActivate: [permissionGuard('student:view')] },
       { path: 'students', loadComponent: () => import('./features/students/student-list.component').then(m => m.StudentListComponent), canActivate: [permissionGuard('student:view')] },
       { path: 'students/new', loadComponent: () => import('./features/students/student-form.component').then(m => m.StudentFormComponent), canActivate: [permissionGuard('student:create')] },
-      { path: 'students/:id', loadComponent: () => import('./features/students/student-detail.component').then(m => m.StudentDetailComponent), canActivate: [permissionGuard('student:view')] },
-      { path: 'students/:id/analytics', loadComponent: () => import('./features/insights/student-insights-page.component').then(m => m.StudentInsightsPageComponent), canActivate: [permissionGuard('student:view')] },
+      { path: 'students/:id', loadComponent: () => import('./features/students/student-detail.component').then(m => m.StudentDetailComponent), canActivate: [familyToChildren, permissionGuard('student:view')] },
+      { path: 'students/:id/analytics', loadComponent: () => import('./features/insights/student-insights-page.component').then(m => m.StudentInsightsPageComponent), canActivate: [familyToChildren, permissionGuard('student:view')] },
       { path: 'students/:id/edit', loadComponent: () => import('./features/students/student-form.component').then(m => m.StudentFormComponent), canActivate: [permissionGuard('student:view'), permissionGuard('student:update')] },
       { path: 'staff', loadComponent: () => import('./features/staff/staff-list.component').then(m => m.StaffListComponent), canActivate: [permissionGuard('user:view')] },
       { path: 'teachers', loadComponent: () => import('./features/teachers/teacher-list.component').then(m => m.TeacherListComponent), canActivate: [permissionGuard('teacher:view')] },
@@ -75,16 +81,22 @@ export const routes: Routes = [
       { path: 'teachers/:id/assignments', loadComponent: () => import('./features/teachers/teacher-assignments.component').then(m => m.TeacherAssignmentsComponent), canActivate: [permissionGuard('class-assignment:view')] },
       { path: 'teachers/:id', loadComponent: () => import('./features/teachers/teacher-form.component').then(m => m.TeacherFormComponent), canActivate: [permissionGuard('teacher:view'), permissionGuard('teacher:update')] },
       { path: 'parents', loadComponent: () => import('./features/parents/parent-list.component').then(m => m.ParentListComponent), canActivate: [permissionGuard('parent:view')] },
+      { path: 'attendance', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-attendance.component').then(m => m.MyAttendanceComponent), canActivate: [permissionGuard('attendance:view')] },
       { path: 'attendance', loadComponent: () => import('./features/attendance/attendance.component').then(m => m.AttendanceComponent), canActivate: [permissionGuard('attendance:view')] },
       { path: 'attendance/report', loadComponent: () => import('./features/attendance/attendance-report.component').then(m => m.AttendanceReportComponent), canActivate: [permissionGuard('attendance:view')] },
       { path: 'exams', loadComponent: () => import('./features/exams/exam-list.component').then(m => m.ExamListComponent), canActivate: [permissionGuard('exam:view')] },
-      { path: 'exams/new', loadComponent: () => import('./features/exams/exam-form.component').then(m => m.ExamFormComponent), canActivate: [permissionGuard('exam:create')] },
-      { path: 'exams/:id', loadComponent: () => import('./features/exams/exam-form.component').then(m => m.ExamFormComponent), canActivate: [permissionGuard('exam:view'), permissionGuard('exam:update')] },
-      { path: 'exams/:id/schedule', loadComponent: () => import('./features/exams/exam-form.component').then(m => m.ExamFormComponent), canActivate: [permissionGuard('exam:view'), permissionGuard('exam:update')] },
+      { path: 'exams/new', loadComponent: () => import('./features/exams/exam-form.component').then(m => m.ExamFormComponent), canActivate: [permissionGuard('exam:create', 'exam:create_own')] },
+      { path: 'exams/:id', loadComponent: () => import('./features/exams/exam-form.component').then(m => m.ExamFormComponent), canActivate: [permissionGuard('exam:view'), permissionGuard('exam:update', 'exam:create_own')] },
+      { path: 'exams/:id/schedule', loadComponent: () => import('./features/exams/exam-form.component').then(m => m.ExamFormComponent), canActivate: [permissionGuard('exam:view'), permissionGuard('exam:update', 'exam:create_own')] },
+      { path: 'progress', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-progress.component').then(m => m.MyProgressComponent), canActivate: [permissionGuard('result:view')] },
+      { path: 'revision', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-revision.component').then(m => m.MyRevisionComponent), canActivate: [permissionGuard('result:view')] },
+      { path: 'achievements', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-achievements.component').then(m => m.MyAchievementsComponent), canActivate: [permissionGuard('achievement:view')] },
+      { path: 'results', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-results.component').then(m => m.MyResultsComponent), canActivate: [permissionGuard('result:view')] },
       { path: 'results', loadComponent: () => import('./features/results/result-list.component').then(m => m.ResultListComponent), canActivate: [permissionGuard('result:view')] },
       { path: 'results/entry', loadComponent: () => import('./features/results/result-entry.component').then(m => m.ResultEntryComponent), canActivate: [permissionGuard('result:create')] },
       { path: 'results/report-card/:studentId', loadComponent: () => import('./features/results/report-card.component').then(m => m.ReportCardComponent), canActivate: [permissionGuard('result:view')] },
       { path: 'results/analytics', loadComponent: () => import('./features/results/result-analytics.component').then(m => m.ResultAnalyticsComponent), canActivate: [permissionGuard('result:view')] },
+      { path: 'fees', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-fees.component').then(m => m.MyFeesComponent), canActivate: [permissionGuard('fee:view')] },
       { path: 'fees', loadComponent: () => import('./features/fees/fees-hub.component').then(m => m.FeesHubComponent), canActivate: [permissionGuard('fee:view')] },
       { path: 'fees/structures', redirectTo: '/fees?tab=plans', pathMatch: 'full' },
       { path: 'fees/adjustments', redirectTo: '/fees?tab=discounts', pathMatch: 'full' },
@@ -97,8 +109,10 @@ export const routes: Routes = [
       { path: 'enrollments', loadComponent: () => import('./features/enrollments/enrollment-list.component').then(m => m.EnrollmentListComponent), canActivate: [permissionGuard('enrollment:view')] },
       { path: 'promotions', loadComponent: () => import('./features/promotions/promotion-list.component').then(m => m.PromotionListComponent), canActivate: [permissionGuard('promotion:view')] },
       { path: 'transfers', loadComponent: () => import('./features/transfers/transfer-list.component').then(m => m.TransferListComponent), canActivate: [permissionGuard('transfer:view')] },
+      { path: 'timetable', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-timetable.component').then(m => m.MyTimetableComponent), canActivate: [permissionGuard('timetable:view')] },
       { path: 'timetable', loadComponent: () => import('./features/timetable/timetable.component').then(m => m.TimetableComponent), canActivate: [permissionGuard('timetable:view')] },
       { path: 'notifications', loadComponent: () => import('./features/notifications/notification-list.component').then(m => m.NotificationListComponent), canActivate: [permissionGuard('notification:view')] },
+      { path: 'events', canMatch: [familyOnly], loadComponent: () => import('./features/my/my-events.component').then(m => m.MyEventsComponent), canActivate: [permissionGuard('event:view')] },
       { path: 'events', loadComponent: () => import('./features/events/event-list.component').then(m => m.EventListComponent), canActivate: [permissionGuard('event:view')] },
       { path: 'reports', loadComponent: () => import('./features/reports/reports.component').then(m => m.ReportsComponent), canActivate: [permissionGuard('report:view')] },
       { path: 'activity-logs', loadComponent: () => import('./features/activity-logs/activity-logs.component').then(m => m.ActivityLogsComponent), canActivate: [permissionGuard('activity-log:view')] },

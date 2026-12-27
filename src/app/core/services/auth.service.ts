@@ -35,6 +35,24 @@ export class AuthService {
 
   constructor() {
     this.loadFromStorage();
+    // the saved sign-in keeps the permissions of the day they logged in; fetch today's so role changes apply at once
+    if (this.currentUser()) setTimeout(() => this.syncPermissions(), 0);
+  }
+
+  /** Quietly refresh role and permissions from the server (keeps everything else saved at login). */
+  private syncPermissions(): void {
+    if (!localStorage.getItem('accessToken')) return;
+    this.api.get<any>('auth/profile').subscribe({
+      next: (res) => {
+        const fresh = res?.data ?? res;
+        const cur = this.currentUser();
+        if (!fresh || !cur || !Array.isArray(fresh.permissions)) return;
+        const next = { ...cur, permissions: fresh.permissions, role: fresh.role ?? cur.role };
+        this.currentUser.set(next as any);
+        localStorage.setItem('user', JSON.stringify(next));
+      },
+      error: () => { /* signed out or offline: keep what is saved */ },
+    });
   }
 
   /**
@@ -53,6 +71,9 @@ export class AuthService {
     return permissions.includes(permission);
   }
 
+  /** A student or a parent (they only ever see their own family's things). */
+  isFamily(): boolean { const r = this.userRole(); return r === 'student' || r === 'parent'; }
+
   /**
    * Check if user can view a menu item based on its permission config
    */
@@ -63,6 +84,16 @@ export class AuthService {
       return this.isAuthenticated() && this.hasPermission('*');
     }
     
+    // 'family:<permission>' = only for students and parents (their own pages), and only with that permission
+    // 'staff:<permission>' = everyone with that permission except students and parents
+    if (permission.startsWith('staff:')) {
+      return !this.isFamily() && this.hasPermission(permission.slice('staff:'.length));
+    }
+
+    if (permission.startsWith('family:')) {
+      return this.isFamily() && this.hasPermission(permission.slice('family:'.length));
+    }
+
     // 'admin' = platform admin only
     if (permission === 'admin') {
       return this.userRole() === UserRole.PLATFORM_ADMIN;

@@ -1,3 +1,5 @@
+import { AuthService } from '../../core/services/auth.service';
+import { firstValueFrom } from 'rxjs';
 import { CurrencyService } from '../../core/services/currency.service';
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -31,10 +33,10 @@ interface ReportConfig {
 
     <!-- Quick Stats -->
     <div class="quick-stats">
-      <div class="stat-item"><span class="stat-num">{{ stats().students }}</span><span class="stat-lbl">Students</span></div>
-      <div class="stat-item"><span class="stat-num">{{ stats().teachers }}</span><span class="stat-lbl">Teachers</span></div>
-      <div class="stat-item"><span class="stat-num">{{ stats().classes }}</span><span class="stat-lbl">Classes</span></div>
-      <div class="stat-item"><span class="stat-num">{{ stats().attendance }}%</span><span class="stat-lbl">Avg Attendance</span></div>
+      @if (stats().students !== null) { <div class="stat-item"><span class="stat-num">{{ stats().students }}</span><span class="stat-lbl">Students</span></div> }
+      @if (stats().teachers !== null) { <div class="stat-item"><span class="stat-num">{{ stats().teachers }}</span><span class="stat-lbl">Teachers</span></div> }
+      @if (stats().classes !== null) { <div class="stat-item"><span class="stat-num">{{ stats().classes }}</span><span class="stat-lbl">Classes</span></div> }
+      @if (stats().attendance !== null) { <div class="stat-item"><span class="stat-num">{{ stats().attendance }}%</span><span class="stat-lbl">Attendance, last 30 days</span></div> }
     </div>
 
     <div class="report-grid">
@@ -305,7 +307,8 @@ export class ReportsComponent implements OnInit {
   generating = signal('');
   classes = signal<any[]>([]);
   exams = signal<any[]>([]);
-  stats = signal({ students: 0, teachers: 0, classes: 0, attendance: 0 });
+  stats = signal<{ students: number | null; teachers: number | null; classes: number | null; attendance: number | null }>({ students: null, teachers: null, classes: null, attendance: null });
+  private auth = inject(AuthService);
   recentReports = signal<any[]>([]);
   
   expandedReport = '';
@@ -378,6 +381,7 @@ export class ReportsComponent implements OnInit {
   }
 
   loadExams(): void {
+    if (!this.auth.hasPermission('exam:view')) return;
     this.api.get<any>('/exams', { limit: 100 }).subscribe({
       next: (res) => {
         const data = res.data?.data || res.data || [];
@@ -386,21 +390,29 @@ export class ReportsComponent implements OnInit {
     });
   }
 
+  /** Real numbers only, and only the ones this person may see (null = not shown). */
   loadStats(): void {
-    // Load stats from multiple endpoints
+    const total = (r: any) => { const d = r?.data ?? r; return Number(d?.total ?? d?.pagination?.total ?? (Array.isArray(d?.data) ? d.data.length : Array.isArray(d) ? d.length : 0)) || 0; };
+    const can = (p: string) => this.auth.hasPermission(p);
+    const ask = (ok: boolean, url: string, q: any) => ok ? firstValueFrom(this.api.get<any>(url, q)).then(total).catch(() => null) : Promise.resolve(null);
+    const att = can('attendance:view') && can('dashboard:view')
+      ? firstValueFrom(this.api.get<any>('/dashboard/today', { only: 'attendanceTrend', attendanceDays: 30 })).then((r: any) => {
+          const pts: any[] = (r?.data ?? r)?.trends?.attendance || [];
+          const marked = pts.filter(p => p.registers > 0 || p.students > 0);
+          if (!marked.length) return null;
+          const present = marked.reduce((n, p) => n + (p.present || 0) + (p.late || 0), 0);
+          const all = marked.reduce((n, p) => n + (p.present || 0) + (p.late || 0) + (p.absent || 0) + (p.leave || 0), 0);
+          return all ? Math.round((present / all) * 100) : null;
+        }).catch(() => null)
+      : Promise.resolve(null);
     Promise.all([
-      this.api.get<any>('/students', { limit: 1 }).toPromise().catch(() => ({ data: { total: 0 } })),
-      this.api.get<any>('/teachers', { limit: 1 }).toPromise().catch(() => ({ data: { total: 0 } })),
-      this.api.get<any>('/classes', { limit: 1 }).toPromise().catch(() => ({ data: { total: 0 } })),
-    ]).then(([students, teachers, classes]) => {
-      this.stats.set({
-        students: students?.data?.total || students?.data?.length || 0,
-        teachers: teachers?.data?.total || teachers?.data?.length || 0,
-        classes: classes?.data?.total || classes?.data?.length || 0,
-        attendance: 85 // Placeholder, would need actual calculation
-      });
-    });
+      ask(can('student:view'), '/students', { limit: 1 }),
+      ask(can('teacher:view'), '/teachers', { limit: 1 }),
+      ask(true, '/classes', { limit: 1 }),
+      att,
+    ]).then(([students, teachers, classes, attendance]) => this.stats.set({ students, teachers, classes, attendance } as any));
   }
+
 
   loadRecentReports(): void {
     // Load from localStorage

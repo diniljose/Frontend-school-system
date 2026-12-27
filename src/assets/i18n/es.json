@@ -34,7 +34,14 @@
     "enrollments": "Inscripciones",
     "pending_teachers": "Profesores Pendientes",
     "branding": "Estudio de marca",
-    "all_staff": "Todo el personal"
+    "all_staff": "Todo el personal",
+    "group": {
+      "growth": "Crecer"
+    },
+    "progress": "Progreso",
+    "revision": "Plan de repaso",
+    "achievements": "Logros",
+    "exams_results": "Exámenes y resultados"
   },
   "auth": {
     "login": "Iniciar Sesión",

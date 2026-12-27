@@ -43,10 +43,15 @@
       "operations": "Operations",
       "reports": "Reports",
       "admin": "Administration",
-      "platform": "Platform"
+      "platform": "Platform",
+      "growth": "Growing"
     },
     "branding": "Branding Studio",
-    "all_staff": "All staff"
+    "all_staff": "All staff",
+    "progress": "Progress",
+    "revision": "Revision plan",
+    "achievements": "Achievements",
+    "exams_results": "Exams & results"
   },
   "auth": {
     "login": "Sign In",

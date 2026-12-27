@@ -6,6 +6,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { ToastService } from '../../core/services/toast.service';
+import { AuthService } from '../../core/services/auth.service';
 
 import { IconComponent } from '../../shared/components/icon.component';
 interface ExamScheduleSubject {
@@ -52,6 +53,8 @@ interface ExamForEntry {
   endDate: string;
   status: string;
   resultsPublished: boolean;
+  scope?: string;
+  createdBy?: string | null;
   classSchedules: ClassSchedule[];
   totalSubjectsToEnter: number;
 }
@@ -164,6 +167,40 @@ interface StudentMark {
             <span>Results Entered: {{ studentsData()!.resultsEntered }}</span>
           </div>
         </div>
+
+        <!-- Publish: students and parents see marks only after this -->
+        @if (!loadingStudents() && studentsData()!.resultsEntered > 0) {
+          <div class="publish" [class.done]="publishState() === 'all'">
+            <span class="pi"><app-icon [name]="publishState() === 'all' ? 'check-circle' : 'info'" [size]="18" /></span>
+            <div class="pt">
+              @if (publishState() === 'all') {
+                <b>Published</b>
+                <span>Students and parents can see these marks.</span>
+              } @else if (publishState() === 'some') {
+                <b>{{ unpublishedCount() }} {{ unpublishedCount() === 1 ? 'result is' : 'results are' }} not published yet</b>
+                <span>Marks saved after the last publish stay hidden from students and parents until you publish again.</span>
+              } @else {
+                <b>Not published yet</b>
+                <span>Students and parents cannot see these marks until they are published.</span>
+              }
+            </div>
+            @if (canPublish()) {
+              <div class="pa">
+                @if (publishState() !== 'all') {
+                  <button type="button" class="btn btn-primary btn-sm" [disabled]="publishing() || getModifiedCount() > 0" (click)="publish(true)"
+                    [attr.title]="getModifiedCount() > 0 ? 'Save your changes first' : null">
+                    {{ publishing() ? 'Publishing…' : 'Publish for ' + className() }}
+                  </button>
+                }
+                @if (publishState() !== 'none') {
+                  <button type="button" class="btn btn-ghost btn-sm" [disabled]="publishing()" (click)="publish(false)">Unpublish</button>
+                }
+              </div>
+            } @else {
+              <span class="muted small">The school office publishes results.</span>
+            }
+          </div>
+        }
 
         @if (loadingStudents()) {
           <div class="loading-skeleton">
@@ -334,7 +371,7 @@ interface StudentMark {
                 @if (saving()) {
                   <span class="spinner"></span> Saving...
                 } @else {
-                  💾 Save Marks
+                  <app-icon name="check" [size]="16" /> Save Marks
                 }
               </button>
             </div>
@@ -488,11 +525,56 @@ interface StudentMark {
       animation: spin 0.75s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .publish { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 12px 14px; border-radius: var(--radius-md);
+      border: 1px solid color-mix(in srgb, var(--warning-base) 35%, var(--border)); background: color-mix(in srgb, var(--warning-base) 7%, var(--bg-surface)); }
+    .publish .pi { color: var(--warning-base); display: grid; }
+    .publish.done { border-color: color-mix(in srgb, var(--success-base) 35%, var(--border)); background: color-mix(in srgb, var(--success-base) 7%, var(--bg-surface)); }
+    .publish.done .pi { color: var(--success-base); }
+    .publish .pt { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+    .publish .pt span { color: var(--text-secondary); }
+    .publish .pa { display: flex; gap: 8px; }
+    .publish .small { font-size: 12.5px; }
   `]
 })
 export class ResultEntryComponent implements OnInit {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+  private auth = inject(AuthService);
+  publishing = signal(false);
+
+  /** whether this person may publish this exam's marks (school office, or the teacher who set this class test) */
+  canPublish(): boolean {
+    if (this.auth.hasPermission('result:publish')) return true;
+    const ex = this.selectedExam(); const u: any = this.auth.user();
+    const me = u?._id || u?.id;
+    return !!ex && ex.scope === 'teacher' && !!me && String(ex.createdBy || '') === String(me) && this.auth.hasPermission('exam:create_own');
+  }
+  private entered() { return (this.studentsData()?.students || []).filter(s => !!s.resultId); }
+  unpublishedCount() { return this.entered().filter(s => !s.isPublished).length; }
+  publishState(): 'all' | 'some' | 'none' {
+    const e = this.entered(); const pub = e.filter(s => s.isPublished).length;
+    return !e.length || pub === 0 ? 'none' : pub === e.length ? 'all' : 'some';
+  }
+  className() {
+    const cs = this.selectedExam()?.classSchedules.find(c => c.classId === this.selectedClassId);
+    const sections = new Set((this.selectedExam()?.classSchedules || []).filter(c => c.classId === this.selectedClassId).map(c => c.section));
+    return `${cs?.className || 'this class'}${sections.size > 1 ? ' (all sections)' : ''}`;
+  }
+  publish(on: boolean): void {
+    const ex = this.selectedExam(); if (!ex || !this.selectedClassId) return;
+    if (!on && !confirm('Hide these marks from students and parents again?')) return;
+    this.publishing.set(true);
+    this.api.post<any>(`/results/${on ? 'publish' : 'unpublish'}/${ex._id}/${this.selectedClassId}`, {}).subscribe({
+      next: () => {
+        this.publishing.set(false);
+        this.toast.success(on ? 'Results published. Students and parents can see them now.' : 'Results unpublished');
+        this.exams.set(this.exams().map(e => e._id === ex._id ? { ...e, resultsPublished: on ? true : e.resultsPublished } : e));
+        this.loadStudents();
+        if (!on) this.loadExams();
+      },
+      error: (e) => { this.publishing.set(false); if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not change publishing'); },
+    });
+  }
 
   academicYears = signal<any[]>([]);
   exams = signal<ExamForEntry[]>([]);

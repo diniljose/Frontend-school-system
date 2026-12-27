@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -11,6 +11,9 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 import { IconComponent } from '../../shared/components/icon.component';
 import { AuthService } from '../../core/services/auth.service';
 import { makePassword, passwordOk } from '../../shared/utils/passwords';
+import { clearDraft, hasTyped, loadDraft, saveDraft } from '../../shared/utils/form-draft';
+
+const DRAFT = 'student.new';
 @Component({
   selector: 'app-student-form',
   standalone: true,
@@ -23,6 +26,14 @@ import { makePassword, passwordOk } from '../../shared/utils/passwords';
       </div>
       <a routerLink="/students" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
     </div>
+
+    @if (restored()) {
+      <div class="restored" role="status">
+        <app-icon name="info" [size]="16" />
+        <span>We kept what you typed before.@if (withLogin) { Type the starting password again. }</span>
+        <button type="button" class="link" (click)="startOver()">Start over</button>
+      </div>
+    }
 
     <form (ngSubmit)="onSubmit()" class="form-card card">
       <h3 class="section-title" style="margin-top:0;border-top:none;padding-top:0">Personal Information</h3>
@@ -37,7 +48,7 @@ import { makePassword, passwordOk } from '../../shared/utils/passwords';
         </div>
         <div class="form-group">
           <label>Email</label>
-          <input type="email" class="form-input" [(ngModel)]="student.email" name="email" />
+          <input type="email" class="form-input" [ngModel]="student.email" (ngModelChange)="onEmail($event)" name="email" />
         </div>
       </div>
 
@@ -136,15 +147,16 @@ import { makePassword, passwordOk } from '../../shared/utils/passwords';
       @if (!isEdit()) {
         <h3 class="section-title">App login</h3>
         <label class="tog">
-          <input type="checkbox" [(ngModel)]="withLogin" name="withLogin" />
+          <input type="checkbox" [(ngModel)]="withLogin" name="withLogin" (ngModelChange)="onLoginToggle()" />
           <span><b>Let {{ student.firstName || 'this student' }} sign in to the app</b><small>They see their own attendance, timetable, results and fees. You can also do this later from their profile.</small></span>
         </label>
         @if (withLogin) {
           <div class="grid grid-2 login-grid">
             <div class="form-group">
               <label for="loginEmail">Email to sign in with *</label>
-              <input id="loginEmail" type="email" class="form-input" [(ngModel)]="loginEmail" name="loginEmail" [placeholder]="student.email || 'name@example.com'" autocomplete="off" />
-              @if (!loginEmail && !student.email) { <small class="hint">Type an email here or in Personal Information above.</small> }
+              <input id="loginEmail" type="email" class="form-input" [ngModel]="loginEmail" (ngModelChange)="loginEmail = $event; loginEmailEdited = true" name="loginEmail" placeholder="name@example.com" autocomplete="off" />
+              @if (!loginEmail) { <small class="hint">Type an email here or in Personal Information above.</small> }
+              @else if (!loginEmailEdited && loginEmail === student.email) { <small class="hint">Same as the student’s email above. Change it if they sign in with another one.</small> }
             </div>
             <div class="form-group">
               <label for="loginPw">Starting password *</label>
@@ -162,12 +174,12 @@ import { makePassword, passwordOk } from '../../shared/utils/passwords';
 
       <div class="transport-hint">
         <app-icon name="bus" [size]="16" />
-        <span>School bus enrollment and pickup details are managed from the Transport module.</span>
+        <span>@if (isEdit()) { Bus route and pickup stop are set in Transport. } @else { Save the student first, then give them a bus route in Transport. What you typed here is kept if you look now. }</span>
         <a *appHasPermission="'transport:view'" routerLink="/transport">Open Transport</a>
       </div>
 
       <div class="form-actions">
-        <a routerLink="/students" class="btn btn-secondary">Cancel</a>
+        <a routerLink="/students" class="btn btn-secondary" (click)="discardDraft()">Cancel</a>
         <button *appHasPermission="isEdit() ? 'student:update' : 'student:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
           @if (saving()) { <span class="spinner"></span> }
           {{ isEdit() ? 'Update Student' : 'Create Student' }}
@@ -199,7 +211,7 @@ import { makePassword, passwordOk } from '../../shared/utils/passwords';
     .section-title { font-size: var(--text-lg); font-weight: 600; margin-top: var(--space-6); margin-bottom: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
     .form-actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border); }
     .enrollment-hint { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: #dbeafe; border-radius: var(--radius-md); font-size: var(--text-sm); color: #1e40af; margin-top: var(--space-2); }
-    .transport-hint { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-secondary); font-size: var(--text-sm); }
+    .transport-hint { margin-top: var(--space-5); display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-secondary); font-size: var(--text-sm); }
     .transport-hint a { margin-left: auto; color: var(--primary); font-weight: 600; white-space: nowrap; }
     .hint-icon { font-size: 16px; }
     .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; display: inline-block; }
@@ -208,6 +220,8 @@ import { makePassword, passwordOk } from '../../shared/utils/passwords';
     .tog input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--brand); }
     .tog b { display: block; font-size: 14px; } .tog small { color: var(--text-muted); font-size: 13px; }
     .login-grid { margin-top: var(--space-3); }
+    .restored { display: flex; align-items: center; gap: 10px; max-width: 900px; margin-bottom: 12px; padding: 10px 14px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--primary) 8%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--primary) 25%, var(--border)); font-size: 14px; }
+    .restored .link { margin-left: auto; background: none; border: 0; color: var(--primary); font-weight: 600; cursor: pointer; padding: 0; }
     .pwrow { display: flex; gap: 6px; } .pwrow .form-input { flex: 1; min-width: 0; }
     .hint { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12.5px; } .hint.warn { color: var(--warning-base); }
     .modal-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--text-primary) 45%, transparent); display: grid; place-items: center; z-index: 1000; padding: 16px; }
@@ -218,7 +232,7 @@ import { makePassword, passwordOk } from '../../shared/utils/passwords';
     dt { color: var(--text-muted); } dd { margin: 0; overflow-wrap: anywhere; } code { font-family: inherit; font-weight: 700; } .pw { letter-spacing: .04em; font-size: 16px; }
   `]
 })
-export class StudentFormComponent implements OnInit {
+export class StudentFormComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -236,7 +250,46 @@ export class StudentFormComponent implements OnInit {
   selectedSection = '';
   withLogin = false;
   loginEmail = '';
+  loginEmailEdited = false;
   loginPassword = '';
+  restored = signal(false);
+  private saved = false;
+
+  /** The sign-in email follows the student's email until someone types a different one. */
+  onEmail(v: string): void {
+    this.student.email = v;
+    if (!this.loginEmailEdited) this.loginEmail = v || '';
+  }
+  onLoginToggle(): void {
+    if (this.withLogin && (!this.loginEmail || !this.loginEmailEdited)) { this.loginEmail = this.student.email || ''; this.loginEmailEdited = false; }
+  }
+
+  /** Leaving before saving (for example to look at Transport) keeps what was typed, but never the password. */
+  /** also when the tab reloads or closes */
+  @HostListener('window:pagehide') onPageHide(): void { this.ngOnDestroy(); }
+  ngOnDestroy(): void {
+    if (this.isEdit() || this.saved) return;
+    const s = this.student;
+    if (hasTyped([s.firstName, s.lastName, s.email, s.phone, s.dateOfBirth, s.guardianName, s.guardianPhone, s.admissionNumber, s.rollNumber, s.address])) {
+      saveDraft(DRAFT, { student: s, cls: this.selectedClass, section: this.selectedSection, year: this.selectedAcademicYear,
+        withLogin: this.withLogin, loginEmail: this.loginEmail, loginEmailEdited: this.loginEmailEdited });
+    } else clearDraft(DRAFT);
+  }
+  discardDraft(): void { this.saved = true; clearDraft(DRAFT); }
+  startOver(): void {
+    clearDraft(DRAFT); this.student = {}; this.selectedClass = ''; this.selectedSection = ''; this.availableSections.set([]);
+    this.withLogin = false; this.loginEmail = ''; this.loginEmailEdited = false; this.loginPassword = '';
+    const cur = this.academicYears().find((y: any) => y.isCurrent); this.selectedAcademicYear = cur?._id || '';
+    this.restored.set(false);
+  }
+  private restoreDraft(): void {
+    const d = loadDraft<any>(DRAFT);
+    if (!d?.student) return;
+    this.student = { ...d.student };
+    this.selectedClass = d.cls || ''; this.selectedSection = d.section || ''; this.selectedAcademicYear = d.year || '';
+    this.withLogin = !!d.withLogin; this.loginEmail = d.loginEmail || ''; this.loginEmailEdited = !!d.loginEmailEdited;
+    this.restored.set(true);
+  }
   showPw = signal(false);
   copied = signal(false);
   handover = signal<{ name: string; email: string; password: string } | null>(null);
@@ -285,6 +338,8 @@ export class StudentFormComponent implements OnInit {
         },
         error: () => this.toast.error('Failed to load student'),
       });
+    } else {
+      this.restoreDraft();
     }
   }
 
@@ -293,6 +348,7 @@ export class StudentFormComponent implements OnInit {
       next: (res) => {
         const data = res.data?.data || res.data?.items || res.data || [];
         this.classes.set(Array.isArray(data) ? data : []);
+        if (this.restored() && this.selectedClass) { const keep = this.selectedSection; this.onClassChange(); if (keep && this.availableSections().includes(keep)) this.selectedSection = keep; }
       }
     });
   }
@@ -374,6 +430,7 @@ export class StudentFormComponent implements OnInit {
     obs.subscribe({
       next: () => {
         this.saving.set(false);
+        if (!this.isEdit()) { this.saved = true; clearDraft(DRAFT); }
         if (!this.isEdit() && this.withLogin) {
           this.copied.set(false);
           this.handover.set({ name: this.student.firstName || 'The student', email: signInEmail.toLowerCase(), password: this.loginPassword });

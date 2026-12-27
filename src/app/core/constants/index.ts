@@ -64,6 +64,24 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 
   // ═══════════════════════════════════════════════════════════════
+  // GROWING - students and families only (progress, revision, achievements)
+  // ═══════════════════════════════════════════════════════════════
+  {
+    id: 'growth',
+    label: 'Growing',
+    icon: '',
+    translationKey: 'nav.group.growth',
+    accent: '#0d9488',
+    gradient: 'linear-gradient(135deg, #0d9488, #14b8a6)',
+    defaultExpanded: true,
+    items: [
+      { label: 'Progress', icon: 'trending-up', route: '/progress', translationKey: 'nav.progress', permission: 'family:result:view', accent: '#0d9488' },
+      { label: 'Revision plan', icon: 'calendar', route: '/revision', translationKey: 'nav.revision', permission: 'family:result:view', accent: '#0f766e' },
+      { label: 'Achievements', icon: 'award', route: '/achievements', translationKey: 'nav.achievements', permission: 'family:achievement:view', accent: '#14b8a6' },
+    ]
+  },
+
+  // ═══════════════════════════════════════════════════════════════
   // ACADEMIC MANAGEMENT
   // ═══════════════════════════════════════════════════════════════
   {
@@ -79,7 +97,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Subjects', icon: 'book-open', route: '/subjects', translationKey: 'nav.subjects', permission: 'subject:view', accent: '#34d399' },
       { label: 'Timetable', icon: 'clock', route: '/timetable', translationKey: 'nav.timetable', permission: 'timetable:view', accent: '#6ee7b7' },
       { label: 'Exams', icon: 'file-text', route: '/exams', translationKey: 'nav.exams', permission: 'exam:view', accent: '#047857' },
-      { label: 'Results', icon: 'bar-chart-2', route: '/results', translationKey: 'nav.results', permission: 'result:view', accent: '#065f46' },
+      { label: 'Results', icon: 'bar-chart-2', route: '/results', translationKey: 'nav.results', permission: 'staff:result:view', accent: '#065f46' },
+      { label: 'Exams & results', icon: 'bar-chart-2', route: '/results', translationKey: 'nav.exams_results', permission: 'family:result:view', accent: '#065f46' },
     ]
   },
 

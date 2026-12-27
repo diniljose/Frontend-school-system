@@ -1,4 +1,11 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { forkJoin, of, switchMap } from 'rxjs';
+import { SidePanelComponent } from '../../shared/components/side-panel.component';
+import { SchoolStructureService } from '../../core/services/school-structure.service';
+import { ViewingYearService } from '../../core/services/viewing-year.service';
+import { AuthService } from '../../core/services/auth.service';
+import { SubjectTeachingEditorComponent, TeacherOption, TeachingRows, rowKey } from './subject-teaching-editor.component';
 import { CommonModule, TitleCasePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
@@ -15,14 +22,14 @@ import {
 
 // Subject types matching backend enum
 const SUBJECT_TYPES = [
-  { value: 'core', label: 'Core Subject', description: 'Mandatory core curriculum subjects', icon: '📚' },
-  { value: 'elective', label: 'Elective', description: 'Optional subjects students can choose', icon: '🎯' },
-  { value: 'language', label: 'Language', description: 'Language learning subjects', icon: '🌐' },
-  { value: 'practical', label: 'Practical', description: 'Hands-on practical subjects', icon: '🔬' },
-  { value: 'theory', label: 'Theory', description: 'Theoretical subjects', icon: '📖' },
-  { value: 'lab', label: 'Laboratory', description: 'Lab-based subjects', icon: '🧪' },
-  { value: 'activity', label: 'Activity', description: 'Extra-curricular activities', icon: '🎨' },
-  { value: 'sports', label: 'Sports', description: 'Physical education & sports', icon: '⚽' },
+  { value: 'core', label: 'Core Subject', description: 'Mandatory core curriculum subjects', icon: 'book' },
+  { value: 'elective', label: 'Elective', description: 'Optional subjects students can choose', icon: 'target' },
+  { value: 'language', label: 'Language', description: 'Language learning subjects', icon: 'globe' },
+  { value: 'practical', label: 'Practical', description: 'Hands-on practical subjects', icon: 'zap' },
+  { value: 'theory', label: 'Theory', description: 'Theoretical subjects', icon: 'file' },
+  { value: 'lab', label: 'Laboratory', description: 'Lab-based subjects', icon: 'sparkles' },
+  { value: 'activity', label: 'Activity', description: 'Extra-curricular activities', icon: 'palette' },
+  { value: 'sports', label: 'Sports', description: 'Physical education & sports', icon: 'award' },
 ];
 
 const ASSESSMENT_CATEGORIES: { value: AssessmentComponent['category']; label: string }[] = [
@@ -53,7 +60,7 @@ interface SubjectForm {
 @Component({
   selector: 'app-subject-list',
   standalone: true,
-  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective, SidePanelComponent, SubjectTeachingEditorComponent],
   template: `
     <div class="page-container">
       <!-- Page Header -->
@@ -62,33 +69,28 @@ interface SubjectForm {
           <div class="header-icon"><app-icon name="book" [size]="22" /></div>
           <div>
             <h1>{{ 'nav.subjects' | translate }}</h1>
-            <p class="header-subtitle">Manage and organize curriculum subjects for your school</p>
+            <p class="header-subtitle">What each class studies, and who teaches it@if (year()) { · {{ year() }} }</p>
           </div>
         </div>
         <button *appHasPermission="'subject:create'" class="btn btn-primary btn-with-icon" (click)="openForm()">
-          <span class="btn-icon">+</span>
-          <span>Add Subject</span>
+          <app-icon name="plus" [size]="16" [stroke]="2.25" />
+          <span>Add subject</span>
         </button>
       </div>
 
-      <!-- Stats Row -->
-      <div class="stats-row">
-        <div class="mini-stat">
-          <span class="mini-stat-value">{{ subjects().length }}</span>
-          <span class="mini-stat-label">Total Subjects</span>
-        </div>
-        <div class="mini-stat">
-          <span class="mini-stat-value">{{ getTypeCount('core') }}</span>
-          <span class="mini-stat-label">Core Subjects</span>
-        </div>
-        <div class="mini-stat">
-          <span class="mini-stat-value">{{ getTypeCount('elective') }}</span>
-          <span class="mini-stat-label">Electives</span>
-        </div>
-        <div class="mini-stat">
-          <span class="mini-stat-value">{{ getTypeCount('language') }}</span>
-          <span class="mini-stat-label">Languages</span>
-        </div>
+      <!-- Summary: what needs attention first -->
+      <div class="sum">
+        <button type="button" class="sum-i" [class.on]="view() === 'all'" (click)="view.set('all')"><b>{{ activeCount() }}</b><small>Subjects taught</small></button>
+        <button type="button" class="sum-i" [class.on]="view() === 'gaps'" [class.warn]="gapSections() > 0" (click)="view.set('gaps')"><b>{{ gapSections() }}</b><small>{{ gapSections() === 1 ? 'Class section needs a teacher' : 'Class sections need a teacher' }}</small></button>
+        <button type="button" class="sum-i" [class.on]="view() === 'unused'" (click)="view.set('unused')"><b>{{ unusedCount() }}</b><small>Not in any class yet</small></button>
+        @if (offCount()) { <button type="button" class="sum-i" [class.on]="view() === 'off'" (click)="view.set('off')"><b>{{ offCount() }}</b><small>Switched off</small></button> }
+      </div>
+      <div class="tools">
+        <label class="search"><app-icon name="search" [size]="16" /><input type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" placeholder="Search subject, code or teacher" aria-label="Search subjects" /></label>
+        <select class="form-select" [ngModel]="classFilter()" (ngModelChange)="classFilter.set($event)" aria-label="Filter by class">
+          <option value="">All classes</option>
+          @for (c of structureClasses(); track c._id) { <option [value]="c._id">{{ c.name }}</option> }
+        </select>
       </div>
 
       <!-- Form Modal -->
@@ -96,8 +98,8 @@ interface SubjectForm {
         <div class="modal-overlay" (click)="cancelForm()">
           <div class="modal-content animate-scale-in" (click)="$event.stopPropagation()">
             <div class="modal-header">
-              <h2>{{ editId() ? '✏️ Edit Subject' : '➕ New Subject' }}</h2>
-              <button class="btn btn-ghost btn-icon modal-close" (click)="cancelForm()">✕</button>
+              <h2>{{ editId() ? 'Edit subject' : 'New subject' }}</h2>
+              <button type="button" class="btn btn-ghost btn-icon modal-close" (click)="cancelForm()" aria-label="Close"><app-icon name="x" [size]="18" /></button>
             </div>
             <form (ngSubmit)="onSubmit()" class="modal-body">
               <div class="form-grid">
@@ -146,12 +148,12 @@ interface SubjectForm {
                       [class.selected]="form.type === type.value"
                       (click)="form.type = type.value"
                     >
-                      <span class="type-icon">{{ type.icon }}</span>
+                      <span class="type-icon"><app-icon [name]="type.icon" [size]="18" /></span>
                       <div class="type-content">
                         <span class="type-label">{{ type.label }}</span>
                         <span class="type-description">{{ type.description }}</span>
                       </div>
-                      <span class="type-check" *ngIf="form.type === type.value">✓</span>
+                      <span class="type-check" *ngIf="form.type === type.value"><app-icon name="check" [size]="14" /></span>
                     </div>
                   }
                 </div>
@@ -186,6 +188,13 @@ interface SubjectForm {
                     }
                   </div>
                 }
+
+                <div class="teach-step">
+                  <label class="form-label">Who teaches it</label>
+                  <p class="form-hint">A different teacher can take it in each class, or in each section.</p>
+                  <app-subject-teaching-editor [classIds]="form.classes" [rows]="formRows()" (rowsChange)="formRows.set($event)"
+                    [teachers]="teachers()" [subjectId]="editId() || ''" [subjectName]="form.name" />
+                </div>
 
                 <div class="assessment-components">
                   <div class="assessment-subheading">
@@ -348,59 +357,91 @@ interface SubjectForm {
         </div>
       }
 
-      <!-- Subjects Grid -->
-      <div class="subjects-container">
-        @if (loading()) {
-          <div class="subjects-grid">
-            @for (i of [1,2,3,4,5,6]; track i) {
-              <div class="subject-card skeleton-card">
-                <div class="skeleton skeleton-icon"></div>
-                <div class="skeleton skeleton-text"></div>
-                <div class="skeleton skeleton-text-sm"></div>
-              </div>
-            }
-          </div>
-        } @else if (subjects().length === 0) {
-          <div class="empty-state">
-            <div class="empty-icon"><app-icon name="book" [size]="34" /></div>
-            <h3>No Subjects Found</h3>
-            <p>Get started by adding your first subject to the curriculum</p>
-            <button *appHasPermission="'subject:create'" class="btn btn-primary" (click)="openForm()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add First Subject</button>
-          </div>
+      <!-- Subjects -->
+      @if (loading()) {
+        <div class="list">@for (i of [1,2,3,4]; track i) { <div class="sk-row"></div> }</div>
+      } @else if (!subjects().length) {
+        <div class="empty-state">
+          <div class="empty-icon"><app-icon name="book" [size]="34" /></div>
+          <h3>No subjects yet</h3>
+          <p>Add the subjects your school teaches, choose the classes, and pick the teachers.</p>
+          <button *appHasPermission="'subject:create'" class="btn btn-primary" (click)="openForm()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add first subject</button>
+        </div>
+      } @else if (!shown().length) {
+        <div class="empty-state small"><h3>Nothing matches</h3><p>Try another search or filter.</p><button class="btn btn-secondary btn-sm" (click)="clearFilters()">Show all subjects</button></div>
+      } @else {
+        <div class="list" role="list">
+          <div class="lh" aria-hidden="true"><span>Subject</span><span>Classes</span><span>Teachers</span><span>Teacher in every section?</span></div>
+          @for (s of shown(); track s._id) {
+            <button type="button" class="li" role="listitem" [class.off]="!s.isActive" [class.cur]="cur()?._id === s._id" (click)="open(s)">
+              <span class="nm">
+                <span class="ti" [attr.data-type]="s.type"><app-icon [name]="getTypeIcon(s.type)" [size]="16" /></span>
+                <span><b>{{ s.name }}</b><small>{{ s.code }} · {{ getTypeLabel(s.type) }}@if (!s.isActive) { · Switched off }</small></span>
+              </span>
+              <span class="cl">
+                @for (c of s.classes.slice(0, 4); track c._id) { <i>{{ c.name }}</i> }
+                @if (s.classes.length > 4) { <i class="more">+{{ s.classes.length - 4 }}</i> }
+                @if (!s.classes.length) { <em>Not in any class</em> }
+              </span>
+              <span class="tc">
+                @if (s.teachers.length) { {{ teacherNames(s) }} } @else if (s.classes.length) { <em>No teacher yet</em> } @else { <span class="muted">—</span> }
+              </span>
+              <span class="cv">
+                @if (s.sectionCount) {
+                  <span class="bar" [attr.aria-label]="s.withTeacher + ' of ' + s.sectionCount + ' class sections have a teacher'"><span [style.width.%]="100 * s.withTeacher / s.sectionCount" [class.full]="s.withTeacher === s.sectionCount"></span></span>
+                  <small [class.warn]="s.withTeacher < s.sectionCount">@if (s.withTeacher === s.sectionCount) { All {{ s.sectionCount }} {{ s.sectionCount === 1 ? 'section' : 'sections' }} } @else { {{ s.sectionCount - s.withTeacher }} of {{ s.sectionCount }} sections without a teacher }</small>
+                } @else { <small class="muted">—</small> }
+              </span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <app-side-panel [open]="!!cur()" (closed)="close()" width="560px" [title]="cur()?.name || ''" [subtitle]="cur() ? (cur()!.code + ' · ' + getTypeLabel(cur()!.type)) : ''">
+      @if (cur(); as S) {
+        @if (!S.isActive) { <p class="off-note"><app-icon name="info" [size]="15" /> Switched off. It stays on old mark sheets and timetables, but can’t be used for anything new.</p> }
+        <div class="facts">
+          <span><b>{{ S.classes.length }}</b><small>{{ S.classes.length === 1 ? 'Class' : 'Classes' }}</small></span>
+          <span><b>{{ S.withTeacher }}/{{ S.sectionCount }}</b><small>Sections with a teacher</small></span>
+          <span><b>{{ S.teachers.length }}</b><small>{{ S.teachers.length === 1 ? 'Teacher' : 'Teachers' }}</small></span>
+          @if (S.maxMarks) { <span><b>{{ S.passingMarks || 0 }}/{{ S.maxMarks }}</b><small>Pass mark</small></span> }
+        </div>
+        <h4 class="ph">Who teaches it@if (year()) { <small>{{ year() }}</small> }</h4>
+        @if (S.classes.length) {
+          <app-subject-teaching-editor [classIds]="panelClassIds()" [rows]="panelRows()" (rowsChange)="panelRows.set($event)"
+            [teachers]="teachers()" [subjectId]="S._id" [subjectName]="S.name" [readonly]="!canEdit" />
         } @else {
-          <div class="subjects-grid">
-            @for (subject of subjects(); track subject._id; let i = $index) {
-              <div class="subject-card animate-in" [style.animation-delay]="(i * 0.05) + 's'">
-                <div class="subject-header">
-                  <div class="subject-type-badge" [attr.data-type]="subject.type || 'core'">
-                    {{ getTypeIcon(subject.type || 'core') }}
-                  </div>
-                  <div class="subject-actions">
-                    <button *appHasPermission="'subject:update'" class="btn btn-ghost btn-sm btn-icon" (click)="edit(subject)" title="Edit">✏️</button>
-                    <button *appHasPermission="'subject:delete'" class="btn btn-ghost btn-sm btn-icon" (click)="delete(subject._id)" title="Delete">🗑️</button>
-                  </div>
-                </div>
-                <div class="subject-body">
-                  <h3 class="subject-name">{{ subject.name }}</h3>
-                  <div class="subject-meta">
-                    <span class="subject-code">{{ subject.code }}</span>
-                    <span class="subject-type-label">{{ getTypeLabel(subject.type || 'core') }}</span>
-                  </div>
-                </div>
-                <div class="subject-footer">
-                  <div class="subject-stats">
-                    <span class="stat-item" title="Subject Type">
-                      <span class="stat-icon"><app-icon name="layers" [size]="22" /></span>
-                      <span>{{ (subject.type || 'core') | titlecase }}</span>
-                    </span>
-                  </div>
-                </div>
-              </div>
-            }
+          <p class="muted small">Not taught in any class yet.@if (canEdit) { Use Edit to choose the classes. }</p>
+        }
+        @if (canEdit && addable().length) {
+          <div class="addcls">
+            <select class="form-select" [ngModel]="addClassId" (ngModelChange)="addClassId = $event" aria-label="Add a class">
+              <option value="">Add another class…</option>
+              @for (c of addable(); track c._id) { <option [value]="c._id">{{ c.name }}</option> }
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" [disabled]="!addClassId" (click)="addPanelClass()"><app-icon name="plus" [size]="15" /> Add</button>
           </div>
         }
+        @if (usage(); as u) {
+          @if (u.timetables || u.exams || u.results) {
+            <p class="usage"><app-icon name="layers" [size]="14" /> Used in @for (x of usageParts(u); track x; let last = $last) { {{ x }}{{ last ? '' : ', ' }} }</p>
+          }
+        }
+      }
+      <div panel-foot>
+        @if (cur(); as S) {
+          @if (canEdit && panelDirty()) {
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="savingPanel()" (click)="savePanel()">@if (savingPanel()) { <span class="spinner"></span> } Save teachers</button>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="resetPanel()">Undo changes</button>
+          } @else {
+            <button *appHasPermission="'subject:update'" type="button" class="btn btn-secondary btn-sm" (click)="edit(S)"><app-icon name="edit" [size]="15" /> Edit subject</button>
+            <button *appHasPermission="'subject:update'" type="button" class="btn btn-ghost btn-sm" (click)="toggleActive(S)">{{ S.isActive ? 'Switch off' : 'Switch on' }}</button>
+            <button *appHasPermission="'subject:delete'" type="button" class="btn btn-ghost btn-sm danger" (click)="delete(S._id)"><app-icon name="trash" [size]="15" /> Delete</button>
+          }
+        }
       </div>
-    </div>
+    </app-side-panel>
   `,
   styles: [`
     .page-container {
@@ -1000,6 +1041,52 @@ interface SubjectForm {
         font-size: var(--text-xl);
       }
     }
+
+    /* ── summary, tools, list ── */
+    .sum { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .sum-i { flex: 1 1 170px; text-align: left; padding: 14px 16px; border-radius: var(--radius-lg); border: 1px solid var(--border); background: var(--bg-surface); cursor: pointer; color: inherit; font: inherit; }
+    .sum-i b { display: block; font-size: 24px; letter-spacing: -0.01em; } .sum-i small { color: var(--text-secondary); font-size: 13px; }
+    .sum-i.warn b { color: var(--warning-base); }
+    .sum-i.on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+    .sum-i:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .tools { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tools .form-select { width: auto; min-width: 170px; }
+    .search { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); color: var(--text-muted); }
+    .search input { flex: 1; border: 0; background: none; padding: 10px 0; font: inherit; color: var(--text-primary); outline: none; }
+    .search:focus-within { border-color: var(--primary); }
+    .list { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-surface); overflow: hidden; }
+    .lh, .li { display: grid; grid-template-columns: minmax(200px, 1.3fr) minmax(160px, 1.2fr) minmax(150px, 1fr) 170px; gap: 14px; align-items: center; padding: 12px 16px; }
+    .lh { background: var(--bg-secondary); font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .li { width: 100%; border: 0; border-top: 1px solid var(--border); background: none; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+    .li:hover, .li.cur { background: color-mix(in srgb, var(--primary) 5%, var(--bg-surface)); }
+    .li:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+    .li.off { opacity: .6; }
+    .nm { display: flex; align-items: center; gap: 10px; min-width: 0; } .nm b { display: block; font-size: 14.5px; } .nm small { color: var(--text-muted); font-size: 12.5px; }
+    .ti { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 9px; background: color-mix(in srgb, var(--primary) 10%, var(--bg-surface)); color: var(--primary); }
+    .cl { display: flex; flex-wrap: wrap; gap: 4px; } .cl i { font-style: normal; font-size: 12.5px; padding: 2px 8px; border-radius: 999px; background: var(--bg-secondary); white-space: nowrap; }
+    .cl i.more { color: var(--text-muted); } .cl em, .tc em { font-style: normal; font-size: 13px; color: var(--warning-base); font-weight: 600; }
+    .tc { font-size: 13.5px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .cv small { display: block; font-size: 12.5px; color: var(--text-secondary); margin-top: 4px; } .cv small.warn { color: var(--warning-base); font-weight: 600; }
+    .bar { display: block; height: 6px; border-radius: 99px; background: var(--bg-secondary); overflow: hidden; }
+    .bar span { display: block; height: 100%; border-radius: 99px; background: var(--warning-base); } .bar span.full { background: var(--success-base); }
+    .muted { color: var(--text-muted); } .small { font-size: 13px; }
+    .sk-row { height: 58px; border-top: 1px solid var(--border); background: linear-gradient(90deg, var(--bg-secondary), var(--bg-surface), var(--bg-secondary)); background-size: 200% 100%; animation: skl 1.2s linear infinite; }
+    @keyframes skl { to { background-position: -200% 0; } }
+    .empty-state.small { padding: 32px; }
+    .teach-step { margin: 16px 0; }
+    /* ── side panel ── */
+    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-bottom: 16px; }
+    .facts span { padding: 10px 12px; border-radius: 12px; background: var(--bg-secondary); } .facts b { display: block; font-size: 18px; } .facts small { color: var(--text-muted); font-size: 12px; }
+    .ph { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; font-size: 15px; } .ph small { color: var(--text-muted); font-weight: 500; font-size: 12.5px; }
+    .addcls { display: flex; gap: 8px; margin-top: 10px; } .addcls .form-select { flex: 1; }
+    .usage { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; font-size: 13px; color: var(--text-secondary); }
+    .off-note { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg-secondary); font-size: 13px; color: var(--text-secondary); }
+    .danger { color: var(--danger-base); }
+    @media (max-width: 860px) {
+      .lh { display: none; }
+      .li { grid-template-columns: 1fr; gap: 6px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .sk-row { animation: none; } }
   `]
 })
 export class SubjectListComponent implements OnInit {
@@ -1017,9 +1104,121 @@ export class SubjectListComponent implements OnInit {
   subjectTypes = SUBJECT_TYPES;
   assessmentCategories = ASSESSMENT_CATEGORIES;
 
+  // ── overview: where each subject is taught and by whom ──
+  private structure = inject(SchoolStructureService);
+  private viewingYear = inject(ViewingYearService);
+  private auth = inject(AuthService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  overview = signal<any[]>([]);
+  teachers = signal<TeacherOption[]>([]);
+  year = signal('');
+  view = signal<'all' | 'gaps' | 'unused' | 'off'>('all');
+  q = signal('');
+  classFilter = signal('');
+  cur = signal<any | null>(null);
+  usage = signal<any | null>(null);
+  panelRows = signal<TeachingRows>({});
+  private panelStart: TeachingRows = {};
+  panelExtra = signal<string[]>([]);
+  savingPanel = signal(false);
+  addClassId = '';
+  formRows = signal<TeachingRows>({});
+  private formStart: TeachingRows = {};
+  get canEdit() { return this.auth.hasPermission('subject:update'); }
+
+  structureClasses = computed(() => this.structure.overview()?.classes || []);
+  activeCount = computed(() => this.overview().filter(s => s.isActive && s.classes.length).length);
+  gapSections = computed(() => this.overview().filter(s => s.isActive).reduce((n, s) => n + (s.sectionCount - s.withTeacher), 0));
+  unusedCount = computed(() => this.overview().filter(s => s.isActive && !s.classes.length).length);
+  offCount = computed(() => this.overview().filter(s => !s.isActive).length);
+  shown = computed(() => {
+    const q = this.q().trim().toLowerCase(); const cf = this.classFilter(); const v = this.view();
+    return this.overview().filter(s => {
+      if (v === 'off' ? s.isActive : !s.isActive) return false;
+      if (v === 'gaps' && !(s.sectionCount > s.withTeacher)) return false;
+      if (v === 'unused' && s.classes.length) return false;
+      if (cf && !s.classes.some((c: any) => c._id === cf)) return false;
+      if (q && !(`${s.name} ${s.code} ${s.teachers.map((t: any) => t.name).join(' ')}`.toLowerCase().includes(q))) return false;
+      return true;
+    });
+  });
+
   ngOnInit(): void {
     this.load();
     this.loadClasses();
+  }
+
+  /** Full subject records (for the form) and the overview (for the list), for the year being viewed. */
+  private loadOverview(): void {
+    this.structure.load(true).subscribe();
+    this.api.get<any>('/subjects/overview', this.viewingYear.params()).subscribe({
+      next: (res) => {
+        const d = res?.data ?? res;
+        this.overview.set(d?.subjects || []); this.teachers.set(d?.teachers || []); this.year.set(d?.academicYear?.name || '');
+        const want = this.route.snapshot.queryParamMap.get('open');
+        const c = this.cur(); const id = c?._id || want;
+        if (id) { const s = this.overview().find(x => x._id === id); if (s) this.open(s, !!c); }
+      },
+    });
+  }
+  teacherNames(s: any) { const n = s.teachers.map((t: any) => t.name); return n.length > 3 ? `${n.slice(0, 3).join(', ')} +${n.length - 3}` : n.join(', '); }
+  clearFilters() { this.q.set(''); this.classFilter.set(''); this.view.set('all'); }
+
+  // ── side panel ──
+  private rowsOf(s: any): TeachingRows {
+    const r: TeachingRows = {};
+    for (const c of s.classes) for (const x of c.sections) r[rowKey(c._id, x.name)] = x.teacher?._id || '';
+    return r;
+  }
+  open(s: any, keepEdits = false): void {
+    this.cur.set(s); this.usage.set(null); this.addClassId = '';
+    if (!keepEdits) { this.panelExtra.set([]); this.panelStart = this.rowsOf(s); this.panelRows.set({ ...this.panelStart }); }
+    this.router.navigate([], { queryParams: { open: s._id }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.api.get<any>(`/subjects/${s._id}/teaching`, this.viewingYear.params()).subscribe({ next: (r) => this.usage.set((r?.data ?? r)?.usage || null) });
+  }
+  close(): void {
+    if (this.panelDirty() && !confirm('You changed some teachers but did not save. Close anyway?')) return;
+    this.cur.set(null); this.panelExtra.set([]);
+    this.router.navigate([], { queryParams: { open: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+  panelClassIds() { const s = this.cur(); return s ? [...s.classes.map((c: any) => c._id), ...this.panelExtra()] : []; }
+  addable() { const have = new Set(this.panelClassIds()); return this.structureClasses().filter(c => !have.has(c._id)); }
+  addPanelClass() {
+    if (!this.addClassId) return;
+    const c = this.structure.classById(this.addClassId);
+    this.panelExtra.set([...this.panelExtra(), this.addClassId]);
+    const rows = { ...this.panelRows() }; for (const x of c?.sections || [{ name: '' } as any]) rows[rowKey(this.addClassId, x.name)] = '';
+    this.panelRows.set(rows); this.addClassId = '';
+  }
+  panelDirty() { if (this.panelExtra().length) return true; const a = this.panelRows(); return Object.keys(a).some(k => (a[k] || '') !== (this.panelStart[k] || '')); }
+  resetPanel() { this.panelExtra.set([]); this.panelRows.set({ ...this.panelStart }); }
+  private changedRows(rows: TeachingRows, start: TeachingRows, classIds: string[]) {
+    const keep = new Set(classIds);
+    return Object.entries(rows)
+      .filter(([k, v]) => keep.has(k.split('|')[0]) && ((v || '') !== (start[k] || '') || !(k in start)))
+      .map(([k, v]) => { const [classId, section] = k.split('|'); return { classId, section: section || '', teacherId: v || null }; });
+  }
+  savePanel() {
+    const s = this.cur(); if (!s) return;
+    const rows = this.changedRows(this.panelRows(), this.panelStart, this.panelClassIds());
+    if (!rows.length) return;
+    this.savingPanel.set(true);
+    this.api.put<any>(`/subjects/${s._id}/teaching`, { rows, ...this.viewingYear.params() }).subscribe({
+      next: () => { this.savingPanel.set(false); this.panelExtra.set([]); this.toast.success(`Teachers for ${s.name} saved`); this.panelStart = { ...this.panelRows() }; this.loadOverview(); },
+      error: (e) => { this.savingPanel.set(false); if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not save the teachers'); },
+    });
+  }
+  usageParts(u: any): string[] {
+    return [u.timetables ? `${u.timetables} ${u.timetables === 1 ? 'timetable' : 'timetables'}` : '', u.exams ? `${u.exams} ${u.exams === 1 ? 'exam' : 'exams'}` : '', u.results ? `${u.results} mark ${u.results === 1 ? 'sheet' : 'sheets'}` : ''].filter(Boolean);
+  }
+  toggleActive(s: any) {
+    const on = !s.isActive;
+    if (!on && !confirm(`Switch off ${s.name}? It stays on old mark sheets and timetables, but can’t be picked for anything new.`)) return;
+    this.api.patch(`/subjects/${s._id}`, { isActive: on }).subscribe({
+      next: () => { this.toast.success(on ? `${s.name} is switched on` : `${s.name} is switched off`); this.loadOverview(); },
+      error: (e) => { if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not change it'); },
+    });
   }
 
   load(): void {
@@ -1032,15 +1231,21 @@ export class SubjectListComponent implements OnInit {
       },
       error: () => this.loading.set(false),
     });
+    this.loadOverview();
   }
 
   openForm(): void {
     this.form = this.createEmptyForm();
     this.editId.set(null);
+    this.formStart = {}; this.formRows.set({});
     this.showForm.set(true);
   }
 
-  edit(s: Subject): void {
+  edit(input: any): void {
+    // the list shows overview rows; the form needs the full subject (assessment setup etc.)
+    const s: Subject = this.subjects().find(x => x._id === input._id) || input;
+    const o = this.overview().find(x => x._id === s._id);
+    this.formStart = o ? this.rowsOf(o) : {}; this.formRows.set({ ...this.formStart });
     const components = this.copyComponents(
       s.assessmentScheme?.components || [
         {
@@ -1138,19 +1343,28 @@ export class SubjectListComponent implements OnInit {
           passingMarks: Number(scheme.passingMarks),
         })),
     };
-    const obs = this.editId() 
-      ? this.api.patch(`/subjects/${this.editId()}`, payload) 
+    const editing = this.editId();
+    const obs = editing
+      ? this.api.patch(`/subjects/${editing}`, payload) 
       : this.api.post('/subjects', payload);
+    // then who teaches it in each class (saved after the subject, so a new subject has its id)
+    const chosen = [...this.form.classes];
+    const withTeachers = obs.pipe(switchMap((res: any) => {
+      const id = editing || (res?.data ?? res)?._id;
+      const rows = this.changedRows(this.formRows(), this.formStart, chosen).filter(r => r.teacherId || this.formStart[rowKey(r.classId, r.section)]);
+      return rows.length && id ? this.api.put(`/subjects/${id}/teaching`, { rows, ...this.viewingYear.params() }) : of(null);
+    }));
     
-    obs.subscribe({
+    withTeachers.subscribe({
       next: () => {
-        this.toast.success(this.editId() ? 'Subject updated successfully' : 'Subject created successfully');
+        this.toast.success(editing ? 'Subject updated' : 'Subject added');
         this.cancelForm();
         this.load();
       },
       error: (err) => {
         this.saving.set(false);
-        this.toast.error(err?.error?.message || 'Operation failed');
+        if (!err?.shownByApp) this.toast.error(err?.error?.message || 'Could not save the subject');
+        this.load();
       }
     });
   }
@@ -1270,19 +1484,20 @@ export class SubjectListComponent implements OnInit {
   }
 
   delete(id: string): void {
-    if (!confirm('Are you sure you want to delete this subject? This action cannot be undone.')) return;
+    if (!confirm('Delete this subject for good? This can’t be undone. (A subject already used for marks or timetables can only be switched off.)')) return;
     this.api.delete(`/subjects/${id}`).subscribe({
       next: () => {
-        this.toast.success('Subject deleted successfully');
+        this.toast.success('Subject deleted');
+        this.cur.set(null);
         this.load();
       },
-      error: (err) => this.toast.error(err?.error?.message || 'Delete failed')
+      error: (err) => { if (!err?.shownByApp) this.toast.error(err?.error?.message || 'Could not delete it'); }
     });
   }
 
   getTypeIcon(type: string): string {
     const found = SUBJECT_TYPES.find(t => t.value === type);
-    return found?.icon || '📄';
+    return found?.icon || 'book';
   }
 
   getTypeLabel(type: string): string {

@@ -1,10 +1,11 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { AuthService } from '../../core/services/auth.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { ClassModel, Subject } from '../../core/models';
 
@@ -30,12 +31,15 @@ interface ExamScheduleItem {
   template: `
     <div class="page-header">
       <div>
-        <h1>{{ isEdit() ? '✏️ Edit Exam' : '📝 Create Exam' }}</h1>
-        <p>{{ isEdit() ? 'Update examination details and schedule' : 'Schedule a new examination' }}</p>
+        <h1>{{ ownOnly() ? (isEdit() ? 'Edit class test' : 'Set a class test') : (isEdit() ? 'Edit Exam' : 'Create Exam') }}</h1>
+        <p>{{ ownOnly() ? 'For the classes and subjects you teach. Term and final exams are set by the school office.' : (isEdit() ? 'Update examination details and schedule' : 'Schedule a new examination') }}</p>
       </div>
       <a routerLink="/exams" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back</a>
     </div>
 
+    @if (lockedReason()) {
+      <div class="card notice"><app-icon name="info" [size]="18" /> {{ lockedReason() }}</div>
+    }
     <form (ngSubmit)="onSubmit()" class="exam-form">
       <!-- Basic Info Card -->
       <div class="card section-card">
@@ -54,15 +58,7 @@ interface ExamScheduleItem {
             <label>Exam Type *</label>
             <select class="form-select" [(ngModel)]="exam.examType" name="examType" required>
               <option value="">Select Type</option>
-              <option value="unit_test">Unit Test</option>
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="half_yearly">Half Yearly</option>
-              <option value="midterm">Mid Term</option>
-              <option value="final">Final</option>
-              <option value="practical">Practical</option>
-              <option value="oral">Oral</option>
-              <option value="project">Project</option>
+              @for (t of examTypes(); track t.value) { <option [value]="t.value">{{ t.label }}</option> }
             </select>
           </div>
         </div>
@@ -91,6 +87,25 @@ interface ExamScheduleItem {
 
       </div>
 
+      @if (ownOnly()) {
+      <div class="card section-card">
+        <h3><app-icon name="school" [size]="18" class="h-ico" /> Your classes</h3>
+        <p class="section-desc">Pick the class sections this test is for. Only the classes and subjects you teach are shown.</p>
+        @if (placesLoading()) {
+          <div class="empty-schedule">Loading your classes…</div>
+        } @else if (!places().length) {
+          <div class="empty-schedule">No classes or subjects are assigned to you this year. Ask the school office to add your teaching subjects.</div>
+        } @else {
+          <div class="section-chips wrap">
+            @for (p of places(); track placeKey(p)) {
+              <button type="button" class="chip" [class.selected]="isPlaceSelected(p)" (click)="togglePlace(p)" [attr.aria-pressed]="isPlaceSelected(p)">
+                {{ placeLabel(p) }}@if (p.classTeacher) { <small> · your class</small> }
+              </button>
+            }
+          </div>
+        }
+      </div>
+      } @else {
       <!-- Class & Section Assignment -->
       <div class="card section-card">
         <h3><app-icon name="school" [size]="18" class="h-ico" /> Classes & Sections</h3>
@@ -119,21 +134,61 @@ interface ExamScheduleItem {
         }
       </div>
 
+      }
+
       <!-- Exam Schedule / Timetable -->
       <div class="card section-card">
         <div class="section-header">
           <h3><app-icon name="calendar" [size]="18" class="h-ico" /> Exam Schedule</h3>
-          <button type="button" class="btn btn-secondary btn-sm" (click)="addScheduleItem()" [disabled]="!selectedClasses().length">
+          <button type="button" class="btn btn-secondary btn-sm" (click)="addScheduleItem()" [disabled]="ownOnly() ? !selectedPlaces().length : !selectedClasses().length">
             <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Subject
           </button>
         </div>
-        @if (selectedClasses().length === 1) {
+        @if (ownOnly()) {
+          <p class="section-desc">Add one paper for each class section and subject in this test.</p>
+        } @else if (selectedClasses().length === 1) {
           <p class="section-desc">Define the exam timetable for <strong>{{ selectedClassObjects()[0]?.name }}</strong>{{ selectedSections().length === 1 ? ' Section ' + selectedSections()[0] : '' }}.</p>
         } @else {
           <p class="section-desc">Define the exam timetable with subjects, dates, and times for each class/section.</p>
         }
 
-        @if (!selectedClasses().length) {
+        @if (ownOnly()) {
+          @if (!selectedPlaces().length) {
+            <div class="empty-schedule">Pick at least one of your classes first.</div>
+          } @else if (!schedule().length) {
+            <div class="empty-schedule">No papers yet. Click "Add Subject" to add one.</div>
+          } @else {
+            <div class="own-rows">
+              @for (item of schedule(); track $index; let i = $index) {
+                <div class="own-row">
+                  <label>Class
+                    <select class="form-select" [ngModel]="item.class + '|' + (item.section || '')" (ngModelChange)="setItemPlace(i, $event)" [name]="'ownPlace'+i" required>
+                      @for (p of selectedPlaceObjects(); track placeKey(p)) { <option [value]="placeKey(p)">{{ placeLabel(p) }}</option> }
+                    </select>
+                  </label>
+                  <label>Subject
+                    <select class="form-select" [(ngModel)]="item.subject" [name]="'ownSubj'+i" (ngModelChange)="onScheduleSubjectChange(i)" required>
+                      <option value="">Subject</option>
+                      @for (s of placeSubjects(item); track s._id) { <option [value]="s._id">{{ s.name }}</option> }
+                    </select>
+                  </label>
+                  <label>Date <input type="date" class="form-input" [(ngModel)]="item.date" [name]="'ownDate'+i" [min]="exam.startDate" [max]="exam.endDate" required /></label>
+                  <label>Time
+                    <span class="time-inputs">
+                      <input type="time" class="form-input" [(ngModel)]="item.startTime" [name]="'ownStart'+i" required />
+                      <span>-</span>
+                      <input type="time" class="form-input" [(ngModel)]="item.endTime" [name]="'ownEnd'+i" required />
+                    </span>
+                  </label>
+                  <label>Max marks <input type="number" class="form-input" [(ngModel)]="item.maxMarks" [name]="'ownMax'+i" min="1" /></label>
+                  <label>Pass marks <input type="number" class="form-input" [(ngModel)]="item.passingMarks" [name]="'ownPass'+i" min="0" /></label>
+                  <label>Room <input type="text" class="form-input" [(ngModel)]="item.room" [name]="'ownRoom'+i" placeholder="Optional" /></label>
+                  <button type="button" class="btn btn-ghost btn-sm text-danger rm" (click)="removeScheduleItem(i)" [attr.aria-label]="'Remove paper ' + (i + 1)"><app-icon name="trash" [size]="16" /></button>
+                </div>
+              }
+            </div>
+          }
+        } @else if (!selectedClasses().length) {
           <div class="empty-schedule">Select at least one class to add exam schedule</div>
         } @else if (!schedule().length) {
           <div class="empty-schedule">No subjects scheduled yet. Click "Add Subject" to create the exam timetable.</div>
@@ -184,7 +239,7 @@ interface ExamScheduleItem {
                   <input type="number" class="form-input" [(ngModel)]="item.passingMarks" [name]="'schedPass'+i" placeholder="Pass" min="0" title="Starts from the subject's assessment setup for this class. You can adjust it for this exam." />
                 </div>
                 <input type="text" class="form-input" [(ngModel)]="item.room" [name]="'schedRoom'+i" placeholder="Room" />
-                <button *appHasPermission="'exam:update'" type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeScheduleItem(i)">🗑️</button>
+                <button type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeScheduleItem(i)" aria-label="Remove paper"><app-icon name="trash" [size]="16" /></button>
               </div>
             }
           </div>
@@ -199,7 +254,7 @@ interface ExamScheduleItem {
           @for (day of studyLeaveDays(); track $index; let i = $index) {
             <div class="study-day-row">
               <input type="date" class="form-input" [(ngModel)]="studyLeaveDays()[i]" [name]="'studyDay'+i" />
-              <button *appHasPermission="'exam:update'" type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeStudyDay(i)">🗑️</button>
+              <button type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeStudyDay(i)" aria-label="Remove day"><app-icon name="trash" [size]="16" /></button>
             </div>
           }
           <button type="button" class="btn btn-ghost btn-sm" (click)="addStudyDay()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Study Day</button>
@@ -209,15 +264,23 @@ interface ExamScheduleItem {
       <!-- Actions -->
       <div class="form-actions">
         <a routerLink="/exams" class="btn btn-secondary">Cancel</a>
-        <button *appHasPermission="isEdit() ? 'exam:update' : 'exam:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
+        <button type="submit" class="btn btn-primary" [disabled]="saving() || !!lockedReason()">
           @if (saving()) { <span class="spinner"></span> }
-          {{ isEdit() ? 'Update Exam' : 'Create Exam' }}
+          {{ ownOnly() ? (isEdit() ? 'Save test' : 'Set test') : (isEdit() ? 'Update Exam' : 'Create Exam') }}
         </button>
       </div>
     </form>
   `,
   styles: [`
     .exam-form { display: flex; flex-direction: column; gap: var(--space-6); max-width: 1000px; }
+    .notice { display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-4); max-width: 1000px; color: var(--text-secondary); }
+    .section-chips.wrap { flex-wrap: wrap; } .chip small { opacity: .75; }
+    .own-rows { display: flex; flex-direction: column; gap: 12px; }
+    .own-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(220px, 1.3fr); gap: 10px 12px; padding: 14px 48px 14px 14px; border-radius: var(--radius-md); background: var(--surface-hover); }
+    .own-row label { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-sm); color: var(--text-secondary); font-weight: 600; }
+    .own-row .time-inputs { display: flex; align-items: center; gap: 6px; } .own-row .time-inputs input { min-width: 0; flex: 1; }
+    .own-row .rm { position: absolute; top: 10px; right: 8px; }
+    @media (max-width: 760px) { .own-row { grid-template-columns: 1fr 1fr; } }
     .section-card h3 { margin: 0 0 var(--space-4); font-size: var(--text-lg); }
     .section-desc { font-size: var(--text-sm); color: var(--text-secondary); margin: -8px 0 16px; }
     .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); }
@@ -324,6 +387,7 @@ interface ExamScheduleItem {
   `]
 })
 export class ExamFormComponent implements OnInit {
+  private auth = inject(AuthService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -338,6 +402,72 @@ export class ExamFormComponent implements OnInit {
   selectedSections = signal<string[]>([]);
   schedule = signal<ExamScheduleItem[]>([]);
   studyLeaveDays = signal<string[]>([]);
+
+  // ── teacher mode: a class test only for the class sections and subjects this teacher teaches ──
+  private static ALL_TYPES = [
+    { value: 'unit_test', label: 'Unit Test' }, { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' },
+    { value: 'quarterly', label: 'Quarterly' }, { value: 'half_yearly', label: 'Half Yearly' }, { value: 'midterm', label: 'Mid Term' },
+    { value: 'final', label: 'Final' }, { value: 'practical', label: 'Practical' }, { value: 'oral', label: 'Oral' }, { value: 'project', label: 'Project' },
+  ];
+  private static TEACHER_TYPES = ['unit_test', 'weekly', 'monthly', 'practical', 'oral', 'project'];
+  ownOnly = signal(false);
+  examTypes = computed(() => this.ownOnly()
+    ? ExamFormComponent.ALL_TYPES.filter(t => ExamFormComponent.TEACHER_TYPES.includes(t.value))
+    : ExamFormComponent.ALL_TYPES.filter(t => t.value !== 'weekly' || this.exam?.examType === 'weekly'));
+  places = signal<any[]>([]);
+  placesLoading = signal(false);
+  selectedPlaces = signal<string[]>([]);
+  selectedPlaceObjects = computed(() => this.places().filter(p => this.selectedPlaces().includes(this.placeKey(p))));
+  lockedReason = signal('');
+  placeKey(p: any) { return `${p.classId}|${p.section || ''}`; }
+  placeLabel(p: any) { return `${p.className}${p.section ? ' ' + p.section : ''}`; }
+  isPlaceSelected(p: any) { return this.selectedPlaces().includes(this.placeKey(p)); }
+  togglePlace(p: any) {
+    const k = this.placeKey(p);
+    const on = this.selectedPlaces().includes(k);
+    this.selectedPlaces.set(on ? this.selectedPlaces().filter(x => x !== k) : [...this.selectedPlaces(), k]);
+    if (on) this.schedule.set(this.schedule().filter(i => `${i.class}|${i.section || ''}` !== k));
+    this.syncPlaces();
+  }
+  /** keep classes/sections in step with the chosen places (the server also works them out from the papers) */
+  private syncPlaces() {
+    const objs = this.selectedPlaceObjects();
+    this.selectedClasses.set([...new Set(objs.map(p => p.classId))]);
+    this.selectedSections.set([...new Set(objs.map(p => p.section).filter(Boolean))]);
+  }
+  placeSubjects(item: ExamScheduleItem) {
+    const p = this.places().find(x => x.classId === item.class && (x.section || '') === (item.section || ''));
+    return p?.subjects || [];
+  }
+  setItemPlace(i: number, key: string) {
+    const [cls, sec] = key.split('|');
+    const item = this.schedule()[i]; if (!item) return;
+    item.class = cls; item.section = sec || '';
+    if (!this.placeSubjects(item).some((s: any) => s._id === item.subject)) item.subject = this.placeSubjects(item).length === 1 ? this.placeSubjects(item)[0]._id : '';
+    this.schedule.set([...this.schedule()]);
+    if (item.subject) this.applyAssessmentDefaults(i);
+  }
+  private loadPlaces() {
+    this.placesLoading.set(true);
+    this.api.get<any>('/exams/my-teaching', this.exam.academicYear ? { academicYear: this.exam.academicYear } : {}).subscribe({
+      next: (r) => {
+        const d = r?.data ?? r;
+        this.places.set(d?.places || []);
+        // subject names and marks setup for the papers
+        const subs = new Map<string, any>();
+        for (const p of d?.places || []) for (const s of p.subjects || []) subs.set(s._id, s);
+        if (!this.subjects().length) this.subjects.set([...subs.values()]);
+        if (!this.exam.academicYear && d?.academicYear?._id) this.exam.academicYear = d.academicYear._id;
+        // places already used by the test being edited
+        const used = new Set(this.schedule().map(i => `${i.class}|${i.section || ''}`));
+        if (used.size) this.selectedPlaces.set([...used]);
+        else if ((d?.places || []).length === 1) this.selectedPlaces.set([this.placeKey(d.places[0])]);
+        this.syncPlaces();
+        this.placesLoading.set(false);
+      },
+      error: () => { this.places.set([]); this.placesLoading.set(false); },
+    });
+  }
   
   exam: any = {
     name: '',
@@ -352,6 +482,10 @@ export class ExamFormComponent implements OnInit {
   selectedClassObjects = signal<any[]>([]);
 
   ngOnInit(): void {
+    const id0 = this.route.snapshot.params['id'];
+    const editing = !!id0 && id0 !== 'new';
+    this.ownOnly.set(!this.auth.hasPermission(editing ? 'exam:update' : 'exam:create') && this.auth.hasPermission('exam:create_own'));
+    if (this.ownOnly() && !editing) this.loadPlaces();
     this.loadClasses();
     this.loadSubjects();
     this.loadAcademicYears();
@@ -405,6 +539,12 @@ export class ExamFormComponent implements OnInit {
           d ? String(d).substring(0, 10) : ''
         );
         this.studyLeaveDays.set(studyDays);
+        if (this.ownOnly()) {
+          const me = (this.auth.user() as any)?._id || (this.auth.user() as any)?.id;
+          const mine = data.scope === 'teacher' && !!me && String(data.createdBy?._id || data.createdBy || '') === String(me);
+          if (!mine) this.lockedReason.set('Only the school office, or the teacher who set it, can change this exam.');
+          this.loadPlaces();
+        }
       },
       error: () => this.toast.error('Failed to load exam'),
     });
@@ -493,7 +633,16 @@ export class ExamFormComponent implements OnInit {
       passingMarks: 40,
       room: '',
     };
+    if (this.ownOnly()) {
+      const p = this.selectedPlaceObjects()[0];
+      if (p) {
+        newItem.class = p.classId; newItem.section = p.section || '';
+        if (p.subjects?.length === 1) newItem.subject = p.subjects[0]._id;
+        newItem.startTime = '09:00'; newItem.endTime = '10:00';
+      }
+    }
     this.schedule.set([...this.schedule(), newItem]);
+    if (newItem.subject) this.applyAssessmentDefaults(this.schedule().length - 1);
   }
 
   onScheduleSubjectChange(index: number): void {
@@ -558,6 +707,14 @@ export class ExamFormComponent implements OnInit {
       return;
     }
 
+    if (this.ownOnly()) {
+      const items = this.schedule();
+      if (!items.length) { this.toast.error('Add at least one subject paper'); return; }
+      if (items.some(i => !i.class || !i.subject || !i.date || !i.startTime || !i.endTime)) { this.toast.error('Fill in the class, subject, date and time of every paper'); return; }
+      if (items.some(i => i.date < this.exam.startDate || i.date > this.exam.endDate)) { this.toast.error('Each paper date must be between the start and end dates'); return; }
+      if (this.exam.endDate < this.exam.startDate) { this.toast.error('The end date cannot be before the start date'); return; }
+    }
+
     this.saving.set(true);
     
     const payload: any = {
@@ -584,7 +741,7 @@ export class ExamFormComponent implements OnInit {
       },
       error: (err) => { 
         this.saving.set(false); 
-        this.toast.error(err?.error?.message?.join?.(', ') || err?.error?.message || 'Failed to save exam'); 
+        if (!err?.shownByApp) this.toast.error(err?.error?.message?.join?.(', ') || err?.error?.message || 'Failed to save exam'); 
       }
     });
   }

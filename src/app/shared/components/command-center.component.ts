@@ -131,7 +131,7 @@ export class CommandCenterComponent {
 
   readonly actions = computed<QuickAction[]>(() => {
     const allowed = (a?: QuickAction): a is QuickAction =>
-      !!a && this.auth.hasPermission(a.permission) && this.theme.isModuleVisible(a.route);
+      !!a && a.permission.split('|').some(x => this.auth.hasPermission(x)) && this.theme.isModuleVisible(a.route);
     const chosen = this.theme.effective().quickActions.map(id => QUICK_ACTIONS.find(a => a.id === id)).filter(allowed);
     // Roles that can't use the school's picks still get something useful.
     return chosen.length ? chosen.slice(0, 8) : QUICK_ACTIONS.filter(allowed).slice(0, 6);

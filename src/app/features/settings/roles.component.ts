@@ -925,7 +925,8 @@ export class RolesComponent implements OnInit {
 
   getActionLabel(perm: string): string {
     const action = perm.split(':')[1];
-    return action || perm;
+    const special: Record<string, string> = { create_own: 'class tests (own classes)', mark_own: 'mark own class (class teacher)' };
+    return special[action] || action || perm;
   }
 
   getActionIcon(perm: string): string {

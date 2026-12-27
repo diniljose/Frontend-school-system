@@ -43,7 +43,7 @@ export class CommandPaletteService {
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
     for (const a of actions) {
-      if (!this.auth.hasPermission(a.permission) || !visible(a.route)) continue;
+      if (!a.permission.split('|').some((x: string) => this.auth.hasPermission(x)) || !visible(a.route)) continue;
       commands.push({
         id: `qa-${a.id}`, label: a.label, hint: a.hint, icon: a.icon, category: 'Quick actions',
         action: () => this.go(a.route), keywords: [a.id.replace(/-/g, ' '), a.hint.toLowerCase()],

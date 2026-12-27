@@ -18,10 +18,11 @@ import { FeeAdjustment } from '../fees/fee-adjustment-form.component';
 import { StudentFeeAccountComponent } from '../fees/student-fee-account.component';
 import { FamilyLoginComponent } from '../../shared/components/family-login.component';
 import { AuthService } from '../../core/services/auth.service';
+import { StudentAchievementsPanelComponent } from './student-achievements-panel.component';
 @Component({
   selector: 'app-student-detail',
   standalone: true,
-  imports: [SchoolCurrencyPipe, StudentFeeAccountComponent, IconComponent, FamilyLoginComponent, 
+  imports: [StudentAchievementsPanelComponent, SchoolCurrencyPipe, StudentFeeAccountComponent, IconComponent, FamilyLoginComponent, 
     CommonModule,
     FormsModule,
     RouterLink,
@@ -173,7 +174,7 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="tab-bar">
           @for (tab of tabs; track tab.key) {
             <button class="tab-btn" [class.active]="activeTab() === tab.key" (click)="selectTab(tab.key)">
-              <span class="tab-icon">{{ tab.icon }}</span>
+              <span class="tab-icon"><app-icon [name]="tab.icon" [size]="16" /></span>
               <span class="tab-label">{{ tab.label }}</span>
             </button>
           }
@@ -181,6 +182,9 @@ import { AuthService } from '../../core/services/auth.service';
 
         <div class="tab-content">
           @switch (activeTab()) {
+            @case ('achievements') {
+              <div class="tab-panel"><app-student-achievements-panel [studentId]="student()!._id" /></div>
+            }
             @case ('attendance') {
               <div class="tab-panel">
                 <h3 class="panel-title">Attendance Summary</h3>
@@ -765,14 +769,17 @@ export class StudentDetailComponent implements OnInit {
   loadingResults = signal(false);
   examsForResults = signal<any[]>([]);
 
-  tabs = [
-    { key: 'attendance', icon: '📋', label: 'Attendance' },
-    { key: 'exams', icon: '📅', label: 'Exams' },
-    { key: 'results', icon: '📝', label: 'Results' },
-    { key: 'analytics', icon: '📊', label: 'Analytics' },
-    { key: 'fees', icon: '💰', label: 'Fees' },
-    { key: 'parents', icon: '👨‍👩‍👧', label: 'Parents' },
+  private allTabs = [
+    { key: 'attendance', icon: 'clipboard-check', label: 'Attendance' },
+    { key: 'exams', icon: 'calendar', label: 'Exams', permission: 'exam:view' },
+    { key: 'results', icon: 'file-text', label: 'Results' },
+    { key: 'analytics', icon: 'bar-chart-2', label: 'Analytics' },
+    { key: 'fees', icon: 'credit-card', label: 'Fees', permission: 'fee:view' },
+    { key: 'parents', icon: 'heart-handshake', label: 'Parents', permission: 'parent:view' },
+    { key: 'achievements', icon: 'award', label: 'Achievements', permission: 'achievement:view' },
   ];
+  /** only the tabs this person may see (a teacher has no Fees tab) */
+  get tabs() { return this.allTabs.filter(t => !t.permission || this.auth.hasPermission(t.permission)); }
   loadingExams = signal(true);
   loadingAnalytics = signal(false);
   studentExams = signal<{ upcoming: any[]; ongoing: any[]; completed: any[] }>({ upcoming: [], ongoing: [], completed: [] });
@@ -823,7 +830,7 @@ export class StudentDetailComponent implements OnInit {
   openAdjForm(a: FeeAdjustment | null): void { this.adjEditing.set(a); this.adjFormOpen.set(true); }
   refreshAfterAdj(): void {
     const st: any = this.student();
-    if (st?._id) { this.loadAdjustments(st._id); this.loadStudentFees(st._id); }
+    if (st?._id && this.auth.hasPermission('fee:view')) { this.loadAdjustments(st._id); this.loadStudentFees(st._id); }
   }
   stopAdj(a: FeeAdjustment): void {
     this.api.delete<any>(`/fee-adjustments/${a._id}`).subscribe({
@@ -842,6 +849,7 @@ export class StudentDetailComponent implements OnInit {
   }
 
   loadStudentFees(studentId: string): void {
+    if (!this.auth.hasPermission('fee:view')) return;
     this.loadAdjustments(studentId);
     this.loadingFees.set(true);
     this.api.get<any>(`/fees`, { studentId, limit: 50 }).subscribe({
@@ -872,6 +880,7 @@ export class StudentDetailComponent implements OnInit {
   }
 
   loadSubjects(): void {
+    if (!this.auth.hasPermission('subject:view')) return;
     this.api.get<any>('/subjects').subscribe({
       next: (res) => {
         const list = res.data?.data || res.data || [];
@@ -905,6 +914,7 @@ export class StudentDetailComponent implements OnInit {
   }
 
   loadEnrollmentHistory(studentId: string): void {
+    if (!this.auth.hasPermission('enrollment:view')) return;
     this.api.get<any>(`/enrollments/student/${studentId}/history`).subscribe({
       next: (res) => {
         const data = res.data?.data || res.data || {};
@@ -954,6 +964,7 @@ export class StudentDetailComponent implements OnInit {
   }
 
   loadStudentExams(studentId: string): void {
+    if (!this.auth.hasPermission('exam:view')) { this.loadingExams.set(false); return; }
     this.loadingExams.set(true);
     console.log('[StudentDetail] Loading exams for student:', studentId);
     

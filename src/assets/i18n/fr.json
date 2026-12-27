@@ -34,7 +34,14 @@
     "enrollments": "Inscriptions",
     "pending_teachers": "Enseignants en Attente",
     "branding": "Studio de marque",
-    "all_staff": "Tout le personnel"
+    "all_staff": "Tout le personnel",
+    "group": {
+      "growth": "Progresser"
+    },
+    "progress": "Progrès",
+    "revision": "Plan de révision",
+    "achievements": "Réussites",
+    "exams_results": "Examens et résultats"
   },
   "auth": {
     "login": "Se Connecter",
