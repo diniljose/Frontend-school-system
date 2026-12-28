@@ -41,7 +41,11 @@
     "progress": "Progrès",
     "revision": "Plan de révision",
     "achievements": "Réussites",
-    "exams_results": "Examens et résultats"
+    "exams_results": "Examens et résultats",
+    "tests": "Sujets d’examen",
+    "my_tests": "Tests en ligne",
+    "notes": "Notes de cours",
+    "my_notes": "Notes de cours"
   },
   "auth": {
     "login": "Se Connecter",

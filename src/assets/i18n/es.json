@@ -41,7 +41,11 @@
     "progress": "Progreso",
     "revision": "Plan de repaso",
     "achievements": "Logros",
-    "exams_results": "Exámenes y resultados"
+    "exams_results": "Exámenes y resultados",
+    "tests": "Exámenes escritos",
+    "my_tests": "Pruebas en línea",
+    "notes": "Apuntes de clase",
+    "my_notes": "Apuntes de clase"
   },
   "auth": {
     "login": "Iniciar Sesión",

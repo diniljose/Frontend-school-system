@@ -77,6 +77,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Progress', icon: 'trending-up', route: '/progress', translationKey: 'nav.progress', permission: 'family:result:view', accent: '#0d9488' },
       { label: 'Revision plan', icon: 'calendar', route: '/revision', translationKey: 'nav.revision', permission: 'family:result:view', accent: '#0f766e' },
+      { label: 'Online tests', icon: 'exam', route: '/my-tests', translationKey: 'nav.my_tests', permission: 'family:test:take', anyPermission: ['family:test:take', 'family:test:view'], accent: '#0d9488' },
+      { label: 'Class notes', icon: 'book', route: '/my-notes', translationKey: 'nav.my_notes', permission: 'family:note:view', accent: '#7c3aed' },
       { label: 'Achievements', icon: 'award', route: '/achievements', translationKey: 'nav.achievements', permission: 'family:achievement:view', accent: '#14b8a6' },
     ]
   },
@@ -97,6 +99,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Subjects', icon: 'book-open', route: '/subjects', translationKey: 'nav.subjects', permission: 'subject:view', accent: '#34d399' },
       { label: 'Timetable', icon: 'clock', route: '/timetable', translationKey: 'nav.timetable', permission: 'timetable:view', accent: '#6ee7b7' },
       { label: 'Exams', icon: 'file-text', route: '/exams', translationKey: 'nav.exams', permission: 'exam:view', accent: '#047857' },
+      { label: 'Question papers', icon: 'file', route: '/tests', translationKey: 'nav.tests', permission: 'staff:test:create', anyPermission: ['staff:test:create', 'staff:test:manage'], accent: '#0f766e' },
+      { label: 'Class notes', icon: 'book', route: '/notes', translationKey: 'nav.notes', permission: 'staff:note:create', anyPermission: ['staff:note:create', 'staff:note:manage'], accent: '#7c3aed' },
       { label: 'Results', icon: 'bar-chart-2', route: '/results', translationKey: 'nav.results', permission: 'staff:result:view', accent: '#065f46' },
       { label: 'Exams & results', icon: 'bar-chart-2', route: '/results', translationKey: 'nav.exams_results', permission: 'family:result:view', accent: '#065f46' },
     ]

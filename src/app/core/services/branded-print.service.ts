@@ -15,6 +15,8 @@ export interface PrintDocument {
   cellClass?: (rowIndex: number, colIndex: number, value: any) => string;
   /** Extra trusted HTML appended after the table */
   extraHtml?: string;
+  /** leave out the signature lines (e.g. on a question paper) */
+  noSignatures?: boolean;
 }
 
 /**
@@ -74,7 +76,7 @@ export class BrandedPrintService {
         }</tbody></table>
         <p class="count">${(doc.rows || []).length.toLocaleString()} record(s)</p>` : '';
 
-    const signs = r.signatures.length
+    const signs = r.signatures.length && !doc.noSignatures
       ? `<div class="signs">${r.signatures.map(s => `<div class="sign"><span class="line"></span>${e(s)}</div>`).join('')}</div>` : '';
 
     const watermark = r.watermark

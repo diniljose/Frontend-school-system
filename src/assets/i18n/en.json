@@ -51,7 +51,11 @@
     "progress": "Progress",
     "revision": "Revision plan",
     "achievements": "Achievements",
-    "exams_results": "Exams & results"
+    "exams_results": "Exams & results",
+    "tests": "Question papers",
+    "my_tests": "Online tests",
+    "notes": "Class notes",
+    "my_notes": "Class notes"
   },
   "auth": {
     "login": "Sign In",
