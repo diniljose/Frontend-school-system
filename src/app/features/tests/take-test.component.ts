@@ -24,7 +24,7 @@ interface Ans { choice?: string[]; bool?: boolean; text?: string[] }
         <span class="big"><app-icon name="check-circle" [size]="34" /></span>
         <h1>{{ R.title }}</h1>
         @if (R.waiting) {
-          <p>Handed in{{ R.autoSubmitted ? ' when the time ran out' : '' }}. {{ R.message }}</p>
+          <p>Submitted{{ R.autoSubmitted ? ' automatically when the time ran out' : '' }}. {{ R.message }}</p>
         } @else {
           <p class="score"><b>{{ R.score }}</b> / {{ R.maxScore }} marks</p>
           @if (R.pending) { <p class="muted">Some written answers are still being marked.</p> }
@@ -60,11 +60,11 @@ interface Ans { choice?: string[]; bool?: boolean; text?: string[] }
         @if (T.deadline) {
           <span class="timer" [attr.data-t]="timeTone()" role="timer" [attr.aria-label]="'Time left ' + timeLeftText()"><app-icon name="clock" [size]="15" /> {{ timeLeftText() }}</span>
         }
-        <button type="button" class="btn btn-primary btn-sm" (click)="askSubmit()" [disabled]="submitting()">Hand in</button>
+        <button type="button" class="btn btn-primary btn-sm" (click)="askSubmit()" [disabled]="submitting()">Submit</button>
       </header>
 
       @if (leftWarn()) {
-        <div class="leftw" role="alert"><app-icon name="alert" [size]="16" /> You left the test screen. @if (T.settings.leaveLimit) { If you leave {{ T.settings.leaveLimit - leaves() }} more {{ T.settings.leaveLimit - leaves() === 1 ? 'time' : 'times' }}, your test is handed in. } @else { Your teacher can see this. } <button type="button" class="link" (click)="leftWarn.set(false)">OK</button></div>
+        <div class="leftw" role="alert"><app-icon name="alert" [size]="16" /> You left the test screen. @if (T.settings.leaveLimit) { If you leave {{ T.settings.leaveLimit - leaves() }} more {{ T.settings.leaveLimit - leaves() === 1 ? 'time' : 'times' }}, your test will be submitted automatically. } @else { Your teacher can see this. } <button type="button" class="link" (click)="leftWarn.set(false)">OK</button></div>
       }
 
       <nav class="nav" aria-label="Questions">
@@ -122,15 +122,15 @@ interface Ans { choice?: string[]; bool?: boolean; text?: string[] }
           </section>
         }
       }
-      <div class="end"><button type="button" class="btn btn-primary" (click)="askSubmit()" [disabled]="submitting()">Hand in my test</button></div>
+      <div class="end"><button type="button" class="btn btn-primary" (click)="askSubmit()" [disabled]="submitting()">Submit my test</button></div>
 
       @if (confirmOpen()) {
         <div class="dlg-bg" (click)="confirmOpen.set(false)">
           <div class="dlg card" role="dialog" aria-modal="true" aria-labelledby="dlgt" (click)="$event.stopPropagation()">
-            <h2 id="dlgt">Hand in your test?</h2>
+            <h2 id="dlgt">Submit your test?</h2>
             @if (total() - answeredCount() > 0) { <p>{{ total() - answeredCount() }} {{ total() - answeredCount() === 1 ? 'question has' : 'questions have' }} no answer yet.</p> } @else { <p>You have answered every question.</p> }
             <p class="muted">After handing in you cannot change your answers.</p>
-            <div class="da"><button type="button" class="btn btn-secondary" (click)="confirmOpen.set(false)">Keep working</button><button type="button" class="btn btn-primary" (click)="submit(false)" [disabled]="submitting()">Hand in</button></div>
+            <div class="da"><button type="button" class="btn btn-secondary" (click)="confirmOpen.set(false)">Keep working</button><button type="button" class="btn btn-primary" (click)="submit(false)" [disabled]="submitting()">Submit</button></div>
           </div>
         </div>
       }
@@ -141,12 +141,12 @@ interface Ans { choice?: string[]; bool?: boolean; text?: string[] }
         <h1>{{ I.title }}</h1>
         <p class="muted">{{ I.subjectName }} · {{ I.questions }} {{ I.questions === 1 ? 'question' : 'questions' }} · {{ I.maxMarks }} marks</p>
         <ul class="rules">
-          @if (I.duration) { <li><app-icon name="clock" [size]="16" /> You have <b>{{ I.duration }} minutes</b> once you start. The test is handed in when the time is up.</li> }
-          <li><app-icon name="save" [size]="16" /> Your answers are saved as you go. If the page closes, open it again to carry on.</li>
-          <li><app-icon name="eye-off" [size]="16" /> Stay on this screen until you hand in. Leaving it is noted.</li>
+          @if (I.duration) { <li><app-icon name="clock" [size]="16" /> You have <b>{{ I.duration }} minutes</b> once you start. The test is submitted automatically when the time is up.</li> }
+          <li><app-icon name="save" [size]="16" /> Your answers are saved as you go. If the page closes, open it again to continue.</li>
+          <li><app-icon name="eye-off" [size]="16" /> Stay on this screen until you submit. Leaving it is noted.</li>
           @if (I.closesAt) { <li><app-icon name="calendar" [size]="16" /> Open until {{ I.closesAt | date:'EEE d MMM, h:mm a' }}.</li> }
         </ul>
-        <button type="button" class="btn btn-primary btn-lg" (click)="start()" [disabled]="starting()">{{ I.state === 'in_progress' ? 'Carry on' : 'Start the test' }}</button>
+        <button type="button" class="btn btn-primary btn-lg" (click)="start()" [disabled]="starting()">{{ I.state === 'in_progress' ? 'Continue the test' : 'Start the test' }}</button>
         <a routerLink="/my-tests" class="btn btn-ghost">Not now</a>
       </section>
     }
@@ -311,7 +311,7 @@ export class TakeTestComponent implements OnInit, OnDestroy {
       this.saveState.set(this.pending.size ? 'saving' : 'saved');
       return true;
     } catch (e: any) {
-      if (e?.status === 400) { this.toast.info(e?.error?.message || 'Your test was handed in.'); this.loadResult(T.attemptId); return false; }
+      if (e?.status === 400) { this.toast.info(e?.error?.message || 'Your test was submitted.'); this.loadResult(T.attemptId); return false; }
       ids.forEach(id => this.pending.add(id));
       this.saveState.set('offline');
       clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.flush(), 4000);
@@ -342,7 +342,7 @@ export class TakeTestComponent implements OnInit, OnDestroy {
 
   go(ev: Event, id: string) { ev.preventDefault(); document.getElementById('tq-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 
-  // ── hand in
+  // ── submit
   askSubmit() { this.confirmOpen.set(true); }
   async submit(auto: boolean) {
     const T = this.t(); if (!T || this.submitting()) return;

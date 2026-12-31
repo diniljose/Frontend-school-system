@@ -96,7 +96,7 @@ type Panel = '' | 'bank' | 'notes' | 'preview' | 'print' | 'copy';
                 </label>
                 <label>Leaving the test screen
                   <select class="form-select" [(ngModel)]="P.settings.leaveLimit" (ngModelChange)="touch()" [disabled]="readonly() || P.locked">
-                    <option [ngValue]="0">Only note it</option>@for (n of [1,2,3,5]; track n) { <option [ngValue]="n">Hand in after {{ n }} {{ n === 1 ? 'time' : 'times' }}</option> }
+                    <option [ngValue]="0">Only note it</option>@for (n of [1,2,3,5]; track n) { <option [ngValue]="n">Submit automatically after {{ n }} {{ n === 1 ? 'time' : 'times' }}</option> }
                   </select>
                 </label>
               </div>
@@ -239,7 +239,7 @@ type Panel = '' | 'bank' | 'notes' | 'preview' | 'print' | 'copy';
             <div class="pb">
               <div class="seg" role="tablist">
                 <button type="button" role="tab" [class.on]="noteSrc === 'paste'" (click)="noteSrc = 'paste'">Paste text</button>
-                <button type="button" role="tab" [class.on]="noteSrc === 'file'" (click)="noteSrc = 'file'">Upload pages</button>
+                <button type="button" role="tab" [class.on]="noteSrc === 'file'" (click)="noteSrc = 'file'; warmReader()">Upload pages</button>
                 <button type="button" role="tab" [class.on]="noteSrc === 'class'" (click)="noteSrc = 'class'; loadClassNotes()">Class notes</button>
               </div>
               <p class="muted small">Questions are made right here on your school's server; nothing is sent anywhere else. Check each one before adding.</p>
@@ -747,6 +747,12 @@ export class PaperBuilderComponent implements OnInit, OnDestroy {
       },
       error: (e) => { this.notesBusy.set(false); if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not read the files'); },
     });
+  }
+  /** start the page reader on the server now, so the first upload does not wait for it */
+  private warmed = false;
+  warmReader() {
+    if (this.warmed) return; this.warmed = true;
+    this.api.post<any>('/tests/suggest/warm', {}).subscribe({ error: () => { this.warmed = false; } });
   }
   loadClassNotes() {
     const P = this.p(); if (!P) return;

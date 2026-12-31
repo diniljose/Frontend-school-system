@@ -70,7 +70,7 @@ import { STATUS_TEXT, typeLabel } from './tests.models';
               </span>
               <span class="nums"><b>{{ x.total }}@if (x.maxMarks && x.maxMarks !== x.total) { /{{ x.maxMarks }} }</b><small>{{ x.questions }} {{ x.questions === 1 ? 'question' : 'questions' }}</small></span>
               @if (x.mode !== 'offline' && x.attempts.started) {
-                <span class="nums"><b>{{ x.attempts.submitted }}</b><small>handed in@if (x.attempts.pending) { · {{ x.attempts.pending }} to mark }</small></span>
+                <span class="nums"><b>{{ x.attempts.submitted }}</b><small>submitted@if (x.attempts.pending) { · {{ x.attempts.pending }} to mark }</small></span>
               }
               <span class="pill" [attr.data-tone]="tone(x.status)">{{ label(x.status) }}</span>
               <span class="upd">{{ x.updatedAt | date:'d MMM' }}</span>

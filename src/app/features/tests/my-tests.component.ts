@@ -8,7 +8,7 @@ import { MyClassStore } from '../my/my-class.store';
 import { MyChildPickerComponent } from '../my/my-child-picker.component';
 
 const STATE: Record<string, { label: string; tone: string }> = {
-  open: { label: 'Open now', tone: 'live' }, retake: { label: 'Try again', tone: 'live' }, in_progress: { label: 'Carry on', tone: 'live' },
+  open: { label: 'Open now', tone: 'live' }, retake: { label: 'Try again', tone: 'live' }, in_progress: { label: 'Not finished', tone: 'live' },
   upcoming: { label: 'Opens later', tone: 'info' }, done: { label: 'Done', tone: 'good' }, missed: { label: 'Missed', tone: 'muted' },
 };
 
@@ -40,14 +40,14 @@ const STATE: Record<string, { label: string; tone: string }> = {
                     @switch (t.state) {
                       @case ('upcoming') { Opens {{ t.opensAt | date:'EEE d MMM, h:mm a' }} }
                       @case ('missed') { Closed {{ t.closesAt | date:'d MMM, h:mm a' }} }
-                      @case ('done') { @if (t.result?.waiting) { Handed in. Marks will show here. } @else if (t.result) { {{ canTake() ? 'Your marks' : 'Marks' }}: <b>{{ t.result.score }} / {{ t.result.maxScore }}</b> } }
+                      @case ('done') { @if (t.result?.waiting) { Submitted. Marks will show here. } @else if (t.result) { {{ canTake() ? 'Your marks' : 'Marks' }}: <b>{{ t.result.score }} / {{ t.result.maxScore }}</b> } }
                       @default { @if (t.closesAt) { Open until {{ t.closesAt | date:'EEE d MMM, h:mm a' }} } }
                     }
                   </small>
                 </div>
                 <span class="pill" [attr.data-tone]="state(t.state).tone">{{ state(t.state).label }}</span>
                 @if (canTake() && (t.state === 'open' || t.state === 'in_progress' || t.state === 'retake')) {
-                  <a class="btn btn-primary btn-sm" [routerLink]="['/my-tests', t._id]">{{ t.state === 'in_progress' ? 'Carry on' : 'Start' }}</a>
+                  <a class="btn btn-primary btn-sm" [routerLink]="['/my-tests', t._id]">{{ t.state === 'in_progress' ? 'Continue' : 'Start' }}</a>
                 } @else if (t.result?.attemptId) {
                   <a class="btn btn-secondary btn-sm" [routerLink]="['/my-tests/result', t.result.attemptId]">See answers</a>
                 }

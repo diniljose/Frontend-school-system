@@ -32,7 +32,7 @@ const STATUS: Record<string, string> = { not_started: 'Not started', in_progress
       </header>
 
       <div class="stats">
-        <span><b>{{ D.summary.handedIn }}</b>/{{ D.summary.students }}<small>handed in</small></span>
+        <span><b>{{ D.summary.handedIn }}</b>/{{ D.summary.students }}<small>submitted</small></span>
         <span><b>{{ D.summary.inProgress }}</b><small>taking it now</small></span>
         <span [class.attn]="D.summary.waitingForMarking"><b>{{ D.summary.waitingForMarking }}</b><small>to mark</small></span>
         <span><b>{{ D.summary.average ?? '–' }}</b>@if (D.summary.average !== null) { /{{ D.paper.maxMarks }} }<small>average</small></span>
@@ -48,13 +48,13 @@ const STATUS: Record<string, string> = { not_started: 'Not started', in_progress
 
       <div class="card tbl">
         <table>
-          <thead><tr><th>Student</th><th>Section</th><th>Status</th><th class="r">Marks</th><th class="r">Left screen</th><th>Handed in</th><th></th></tr></thead>
+          <thead><tr><th>Student</th><th>Section</th><th>Status</th><th class="r">Marks</th><th class="r">Left screen</th><th>Submitted</th><th></th></tr></thead>
           <tbody>
             @for (r of rows(); track r.studentId) {
               <tr [class.click]="!!r.attemptId && r.status !== 'in_progress'" (click)="r.attemptId && r.status !== 'in_progress' && openAttempt(r.attemptId)">
                 <td><b>{{ r.name }}</b>@if (r.roll) { <small> · {{ r.roll }}</small> }</td>
                 <td>{{ r.section || '–' }}</td>
-                <td><span class="st" [attr.data-s]="r.status">{{ statusText(r.status) }}@if (r.pending) { ({{ r.pending }}) }</span>@if (r.autoSubmitted) { <small class="muted"> · handed in by the timer</small> }</td>
+                <td><span class="st" [attr.data-s]="r.status">{{ statusText(r.status) }}@if (r.pending) { ({{ r.pending }}) }</span>@if (r.autoSubmitted) { <small class="muted"> · submitted when time ran out</small> }</td>
                 <td class="r">@if (r.score !== null) { <b>{{ r.score }}</b>/{{ r.maxScore }} } @else { – }</td>
                 <td class="r" [class.warn]="r.leaves > 0">{{ r.leaves || '–' }}</td>
                 <td>{{ r.submittedAt ? (r.submittedAt | date:'d MMM, h:mm a') : '–' }}</td>
@@ -160,7 +160,7 @@ export class PaperMarkingComponent implements OnInit {
   busy = signal(false);
   a = signal<any | null>(null);
   filter = signal<'all' | 'mark' | 'done' | 'not'>('all');
-  filters = [{ v: 'all' as const, label: 'Everyone' }, { v: 'mark' as const, label: 'To mark' }, { v: 'done' as const, label: 'Marked' }, { v: 'not' as const, label: 'Not handed in' }];
+  filters = [{ v: 'all' as const, label: 'Everyone' }, { v: 'mark' as const, label: 'To mark' }, { v: 'done' as const, label: 'Marked' }, { v: 'not' as const, label: 'Not submitted' }];
   rows = computed(() => {
     const all = this.d()?.rows || [];
     const f = this.filter();
@@ -236,7 +236,7 @@ export class PaperMarkingComponent implements OnInit {
     });
   }
   closeNow() {
-    if (!confirm('Close the test now? Students still answering are handed in when their time runs out.')) return;
+    if (!confirm('Close the test now? Answers of students still writing are submitted when their time runs out.')) return;
     this.api.post<any>(`/tests/papers/${this.id}/close`, {}).subscribe({ next: () => { this.toast.success('The test is closed.'); this.load(); } });
   }
 }
