@@ -5,16 +5,18 @@ import { ThemeService } from './core/services/theme.service';
 import { CommandPaletteService } from './core/services/command-palette.service';
 import { ToastContainerComponent } from './shared/components/toast-container.component';
 import { CommandPaletteComponent } from './shared/components/command-palette.component';
+import { ConfirmDialogComponent } from './shared/components/confirm-dialog.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, ToastContainerComponent, CommandPaletteComponent],
+  imports: [RouterOutlet, ToastContainerComponent, CommandPaletteComponent, ConfirmDialogComponent],
   template: `
     <a class="skip-link" href="#main-content">Skip to content</a>
     <router-outlet />
     <app-toast-container />
     <app-command-palette />
+    <app-confirm-dialog />
   `,
 })
 export class AppComponent {

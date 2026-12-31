@@ -7,6 +7,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 interface SubjectAssignment {
   _id?: string;
   subject: { _id: string; name: string; code: string };
@@ -70,7 +71,7 @@ interface SubjectAssignment {
                 <div class="card-content-grid">
                   <!-- Class & Grade -->
                   <div class="info-group">
-                    <span class="info-label">📖 Class</span>
+                    <span class="info-label">Class</span>
                     <div class="info-value">
                       <span class="class-badge">{{ a.class.name }}</span>
                       <span class="class-sub">Grade {{ a.class.grade }}</span>
@@ -79,7 +80,7 @@ interface SubjectAssignment {
 
                   <!-- Sections -->
                   <div class="info-group">
-                    <span class="info-label">📑 Sections</span>
+                    <span class="info-label">Sections</span>
                     <div class="info-value">
                       @for (s of a.sections; track s) {
                         <span class="section-badge">{{ s }}</span>
@@ -92,7 +93,7 @@ interface SubjectAssignment {
                   <!-- Academic Year -->
                   @if (a.academicYear) {
                     <div class="info-group">
-                      <span class="info-label">📅 Academic Year</span>
+                      <span class="info-label">Academic year</span>
                       <div class="info-value">
                         <span class="year-badge" [class.current]="a.academicYear.isCurrent">
                           {{ a.academicYear.name }}
@@ -155,7 +156,7 @@ interface SubjectAssignment {
                 <select class="form-select" [(ngModel)]="newAssignment.classId" (change)="onClassChange()">
                   <option value="">Select Class</option>
                   @for (c of classes(); track c._id) {
-                    <option [value]="c._id">{{ c.name }} - Grade {{ c.grade }}</option>
+                    <option [value]="c._id">{{ c.name }}</option>
                   }
                 </select>
               </div>
@@ -388,6 +389,7 @@ interface SubjectAssignment {
   `]
 })
 export class TeacherAssignmentsComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -512,8 +514,8 @@ export class TeacherAssignmentsComponent implements OnInit {
     });
   }
 
-  removeAssignment(assignment: SubjectAssignment): void {
-    if (!confirm(`Remove ${assignment.subject.name} from ${assignment.class.name}?`)) return;
+  async removeAssignment(assignment: SubjectAssignment): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Remove ${assignment.subject.name} from ${assignment.class.name}?`, danger: true, confirm: 'Remove' }))) return;
 
     // Use POST with action path since DELETE with body isn't well supported
     this.api.post(`/teachers/${this.teacherId}/remove-subject-class-assignment`, {

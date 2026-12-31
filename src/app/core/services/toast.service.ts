@@ -14,6 +14,7 @@ export interface Toast {
 export class ToastService {
   readonly toasts = signal<Toast[]>([]);
   private counter = 0;
+  private recent: { id: number; text: string; at: number }[] = [];
 
   success(title: string, message?: string): void {
     this.show('success', title, message);
@@ -41,7 +42,17 @@ export class ToastService {
   }
 
   private show(type: Toast['type'], title: string, message?: string, duration = 4000, action?: Toast['action']): number {
+    // the same problem reported twice (by the page and by the general error handler) shows once
+    const text = (message || title || '').toLowerCase().replace(/[\s,.;:!]+/g, '');
+    const now = Date.now();
+    const twin = this.recent.find(r => r.text === text && now - r.at < 2000);
+    if (twin && !action) {
+      // keep the clearer one: a page's own title ("Could not delete") over the general "Please check"
+      if (title && !/^please check$/i.test(title)) this.toasts.update(t => t.map(x => x.id === twin.id ? { ...x, title } : x));
+      return twin.id;
+    }
     const id = ++this.counter;
+    this.recent = [...this.recent.filter(r => now - r.at < 2000), { id, text, at: now }];
     const toast: Toast = { id, type, title, message, duration, action };
     this.toasts.update(t => [...t, toast]);
     if (duration > 0) {

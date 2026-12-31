@@ -6,6 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { IconComponent } from '../../shared/components/icon.component';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 type Mode = 'everyone' | 'groups' | 'classes' | 'people' | 'smart';
 type Kind = 'student' | 'parent' | 'teacher' | 'staff';
 interface Person { kind: Kind; id: string; name: string; detail?: string; hasLogin?: boolean }
@@ -321,6 +322,7 @@ const GROUPS = [
   `],
 })
 export class NotificationComposeComponent implements OnInit, OnDestroy {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
 
@@ -559,9 +561,9 @@ export class NotificationComposeComponent implements OnInit, OnDestroy {
     return this.smart() ? 1 : 0;
   }
 
-  useTemplate(t: typeof TEMPLATES[number]): void {
+  async useTemplate(t: typeof TEMPLATES[number]): Promise<void> {
     const typedSomething = this.message.trim() && !TEMPLATES.some(x => x.message === this.message);
-    if (typedSomething && t.message && !confirm('Replace your message with this template?')) return;
+    if (typedSomething && t.message && !(await this.confirmBox.ask({ title: 'Replace your message with this template?' }))) return;
     this.tplKey = t.key; this.type = t.type;
     if (t.title && (!this.title || TEMPLATES.some(x => x.title === this.title))) this.title = t.title;
     if (t.message) this.message = t.message;
@@ -591,8 +593,8 @@ export class NotificationComposeComponent implements OnInit, OnDestroy {
     return `${parts.join(', ')} have no app login yet, so they can't see in-app messages. Give them a login to reach them.`;
   }
 
-  save(send: boolean): void {
-    if (send && this.hasBlanks() && !confirm('Your message still has [brackets] to fill in. Send anyway?')) return;
+  async save(send: boolean): Promise<void> {
+    if (send && this.hasBlanks() && !(await this.confirmBox.ask({ title: 'Your message still has [brackets] to fill in. Send anyway?' }))) return;
     const body: any = {
       title: this.title.trim(), message: this.message.trim(), type: this.type, priority: this.priority,
       audience: this.audience(),

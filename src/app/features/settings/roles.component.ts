@@ -7,6 +7,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 interface Role {
   _id: string;
   name: string;
@@ -100,14 +101,14 @@ interface PermissionModule {
 
               <div class="role-actions">
                 <button class="btn btn-ghost btn-sm" (click)="viewRole(role)">
-                  <span>👁️</span> View
+                  <app-icon name="eye" [size]="14" /> View
                 </button>
                 <button *appHasPermission="'role:update'" class="btn btn-ghost btn-sm" (click)="editRole(role)">
-                  <span>✏️</span> Edit
+                  <app-icon name="edit" [size]="14" /> Edit
                 </button>
                 @if (!role.isSystemRole) {
                   <button *appHasPermission="'role:delete'" class="btn btn-ghost btn-sm btn-danger" (click)="deleteRole(role._id)">
-                    <span>🗑️</span> Delete
+                    <app-icon name="trash" [size]="14" /> Delete
                   </button>
                 }
               </div>
@@ -197,7 +198,7 @@ interface PermissionModule {
                 @for (module of permissionModules(); track module.code) {
                   <div class="module-card" [class.active]="hasAnyPermission(module.code)" [class.readonly]="modalMode() === 'view'">
                     <div class="module-header">
-                      <div class="module-icon">{{ getModuleIcon(module.code) }}</div>
+                      <div class="module-icon"><app-icon [name]="getModuleIcon(module.code)" [size]="20" /></div>
                       <div class="module-info">
                         <h4>{{ module.name }}</h4>
                         <small>{{ module.description }}</small>
@@ -224,7 +225,7 @@ interface PermissionModule {
                             [disabled]="modalMode() === 'view'"
                           />
                           <span class="perm-name">{{ getActionLabel(perm) }}</span>
-                          <span class="perm-icon">{{ getActionIcon(perm) }}</span>
+                          
                         </label>
                       }
                     </div>
@@ -821,6 +822,7 @@ interface PermissionModule {
   `]
 })
 export class RolesComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
 
@@ -840,26 +842,26 @@ export class RolesComponent implements OnInit {
   };
 
   private moduleIcons: Record<string, string> = {
-    user: '👤',
-    student: '🎓',
-    teacher: '👨‍🏫',
-    parent: '👪',
-    class: '🏫',
-    subject: '📚',
-    exam: '📝',
-    result: '📊',
-    attendance: '✅',
-    fee: '💰',
-    timetable: '📅',
-    transport: '🚌',
-    'academic-year': '📆',
-    notification: '🔔',
-    report: '📈',
-    settings: '⚙️',
-    transfer: '🔄',
-    promotion: '⬆️',
-    enrollment: '📋',
-    event: '🎉',
+    user: 'user',
+    student: 'students',
+    teacher: 'teacher',
+    parent: 'parents',
+    class: 'classes',
+    subject: 'book',
+    exam: 'exam',
+    result: 'results',
+    attendance: 'attendance',
+    fee: 'fees',
+    timetable: 'clock',
+    transport: 'bus',
+    'academic-year': 'calendar-range',
+    notification: 'bell',
+    report: 'reports',
+    settings: 'settings',
+    transfer: 'shuffle',
+    promotion: 'arrow-up-right',
+    enrollment: 'user-plus',
+    event: 'event',
   };
 
   private roleColors: Record<string, string> = {
@@ -910,7 +912,7 @@ export class RolesComponent implements OnInit {
   }
 
   getModuleIcon(code: string): string {
-    return this.moduleIcons[code] || '📋';
+    return this.moduleIcons[code] || 'list';
   }
 
   getModuleCount(permissions: string[]): number {
@@ -929,16 +931,6 @@ export class RolesComponent implements OnInit {
     return special[action] || action || perm;
   }
 
-  getActionIcon(perm: string): string {
-    const action = perm.split(':')[1];
-    const icons: Record<string, string> = {
-      create: '➕',
-      view: '👁️',
-      update: '✏️',
-      delete: '🗑️',
-    };
-    return icons[action] || '•';
-  }
 
   hasAnyPermission(moduleCode: string): boolean {
     return this.formData.permissions.some(p => p.startsWith(`${moduleCode}:`));
@@ -1061,8 +1053,8 @@ export class RolesComponent implements OnInit {
     });
   }
 
-  deleteRole(id: string): void {
-    if (!confirm('Are you sure you want to delete this role? This action cannot be undone.')) return;
+  async deleteRole(id: string): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: 'Are you sure you want to delete this role? This action cannot be undone.', danger: true }))) return;
 
     this.api.delete(`/roles/${id}`).subscribe({
       next: () => {

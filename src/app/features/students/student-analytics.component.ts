@@ -143,7 +143,7 @@ interface AnalyticsData {
 
       <!-- Overall Trend Indicator -->
       <div class="trend-banner" [class]="getTrendBannerClass()">
-        <span class="trend-icon">{{ getTrendEmoji() }}</span>
+        <span class="trend-icon" [class.down]="analytics()?.summary?.overallTrend === 'declining'"><app-icon [name]="getTrendEmoji()" [size]="22" /></span>
         <div class="trend-content">
           <strong>Overall Performance Trend: {{ getTrendLabel() }}</strong>
           <p>{{ getTrendMessage() }}</p>
@@ -253,6 +253,7 @@ interface AnalyticsData {
     }
   `,
   styles: [`
+    .trend-icon.down { display: inline-flex; transform: scaleY(-1); }
     .empty-state { text-align: center; padding: var(--space-12); }
     .empty-icon { font-size: 64px; opacity: 0.5; margin-bottom: var(--space-4); }
     .empty-state h2 { margin-bottom: var(--space-2); }
@@ -414,10 +415,10 @@ export class StudentAnalyticsComponent implements OnInit {
 
   getTrendEmoji(): string {
     const trend = this.analytics()?.summary?.overallTrend;
-    if (trend === 'improving') return '📈';
-    if (trend === 'declining') return '📉';
-    if (trend === 'insufficient-data') return '🔎';
-    return '➡️';
+    if (trend === 'improving') return 'trending';
+    if (trend === 'declining') return 'trending';
+    if (trend === 'insufficient-data') return 'search';
+    return 'arrow-right';
   }
 
   getTrendLabel(): string {

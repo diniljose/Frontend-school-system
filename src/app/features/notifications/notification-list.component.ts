@@ -9,6 +9,7 @@ import { NotificationInboxService, InboxItem } from '../../core/services/notific
 import { IconComponent } from '../../shared/components/icon.component';
 import { ComposePrefill, NotificationComposeComponent } from './notification-compose.component';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 type Tab = 'inbox' | 'sent' | 'scheduled';
 
 const TYPE_ICON: Record<string, string> = {
@@ -239,6 +240,7 @@ const TYPE_ICON: Record<string, string> = {
   `],
 })
 export class NotificationListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private auth = inject(AuthService);
@@ -345,9 +347,9 @@ export class NotificationListComponent implements OnInit {
     this.api.get<any>(`/notifications/${d._id}/recipients`, { status: f, page, limit: 50 }).subscribe({ next: (r: any) => this.rec.set(r?.data ?? r) });
   }
 
-  remind(d: any): void {
+  async remind(d: any): Promise<void> {
     const left = (d.reach?.total || 0) - (this.rec()?.readCount ?? d.readCount);
-    if (!confirm(`Send this again to the ${left} ${left === 1 ? 'person' : 'people'} who haven't read it?`)) return;
+    if (!(await this.confirmBox.ask({ title: `Send this again to the ${left} ${left === 1 ? 'person' : 'people'} who haven't read it?` }))) return;
     this.api.post<any>(`/notifications/${d._id}/remind`, {}).subscribe({
       next: (r: any) => { this.toast.success(`Reminder sent to ${(r?.data ?? r)?.reach?.total}`); this.detail.set(null); this.loadSent(1); },
       error: (e) => this.toast.error('Could not remind', e?.error?.message),
@@ -365,9 +367,9 @@ export class NotificationListComponent implements OnInit {
     this.api.put<any>(`/notifications/${n._id}/cancel`, {}).subscribe({ next: () => { this.toast.success('Cancelled. It will not be sent.'); this.loadSent(1); this.loadWaiting(); } });
   }
 
-  remove(n: any): void {
+  async remove(n: any): Promise<void> {
     const sentMsg = n.status === 'sent';
-    if (!confirm(sentMsg ? 'Delete this message? It will disappear from everyone\'s inbox.' : 'Delete this message?')) return;
+    if (!(await this.confirmBox.ask({ title: sentMsg ? 'Delete this message? It will disappear from everyone\'s inbox.' : 'Delete this message?', danger: true }))) return;
     this.api.delete<any>(`/notifications/${n._id}`).subscribe({
       next: () => { this.toast.success('Deleted'); this.detail.set(null); this.loadSent(this.sentPage()); this.loadWaiting(); },
       error: (e) => this.toast.error('Could not delete', e?.error?.message),

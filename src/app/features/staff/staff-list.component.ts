@@ -11,6 +11,7 @@ import { PersonAvatarComponent } from '../../shared/components/person-avatar.com
 import { SidePanelComponent } from '../../shared/components/side-panel.component';
 import { AREA_GROUPS, AccessArea, accessAreas, accessHeadline } from '../../shared/utils/access-summary';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 type Cat = '' | 'management' | 'teaching' | 'office' | 'support' | 'nologin';
 interface StaffRole { code: string; name: string; description: string; permissions: string[]; teaching: boolean; people: number }
 
@@ -405,6 +406,7 @@ const JOB_IDEAS: Record<string, string[]> = {
   `],
 })
 export class StaffListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private toast = inject(ToastService);
@@ -527,8 +529,8 @@ export class StaffListComponent implements OnInit {
     if (!b.email) delete b.email;
     this.api.patch<any>(`/staff/${p._id}`, b).subscribe({ next: () => { this.busy.set(false); this.toast.success('Details saved'); this.load(); }, error: (e) => this.err(e, 'Details not saved') });
   }
-  markLeft(p: any) {
-    if (!confirm(`Mark ${p.name} as no longer working here?${p.login ? ' Their app access will stop too.' : ''}`)) return;
+  async markLeft(p: any) {
+    if (!(await this.confirmBox.ask({ title: `Mark ${p.name} as no longer working here?${p.login ? ' Their app access will stop too.' : ''}`, danger: true }))) return;
     this.busy.set(true);
     this.api.patch<any>(`/staff/${p._id}`, { isActive: false }).subscribe({ next: () => { this.busy.set(false); this.toast.success(`${p.name} moved to “Left”`); this.close(); this.load(); }, error: (e) => this.err(e, 'Not changed') });
   }

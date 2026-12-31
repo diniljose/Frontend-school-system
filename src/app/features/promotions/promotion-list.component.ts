@@ -9,6 +9,7 @@ import { IconComponent } from '../../shared/components/icon.component';
 import { PersonAvatarComponent } from '../../shared/components/person-avatar.component';
 import { SidePanelComponent } from '../../shared/components/side-panel.component';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 interface Yr { _id: string; name: string; stage: 'past' | 'current' | 'next' | 'later'; isCurrent: boolean; students: number; startDate: string }
 interface Sec { section: string; students: number; promoted: number; retained: number; graduated: number; waiting: number; state: 'todo' | 'partly' | 'done' | 'empty'; nextPlaces: { className: string; section: string; n: number }[] }
 interface Cls { classId: string; name: string; isLast: boolean; defaultNext: { classId: string; name: string } | null; sections: Sec[] }
@@ -254,6 +255,7 @@ interface Cls { classId: string; name: string; isLast: boolean; defaultNext: { c
   `],
 })
 export class PromotionListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private toast = inject(ToastService);
@@ -353,11 +355,11 @@ export class PromotionListComponent implements OnInit {
     const main = this.mode === 'graduate' ? `Graduate ${go}` : `Promote ${go} to ${S?.classes.find((c: any) => c._id === this.toClassId)?.name || '…'}${this.toSection ? ' ' + this.toSection : ''}`;
     return k ? `${main}, keep back ${k}` : main;
   }
-  decide(): void {
+  async decide(): Promise<void> {
     const S = this.sec(); const O = this.ov(); if (!S || !O) return;
     const go = this.waiting().length - this.keep.size;
     const where = this.mode === 'graduate' ? 'graduate' : `move to ${S.classes.find((c: any) => c._id === this.toClassId)?.name} ${this.toSection}`.trim();
-    if (!confirm(`${S.class.name}${S.class.section ? ' ' + S.class.section : ''}: ${go} student${go === 1 ? '' : 's'} ${where}${this.keep.size ? `, ${this.keep.size} repeat ${S.class.name}` : ''} in ${S.to?.name}.\n\n${S.to?.isCurrent ? 'This year has already started, so they move now.' : `They stay in their class until ${S.to?.name} starts. You can undo this until then.`}`)) return;
+    if (!(await this.confirmBox.ask({ title: `${S.class.name}${S.class.section ? ' ' + S.class.section : ''}: ${go} student${go === 1 ? '' : 's'} ${where}${this.keep.size ? `, ${this.keep.size} repeat ${S.class.name}` : ''} in ${S.to?.name}.\n\n${S.to?.isCurrent ? 'This year has already started, so they move now.' : `They stay in their class until ${S.to?.name} starts. You can undo this until then.`}`, confirm: 'Confirm' }))) return;
     this.busy.set(true);
     const body: any = { fromYear: O.from._id, toYear: O.to._id, classId: S.class._id, section: S.class.section || undefined, keepBack: [...this.keep] };
     if (this.mode === 'graduate') body.graduate = true; else { body.toClassId = this.toClassId; body.toSection = this.toSection || undefined; }
@@ -372,9 +374,9 @@ export class PromotionListComponent implements OnInit {
       error: (e) => this.err(e, 'Not saved'),
     });
   }
-  undo(ids: string[] | null, name: string): void {
+  async undo(ids: string[] | null, name: string): Promise<void> {
     const S = this.sec(); const O = this.ov(); if (!S || !O) return;
-    if (!confirm(ids ? `Undo the decision for ${name}?` : `Undo all decisions for ${S.class.name}${S.class.section ? ' ' + S.class.section : ''}? Their ${S.to?.name} places are removed.`)) return;
+    if (!(await this.confirmBox.ask({ title: ids ? `Undo the decision for ${name}?` : `Undo all decisions for ${S.class.name}${S.class.section ? ' ' + S.class.section : ''}? Their ${S.to?.name} places are removed.`, danger: true }))) return;
     this.busy.set(true);
     this.api.post<any>('/year-end/section/undo', { fromYear: O.from._id, toYear: O.to._id, classId: S.class._id, section: S.class.section || undefined, ...(ids ? { studentIds: ids } : {}) }).subscribe({
       next: (r: any) => { this.busy.set(false); this.toast.success('Undone', `${(r?.data ?? r).undone} back to waiting`); this.fetchSection(); this.load(); },

@@ -13,6 +13,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 import {
   AssessmentComponent,
   AssessmentScheme,
@@ -1090,6 +1091,7 @@ interface SubjectForm {
   `]
 })
 export class SubjectListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   
@@ -1177,8 +1179,8 @@ export class SubjectListComponent implements OnInit {
     this.router.navigate([], { queryParams: { open: s._id }, queryParamsHandling: 'merge', replaceUrl: true });
     this.api.get<any>(`/subjects/${s._id}/teaching`, this.viewingYear.params()).subscribe({ next: (r) => this.usage.set((r?.data ?? r)?.usage || null) });
   }
-  close(): void {
-    if (this.panelDirty() && !confirm('You changed some teachers but did not save. Close anyway?')) return;
+  async close(): Promise<void> {
+    if (this.panelDirty() && !(await this.confirmBox.ask({ title: 'You changed some teachers but did not save. Close anyway?' }))) return;
     this.cur.set(null); this.panelExtra.set([]);
     this.router.navigate([], { queryParams: { open: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
@@ -1212,9 +1214,9 @@ export class SubjectListComponent implements OnInit {
   usageParts(u: any): string[] {
     return [u.timetables ? `${u.timetables} ${u.timetables === 1 ? 'timetable' : 'timetables'}` : '', u.exams ? `${u.exams} ${u.exams === 1 ? 'exam' : 'exams'}` : '', u.results ? `${u.results} mark ${u.results === 1 ? 'sheet' : 'sheets'}` : ''].filter(Boolean);
   }
-  toggleActive(s: any) {
+  async toggleActive(s: any) {
     const on = !s.isActive;
-    if (!on && !confirm(`Switch off ${s.name}? It stays on old mark sheets and timetables, but can’t be picked for anything new.`)) return;
+    if (!on && !(await this.confirmBox.ask({ title: `Switch off ${s.name}? It stays on old mark sheets and timetables, but can’t be picked for anything new.`, danger: true }))) return;
     this.api.patch(`/subjects/${s._id}`, { isActive: on }).subscribe({
       next: () => { this.toast.success(on ? `${s.name} is switched on` : `${s.name} is switched off`); this.loadOverview(); },
       error: (e) => { if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not change it'); },
@@ -1483,8 +1485,8 @@ export class SubjectListComponent implements OnInit {
     );
   }
 
-  delete(id: string): void {
-    if (!confirm('Delete this subject for good? This can’t be undone. (A subject already used for marks or timetables can only be switched off.)')) return;
+  async delete(id: string): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: 'Delete this subject for good? This can’t be undone. (A subject already used for marks or timetables can only be switched off.)', danger: true, confirm: 'Delete' }))) return;
     this.api.delete(`/subjects/${id}`).subscribe({
       next: () => {
         this.toast.success('Subject deleted');

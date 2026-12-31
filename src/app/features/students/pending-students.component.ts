@@ -114,7 +114,7 @@ interface PendingStudent {
 
                   @if (student.parentInfo) {
                     <div class="parent-section">
-                      <h4>👨‍👩‍👦 Parent/Guardian Information</h4>
+                      <h4>Parent or guardian</h4>
                       <div class="info-grid">
                         <div class="info-item">
                           <label>Name</label>
@@ -202,7 +202,7 @@ interface PendingStudent {
               <select class="form-select" [(ngModel)]="approveForm.classId" (change)="onApproveClassChange()">
                 <option value="">Keep original</option>
                 @for (c of classes(); track c._id) {
-                  <option [value]="c._id">{{ c.name }} (Grade {{ c.grade }})</option>
+                  <option [value]="c._id">{{ c.name }}</option>
                 }
               </select>
             </div>

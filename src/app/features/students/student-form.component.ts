@@ -40,22 +40,27 @@ const DRAFT = 'student.new';
       <div class="grid grid-3">
         <div class="form-group">
           <label>First Name *</label>
-          <input type="text" class="form-input" [(ngModel)]="student.firstName" name="firstName" required />
+          <input type="text" class="form-input" [class.invalid]="tried() && err('firstName')" [(ngModel)]="student.firstName" name="firstName" required maxlength="100" autocomplete="off" />
+          @if (tried() && err('firstName')) { <small class="field-error" role="alert">{{ err('firstName') }}</small> }
         </div>
         <div class="form-group">
           <label>Last Name *</label>
-          <input type="text" class="form-input" [(ngModel)]="student.lastName" name="lastName" required />
+          <input type="text" class="form-input" [class.invalid]="tried() && err('lastName')" [(ngModel)]="student.lastName" name="lastName" required maxlength="100" autocomplete="off" />
+          @if (tried() && err('lastName')) { <small class="field-error" role="alert">{{ err('lastName') }}</small> }
         </div>
         <div class="form-group">
           <label>Email</label>
-          <input type="email" class="form-input" [ngModel]="student.email" (ngModelChange)="onEmail($event)" name="email" />
+          <input type="email" class="form-input" [class.invalid]="tried() && err('email')" [ngModel]="student.email" (ngModelChange)="onEmail($event)" name="email" />
+          @if (tried() && err('email')) { <small class="field-error" role="alert">{{ err('email') }}</small> }
         </div>
       </div>
 
       <div class="grid grid-3">
         <div class="form-group">
           <label>Date of Birth</label>
-          <input type="date" class="form-input" [(ngModel)]="student.dateOfBirth" name="dob" />
+          <input type="date" class="form-input" [class.invalid]="err('dateOfBirth')" [(ngModel)]="student.dateOfBirth" name="dob" [max]="maxDob" min="1950-01-01" />
+          @if (err('dateOfBirth')) { <small class="field-error" role="alert">{{ err('dateOfBirth') }}</small> }
+          @else if (ageText()) { <small class="hint">{{ ageText() }}</small> }
         </div>
         <div class="form-group">
           <label>Gender</label>
@@ -68,7 +73,8 @@ const DRAFT = 'student.new';
         </div>
         <div class="form-group">
           <label>Phone</label>
-          <input type="tel" class="form-input" [(ngModel)]="student.phone" name="phone" />
+          <input type="tel" class="form-input" [class.invalid]="err('phone')" [(ngModel)]="student.phone" name="phone" inputmode="tel" maxlength="20" placeholder="e.g. 98765 43210" />
+          @if (err('phone')) { <small class="field-error" role="alert">{{ err('phone') }}</small> }
         </div>
       </div>
 
@@ -89,7 +95,8 @@ const DRAFT = 'student.new';
         </div>
         <div class="form-group">
           <label>Guardian Phone</label>
-          <input type="tel" class="form-input" [(ngModel)]="student.guardianPhone" name="guardianPhone" />
+          <input type="tel" class="form-input" [class.invalid]="err('guardianPhone')" [(ngModel)]="student.guardianPhone" name="guardianPhone" inputmode="tel" maxlength="20" placeholder="e.g. 98765 43210" />
+          @if (err('guardianPhone')) { <small class="field-error" role="alert">{{ err('guardianPhone') }}</small> }
         </div>
       </div>
 
@@ -379,7 +386,45 @@ export class StudentFormComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** pressed Save at least once: from then on empty required fields show their message */
+  tried = signal(false);
+  /** a 2-year-old is the youngest a school takes */
+  readonly maxDob = (() => { const d = new Date(); d.setFullYear(d.getFullYear() - 2); return d.toISOString().slice(0, 10); })();
+  /** the problem with one field, in plain words ('' when fine). Typed values are checked as you go; empty required ones after Save. */
+  err(f: string): string {
+    const s: any = this.student; const v = String(s[f] ?? '').trim();
+    const phone = (x: string) => x && (!/^\+?[\d\s\-().]*$/.test(x) || !/^(\D*\d){6,15}\D*$/.test(x)) ? 'Use 6 to 15 digits (spaces, + - ( ) are fine).' : '';
+    switch (f) {
+      case 'firstName': case 'lastName': return !v ? `${f === 'firstName' ? 'First' : 'Last'} name is needed.` : v.length < 2 ? 'At least 2 letters.' : '';
+      case 'email': return v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Enter a full email, like name@school.com.' : '';
+      case 'phone': case 'guardianPhone': return phone(v);
+      case 'dateOfBirth': {
+        if (!v) return '';
+        const d = new Date(v); if (isNaN(+d)) return 'Enter a real date.';
+        if (d > new Date()) return 'This date is in the future.';
+        if (v > this.maxDob) return 'A student must be at least 2 years old.';
+        if (d.getFullYear() < 1950) return 'Check the year.';
+        return '';
+      }
+    }
+    return '';
+  }
+  /** "11 years old" under the date of birth, so a typo in the year is easy to spot */
+  ageText(): string {
+    const v = this.student?.dateOfBirth; if (!v) return '';
+    const d = new Date(v); if (isNaN(+d)) return '';
+    const n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--;
+    return a >= 0 ? `${a} year${a === 1 ? '' : 's'} old` : '';
+  }
+
   onSubmit(): void {
+    this.tried.set(true);
+    const bad = ['firstName', 'lastName', 'email', 'dateOfBirth', 'phone', 'guardianPhone'].map(f => this.err(f)).filter(Boolean);
+    if (bad.length) {
+      this.toast.warning('Please check the form', bad.length === 1 ? bad[0] : `${bad.length} fields need attention. They are marked in red.`);
+      setTimeout(() => (document.querySelector('.form-input.invalid') as HTMLElement | null)?.focus(), 0);
+      return;
+    }
     if (!this.isEdit()) {
       if (!this.selectedClass || !this.selectedAcademicYear) {
         this.toast.error('Select both an academic year and class before creating the student.');

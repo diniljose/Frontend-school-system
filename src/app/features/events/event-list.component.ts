@@ -9,16 +9,17 @@ import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 // Event Type options
 const EVENT_TYPES = [
-  { value: 'academic', label: '📚 Academic', color: '#3b82f6' },
-  { value: 'cultural', label: '🎭 Cultural', color: '#8b5cf6' },
-  { value: 'sports', label: '🏃 Sports', color: '#ef4444' },
-  { value: 'holiday', label: '🎉 Holiday', color: '#10b981' },
-  { value: 'exam', label: '📝 Exam', color: '#f59e0b' },
-  { value: 'meeting', label: '👥 Meeting', color: '#6366f1' },
-  { value: 'celebration', label: '🎊 Celebration', color: '#ec4899' },
-  { value: 'other', label: '📌 Other', color: '#6b7280' },
+  { value: 'academic', label: 'Academic', color: '#3b82f6' },
+  { value: 'cultural', label: 'Cultural', color: '#8b5cf6' },
+  { value: 'sports', label: 'Sports', color: '#ef4444' },
+  { value: 'holiday', label: 'Holiday', color: '#10b981' },
+  { value: 'exam', label: 'Exam', color: '#f59e0b' },
+  { value: 'meeting', label: 'Meeting', color: '#6366f1' },
+  { value: 'celebration', label: 'Celebration', color: '#ec4899' },
+  { value: 'other', label: 'Other', color: '#6b7280' },
 ];
 
 // Visibility options
@@ -134,28 +135,28 @@ interface Event {
             <h3>{{ event.title || event.name }}</h3>
             <p class="event-desc">{{ event.description }}</p>
             <div class="event-meta">
-              <div class="meta-item">📅 {{ formatDate(event.startDate) }} - {{ formatDate(event.endDate) }}</div>
-              <div class="meta-item">📍 {{ event.venue || 'TBD' }}</div>
+              <div class="meta-item"><app-icon name="calendar" [size]="14" /> {{ formatDate(event.startDate) }}@if (formatDate(event.endDate) !== formatDate(event.startDate)) { – {{ formatDate(event.endDate) }} }</div>
+              <div class="meta-item"><app-icon name="map" [size]="14" /> {{ event.venue || 'Place not set yet' }}</div>
               @if (event.budget) {
-                <div class="meta-item">💰 {{ event.budget | schoolCurrency:'symbol':'1.0-0' }}</div>
+                <div class="meta-item"><app-icon name="wallet" [size]="14" /> {{ event.budget | schoolCurrency:'symbol':'1.0-0' }}</div>
               }
             </div>
             <div class="event-participants">
               @if (event.responsibleTeachers?.length) {
                 <div class="participant-group">
-                  <span class="label">👨‍🏫 Teachers:</span>
+                  <span class="label">Teachers:</span>
                   <span class="count">{{ event.responsibleTeachers?.length || 0 }}</span>
                 </div>
               }
               @if (event.assignedStudents?.length) {
                 <div class="participant-group">
-                  <span class="label">🎓 Students:</span>
+                  <span class="label">Students:</span>
                   <span class="count">{{ event.assignedStudents?.length || 0 }}</span>
                 </div>
               }
               @if (event.leaders?.length) {
                 <div class="participant-group">
-                  <span class="label">⭐ Leaders:</span>
+                  <span class="label">Leaders:</span>
                   <span class="count">{{ event.leaders?.length || 0 }}</span>
                 </div>
               }
@@ -185,7 +186,7 @@ interface Event {
         <div class="modal-content modal-lg" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <h2>{{ editingEvent ? 'Edit Event' : 'Add New Event' }}</h2>
-            <button class="close-btn" (click)="closeModal()">✕</button>
+            <button class="close-btn" (click)="closeModal()" aria-label="Close"><app-icon name="x" [size]="18" /></button>
           </div>
           <div class="modal-body">
             <div class="form-grid">
@@ -212,7 +213,7 @@ interface Event {
               </div>
               <div class="form-group">
                 <label>Start Date *</label>
-                <input type="date" class="form-input" [(ngModel)]="form.startDate" />
+                <input type="date" class="form-input" [ngModel]="form.startDate" (ngModelChange)="onStartDate($event)" />
               </div>
               <div class="form-group">
                 <label>Start Time</label>
@@ -220,7 +221,7 @@ interface Event {
               </div>
               <div class="form-group">
                 <label>End Date *</label>
-                <input type="date" class="form-input" [(ngModel)]="form.endDate" />
+                <input type="date" class="form-input" [(ngModel)]="form.endDate" [min]="form.startDate" />
               </div>
               <div class="form-group">
                 <label>End Time</label>
@@ -236,21 +237,21 @@ interface Event {
               </div>
               <div class="form-group">
                 <label>Visibility</label>
-                <select class="form-select" [(ngModel)]="form.visibility" multiple style="min-height: 80px;">
+                <div class="pick-chips" role="group" aria-label="Who can see it">
                   @for (opt of visibilityOptions; track opt.value) {
-                    <option [value]="opt.value">{{ opt.label }}</option>
+                    <button type="button" class="pchip" [class.on]="(form.visibility || []).includes(opt.value)" [attr.aria-pressed]="(form.visibility || []).includes(opt.value)" (click)="toggleIn('visibility', opt.value)">{{ opt.label }}</button>
                   }
-                </select>
-                <small style="color: var(--text-secondary); font-size: 0.75rem;">Hold Ctrl/Cmd to select multiple</small>
+                </div>
+                <small class="pick-hint">Tap to choose. Nothing chosen means everyone.</small>
               </div>
               <div class="form-group">
                 <label>Target Classes</label>
-                <select class="form-select" [(ngModel)]="form.targetClasses" multiple style="min-height: 80px;">
+                <div class="pick-chips" role="group" aria-label="Classes">
                   @for (cls of classes(); track cls._id) {
-                    <option [value]="cls._id">{{ cls.name }}</option>
+                    <button type="button" class="pchip" [class.on]="(form.targetClasses || []).includes(cls._id)" [attr.aria-pressed]="(form.targetClasses || []).includes(cls._id)" (click)="toggleIn('targetClasses', cls._id)">{{ cls.name }}</button>
                   }
-                </select>
-                <small style="color: var(--text-secondary); font-size: 0.75rem;">Hold Ctrl/Cmd to select multiple</small>
+                </div>
+                <small class="pick-hint">Tap to choose. Nothing chosen means the whole school.</small>
               </div>
               <div class="form-group">
                 <label>Budget (Optional)</label>
@@ -268,11 +269,11 @@ interface Event {
               <div class="form-group full-width" style="display: flex; gap: 2rem; flex-wrap: wrap;">
                 <label class="checkbox-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
                   <input type="checkbox" [(ngModel)]="form.isHoliday" style="width: 18px; height: 18px;" />
-                  <span>🏖️ Mark as Holiday</span>
+                  <span>Mark as holiday (no classes, no attendance)</span>
                 </label>
                 <label class="checkbox-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
                   <input type="checkbox" [(ngModel)]="form.isRecurring" style="width: 18px; height: 18px;" />
-                  <span>🔄 Recurring Event</span>
+                  <span>Repeats</span>
                 </label>
               </div>
               @if (form.isRecurring) {
@@ -321,13 +322,13 @@ interface Event {
         <div class="modal-content modal-lg" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <h2>Manage Participants - {{ selectedEvent?.title || selectedEvent?.name }}</h2>
-            <button class="close-btn" (click)="closeParticipantsModal()">✕</button>
+            <button class="close-btn" (click)="closeParticipantsModal()" aria-label="Close"><app-icon name="x" [size]="18" /></button>
           </div>
           <div class="modal-body">
             <div class="tabs">
-              <button class="tab" [class.active]="activeTab === 'teachers'" (click)="activeTab = 'teachers'">👨‍🏫 Teachers</button>
-              <button class="tab" [class.active]="activeTab === 'students'" (click)="activeTab = 'students'">🎓 Students</button>
-              <button class="tab" [class.active]="activeTab === 'leaders'" (click)="activeTab = 'leaders'">⭐ Leaders</button>
+              <button class="tab" [class.active]="activeTab === 'teachers'" (click)="activeTab = 'teachers'">Teachers</button>
+              <button class="tab" [class.active]="activeTab === 'students'" (click)="activeTab = 'students'">Students</button>
+              <button class="tab" [class.active]="activeTab === 'leaders'" (click)="activeTab = 'leaders'">Leaders</button>
             </div>
 
             @if (activeTab === 'teachers') {
@@ -349,7 +350,7 @@ interface Event {
                         <span class="name">{{ t.firstName || 'Teacher' }} {{ t.lastName || '' }}</span>
                         <span class="email">{{ t.email || '' }}</span>
                       </div>
-                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeTeacher(t)">✕</button>
+                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeTeacher(t)" aria-label="Remove"><app-icon name="x" [size]="15" /></button>
                     </div>
                   } @empty {
                     <div class="no-participants">No teachers assigned yet</div>
@@ -385,10 +386,10 @@ interface Event {
                         <span class="name">{{ s.firstName || 'Student' }} {{ s.lastName || '' }}</span>
                         <span class="class">{{ s.currentClass?.name || '' }} {{ s.currentSection ? '- ' + s.currentSection : '' }}</span>
                       </div>
-                      <button class="btn btn-ghost btn-sm leader-btn" (click)="toggleLeader(s)" [class.is-leader]="isLeader(s)" title="Toggle Leader">
-                        {{ isLeader(s) ? '⭐' : '☆' }}
+                      <button class="btn btn-ghost btn-sm leader-btn" (click)="toggleLeader(s)" [class.is-leader]="isLeader(s)" [title]="isLeader(s) ? 'Leader. Tap to remove.' : 'Make leader'" [attr.aria-pressed]="isLeader(s)">
+                        <app-icon name="star" [size]="16" />
                       </button>
-                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeStudent(s)">✕</button>
+                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeStudent(s)" aria-label="Remove"><app-icon name="x" [size]="15" /></button>
                     </div>
                   } @empty {
                     <div class="no-participants">No students assigned yet</div>
@@ -406,12 +407,12 @@ interface Event {
                 <div class="participant-list">
                   @for (l of selectedEvent?.leaders || []; track l._id || l) {
                     <div class="participant-item leader">
-                      <div class="participant-avatar leader">⭐</div>
+                      <div class="participant-avatar leader"><app-icon name="star" [size]="16" /></div>
                       <div class="participant-info">
                         <span class="name">{{ l.firstName || 'Leader' }} {{ l.lastName || '' }}</span>
                         <span class="role">{{ l.leaderRole || 'Team Leader' }}</span>
                       </div>
-                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeLeader(l)">✕</button>
+                      <button *appHasPermission="'event:update'" class="btn btn-ghost btn-sm" (click)="removeLeader(l)" aria-label="Remove"><app-icon name="x" [size]="15" /></button>
                     </div>
                   } @empty {
                     <div class="no-participants">No leaders assigned. Mark students as leaders from the Students tab.</div>
@@ -437,7 +438,7 @@ interface Event {
         <div class="modal-content" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <h2>{{ selectedEvent?.title || selectedEvent?.name }}</h2>
-            <button class="close-btn" (click)="closeViewModal()">✕</button>
+            <button class="close-btn" (click)="closeViewModal()" aria-label="Close"><app-icon name="x" [size]="18" /></button>
           </div>
           <div class="modal-body">
             <div class="event-detail">
@@ -530,6 +531,7 @@ interface Event {
     .status-completed { background: rgba(16,185,129,0.1); color: #059669; }
     .status-cancelled { background: rgba(239,68,68,0.1); color: #dc2626; }
     
+    .pick-chips { display: flex; flex-wrap: wrap; gap: 6px; } .pchip { border: 1px solid var(--border-light); background: var(--bg-surface, transparent); color: var(--text-secondary); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; } .pchip.on { background: var(--brand-soft); color: var(--brand); border-color: color-mix(in srgb, var(--brand) 45%, transparent); } .pick-hint { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12px; }
     .event-meta { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-secondary); }
     .meta-item { display: flex; align-items: center; gap: var(--space-2); }
     
@@ -609,6 +611,7 @@ interface Event {
   `]
 })
 export class EventListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -641,15 +644,15 @@ export class EventListComponent implements OnInit {
   selectedStudentToAdd = '';
 
   eventTypes = [
-    { value: 'academic', label: '📚 Academic' },
-    { value: 'cultural', label: '🎭 Cultural' },
-    { value: 'sports', label: '🏃 Sports' },
-    { value: 'holiday', label: '🏖️ Holiday' },
-    { value: 'exam', label: '📝 Exam' },
-    { value: 'meeting', label: '🤝 Meeting' },
-    { value: 'celebration', label: '🎉 Celebration' },
-    { value: 'competition', label: '🏆 Competition' },
-    { value: 'other', label: '📌 Other' },
+    { value: 'academic', label: 'Academic' },
+    { value: 'cultural', label: 'Cultural' },
+    { value: 'sports', label: 'Sports' },
+    { value: 'holiday', label: 'Holiday' },
+    { value: 'exam', label: 'Exam' },
+    { value: 'meeting', label: 'Meeting' },
+    { value: 'celebration', label: 'Celebration' },
+    { value: 'competition', label: 'Competition' },
+    { value: 'other', label: 'Other' },
   ];
 
   visibilityOptions = [
@@ -790,6 +793,19 @@ export class EventListComponent implements OnInit {
     return this.events().filter(e => e.status === 'completed').length;
   }
 
+  /** most events last one day: picking a start fills the end (and an end before the start moves up) */
+  onStartDate(v: string): void {
+    this.form.startDate = v;
+    if (!this.form.endDate || this.form.endDate < v) this.form.endDate = v;
+  }
+
+  /** tap a chip to add or remove it from a list on the form */
+  toggleIn(key: 'visibility' | 'targetClasses', v: string): void {
+    const cur: string[] = (Array.isArray(this.form[key]) ? [...(this.form[key] as any[])] : []).map((x: any) => typeof x === 'string' ? x : String(x?._id || ''));
+    const i = cur.indexOf(v); if (i >= 0) cur.splice(i, 1); else cur.push(v);
+    (this.form as any)[key] = cur;
+  }
+
   getTypeLabel(type: string): string {
     return this.eventTypes.find(t => t.value === type)?.label || type;
   }
@@ -854,6 +870,14 @@ export class EventListComponent implements OnInit {
       return;
     }
 
+    if (String(this.form.endDate).slice(0, 10) < String(this.form.startDate).slice(0, 10)) {
+      this.toast.error('Check the dates', 'The end date cannot be before the start date.');
+      return;
+    }
+    if (this.form.startTime && this.form.endTime && String(this.form.endDate).slice(0, 10) === String(this.form.startDate).slice(0, 10) && this.form.endTime <= this.form.startTime) {
+      this.toast.error('Check the times', 'On a one-day event the end time must be after the start time.');
+      return;
+    }
     if (this.form.budget != null && this.form.budget < 0) {
       this.toast.error('Budget cannot be negative');
       return;
@@ -949,12 +973,12 @@ export class EventListComponent implements OnInit {
     }
   }
 
-  deleteEvent(event: Event): void {
+  async deleteEvent(event: Event): Promise<void> {
     if (!event._id) {
       this.toast.error('Cannot delete an event without an ID');
       return;
     }
-    if (!confirm(`Delete "${event.title || event.name || 'this event'}"?`)) return;
+    if (!(await this.confirmBox.ask({ title: `Delete "${event.title || event.name || 'this event'}"?`, danger: true, confirm: 'Delete' }))) return;
     this.api.delete(`/events/${event._id}`).subscribe({
       next: () => {
         this.toast.success('Event deleted');

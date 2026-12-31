@@ -8,6 +8,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { IconComponent } from './icon.component';
 import { PersonAvatarComponent } from './person-avatar.component';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 const REL: Record<string, string> = { father: 'Father', mother: 'Mother', guardian: 'Guardian', other: 'Family' };
 const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && (String(p || '').replace(/\D/g, '').length >= 6) && (String(p || '').replace(/\D/g, '').length <= 15);
 
@@ -133,6 +134,7 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && (String(p |
   `],
 })
 export class FamilyBoxComponent implements OnChanges {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private toast = inject(ToastService);
@@ -224,8 +226,8 @@ export class FamilyBoxComponent implements OnChanges {
     this.api.post<any>(`/parents/${p._id}/set-primary`, {}).subscribe({ next: () => this.done(`The school will call ${p.firstName} first`), error: (e) => this.fail(e, 'Not changed') });
   }
 
-  unlink(p: any): void {
-    if (!confirm(`Remove ${p.firstName} ${p.lastName} as ${this.studentName}’s parent? Their record stays, only the link is removed.`)) return;
+  async unlink(p: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Remove ${p.firstName} ${p.lastName} as ${this.studentName}’s parent? Their record stays, only the link is removed.`, danger: true, confirm: 'Remove' }))) return;
     this.busy.set(true);
     this.api.delete<any>(`/parents/${p._id}/children/${this.studentId}`).subscribe({ next: () => this.done(`${p.firstName} is no longer linked to ${this.studentName}`), error: (e) => this.fail(e, 'Not changed') });
   }

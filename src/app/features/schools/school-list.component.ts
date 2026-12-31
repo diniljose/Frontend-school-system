@@ -28,7 +28,7 @@ import { IconComponent } from '../../shared/components/icon.component';
               <p>{{ s.address }}</p>
               <div class="school-meta">
                 <span class="badge badge-success">Active</span>
-                <span>📞 {{ s.phone || '—' }}</span>
+                <span><app-icon name="phone" [size]="13" /> {{ s.phone || '—' }}</span>
               </div>
             </div>
           } @empty { <div class="empty-state">No schools found</div> }

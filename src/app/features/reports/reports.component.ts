@@ -238,7 +238,7 @@ interface ReportConfig {
                 <span class="recent-name">{{ r.name }}</span>
                 <span class="recent-date">{{ r.date }}</span>
               </div>
-              <button class="btn btn-ghost btn-sm" (click)="redownload(r)">📥</button>
+              <button class="btn btn-ghost btn-sm" (click)="redownload(r)" title="Download again" aria-label="Download again"><app-icon name="download" [size]="15" /></button>
             </div>
           }
         </div>
@@ -599,7 +599,7 @@ export class ReportsComponent implements OnInit {
           }
         });
         return flatRecords.length ? flatRecords : data.map(a => ({
-          'Date': a.date ? new Date(a.date).toLocaleDateString() : '-',
+          'Date': a.date ? new Date(a.date).toLocaleDateString(undefined, { timeZone: 'UTC' }) : '-',
           'Student': a.studentName || '-',
           'Status': a.status || '-'
         }));

@@ -5,6 +5,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 import { AchievementListComponent, ACH_CATEGORIES, ACH_LEVELS } from '../my/achievement-list.component';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 /** Staff view of a student's achievements: the automatic ones plus what teachers add. */
 @Component({
   selector: 'app-student-achievements-panel',
@@ -55,6 +56,7 @@ import { AchievementListComponent, ACH_CATEGORIES, ACH_LEVELS } from '../my/achi
   `],
 })
 export class StudentAchievementsPanelComponent implements OnChanges {
+  private readonly confirmBox = inject(ConfirmService);
   @Input({ required: true }) studentId = '';
   private api = inject(ApiService);
   private toast = inject(ToastService);
@@ -93,8 +95,8 @@ export class StudentAchievementsPanelComponent implements OnChanges {
       error: (e) => { this.saving.set(false); if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not add the achievement'); },
     });
   }
-  remove(a: any) {
-    if (!confirm(`Remove "${a.title}"?`)) return;
+  async remove(a: any) {
+    if (!(await this.confirmBox.ask({ title: `Remove "${a.title}"?`, danger: true, confirm: 'Remove' }))) return;
     this.api.delete<any>(`/achievements/${a._id}`).subscribe({
       next: () => { this.toast.success('Achievement removed'); this.load(); },
       error: (e) => { if (!e?.shownByApp) this.toast.error('Could not remove it'); },

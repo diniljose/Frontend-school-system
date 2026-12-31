@@ -4,7 +4,8 @@ import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
@@ -45,6 +46,7 @@ import { StudentAchievementsPanelComponent } from './student-achievements-panel.
         <div class="header-right">
           <a [routerLink]="['/students', student()!._id, 'analytics']" class="btn-outline">Progress and career</a>
           <a [routerLink]="['/students', student()!._id, 'edit']" class="btn-primary">Edit Student</a>
+          @if (canDeleteStudent) { <button type="button" class="btn-outline danger-outline" (click)="removeStudent()" [disabled]="removing()"><app-icon name="trash" [size]="15" /> Delete</button> }
         </div>
       }
     </header>
@@ -78,7 +80,10 @@ import { StudentAchievementsPanelComponent } from './student-achievements-panel.
                   Roll #{{ student()!.rollNumber }}
                 </span>
               }
-              <span class="status-chip" [class]="'chip-' + student()!.status">{{ student()!.status | titlecase }}</span>
+              <span class="status-chip" [ngClass]="'chip-' + statusTone(student()!.status)">{{ statusLabel(student()!.status) }}</span>
+              @if (canEditStudent && ['dropped', 'suspended', 'inactive'].includes(student()!.status || '')) {
+                <button type="button" class="btn-outline sm-btn" (click)="reinstate()" [disabled]="removing()"><app-icon name="refresh" [size]="14" /> Reinstate</button>
+              }
             </div>
           </div>
         </div>
@@ -272,13 +277,13 @@ import { StudentAchievementsPanelComponent } from './student-achievements-panel.
                   <div class="loading-inline"><div class="loader-sm"></div></div>
                 } @else if (examsForResults().length === 0) {
                   <div class="empty-state-sm">
-                    <p>📚 No exams found. Create exams first to view results.</p>
+                    <p>No exams yet. Results show here once an exam is created and marked.</p>
                   </div>
                 } @else if (loadingResults()) {
                   <div class="loading-inline"><div class="loader-sm"></div></div>
                 } @else if (!selectedExamForResults()) {
                   <div class="empty-state-sm">
-                    <p>📝 Select an exam above to view results</p>
+                    <p>Pick an exam above to see the results.</p>
                   </div>
                 } @else if (resultsData().length > 0) {
                   <div class="results-summary">
@@ -506,9 +511,12 @@ import { StudentAchievementsPanelComponent } from './student-achievements-panel.
     .meta-item { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
     .meta-item svg { stroke: var(--text-muted); }
     .status-chip { padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; background: var(--success-light); color: #166534; }
-    .status-chip.chip-active { background: var(--success-light); color: #166534; }
-    .status-chip.chip-inactive { background: var(--danger-light); color: #991b1b; }
-    .status-chip.chip-graduated { background: var(--accent-light); color: var(--accent); }
+    .status-chip.chip-ok { background: var(--success-light); color: #166534; }
+    .status-chip.chip-off { background: var(--bg-muted); color: var(--text-secondary); }
+    .status-chip.chip-bad { background: var(--danger-light); color: #991b1b; }
+    .status-chip.chip-warn { background: var(--warning-light, #fef3c7); color: #92400e; }
+    .status-chip.chip-info { background: var(--accent-light); color: var(--accent); }
+    .sm-btn { padding: 3px 10px !important; font-size: 12px !important; display: inline-flex; align-items: center; gap: 4px; }
 
     .profile-stats { display: flex; align-items: center; justify-content: center; padding-top: 24px; border-top: 1px solid var(--border); }
     .stat-item { text-align: center; padding: 0 32px; }
@@ -751,6 +759,37 @@ export class StudentDetailComponent implements OnInit {
   private activity = inject(FeeActivityService);
   private auth = inject(AuthService);
   readonly canEditStudent = this.auth.hasPermission('student:update');
+  readonly canDeleteStudent = this.auth.hasPermission('student:delete');
+  private confirmBox = inject(ConfirmService);
+  private router = inject(Router);
+  removing = signal(false);
+  private static readonly STATUS: Record<string, [string, string]> = {
+    active: ['Active', 'ok'], inactive: ['Inactive', 'off'], pending_approval: ['Waiting for approval', 'warn'], graduated: ['Graduated', 'info'],
+    transferred_out: ['Left (transferred)', 'off'], dropped: ['Left (withdrawn)', 'off'], suspended: ['Suspended', 'bad'], rejected: ['Not admitted', 'bad'],
+  };
+  statusLabel(s?: string): string { return StudentDetailComponent.STATUS[s || '']?.[0] || (s || '').replace(/_/g, ' '); }
+  statusTone(s?: string): string { return StudentDetailComponent.STATUS[s || '']?.[1] || 'off'; }
+  /** brings a withdrawn, suspended or inactive student back to active (their class place is restored by the server) */
+  async reinstate(): Promise<void> {
+    const s: any = this.student(); if (!s) return;
+    if (!(await this.confirmBox.ask({ title: `Make ${s.firstName} active again?`, message: 'They appear in their class lists, registers and fees again.', confirm: 'Reinstate' }))) return;
+    this.removing.set(true);
+    this.api.post<any>(`/students/${s._id}/action`, { action: 'reinstate', reason: 'Reinstated' }).subscribe({
+      next: () => { this.removing.set(false); this.toast.success(`${s.firstName} is active again`); this.loadStudent(s._id); },
+      error: (e) => { this.removing.set(false); this.toast.error('Could not reinstate', e?.error?.message || 'Please try again.'); },
+    });
+  }
+  /** Removes a student added by mistake; one with attendance, marks or bills is kept as inactive (the server decides and says so). */
+  async removeStudent(): Promise<void> {
+    const s: any = this.student(); if (!s) return;
+    const name = `${s.firstName} ${s.lastName || ''}`.trim();
+    if (!(await this.confirmBox.ask({ title: `Delete ${name}?`, message: 'If they were added by mistake they are removed with their app login. If they already have attendance, marks or bills, they are kept as inactive so reports stay correct.', confirm: 'Delete', danger: true }))) return;
+    this.removing.set(true);
+    this.api.delete<any>(`/students/${s._id}`).subscribe({
+      next: (r: any) => { const d = r?.data ?? r; this.toast.success(d?.deleted === false ? 'Kept as inactive' : 'Student removed', d?.message); this.router.navigate(['/students']); },
+      error: (e) => { this.removing.set(false); this.toast.error('Could not delete', e?.error?.message || 'Please try again.'); },
+    });
+  }
   readonly canViewParents = this.auth.hasPermission('parent:view');
   readonly canEditParents = this.auth.hasPermission('parent:update');
   private undoWatch = this.activity.watchUndo(() => this.refreshAfterAdj());
@@ -1180,7 +1219,7 @@ export class StudentDetailComponent implements OnInit {
   }
 
   getAnalyticsTrendIcon(trend: string): string {
-    switch (trend) { case 'improving': return '📈'; case 'declining': return '📉'; default: return '➡️'; }
+    switch (trend) { case 'improving': return 'trending'; case 'declining': return 'trending'; default: return 'arrow-right'; }
   }
 
   getAnalyticsTrendClass(trend: string): string {

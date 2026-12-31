@@ -10,6 +10,7 @@ import { IconComponent } from '../../shared/components/icon.component';
 import { PersonAvatarComponent } from '../../shared/components/person-avatar.component';
 import { SidePanelComponent } from '../../shared/components/side-panel.component';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 type Status = '' | 'pending' | 'completed' | 'cancelled';
 interface Errs { toSchool?: string; reason?: string; transferDate?: string; lastAttendanceDate?: string }
 const CONDUCT = ['Excellent', 'Very good', 'Good', 'Satisfactory', 'Needs improvement'];
@@ -294,6 +295,7 @@ const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp
   `],
 })
 export class TransferListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private toast = inject(ToastService);
@@ -452,10 +454,10 @@ export class TransferListComponent implements OnInit {
     this.busy.set(true);
     this.api.patch<any>(`/transfers/${t._id}`, b).subscribe({ next: (r: any) => this.after(r, 'Changes saved'), error: (e) => this.err(e, 'Not saved') });
   }
-  complete(t: any): void {
+  async complete(t: any): Promise<void> {
     if (this.completeProblem(t)) return;
     const name = t.student?.name || 'The student';
-    if (!confirm(`Complete the transfer?\n\n${name} leaves ${t.fromClass || 'the class'} and the transfer certificate is issued. This can’t be undone here.`)) return;
+    if (!(await this.confirmBox.ask({ title: `Complete the transfer?\n\n${name} leaves ${t.fromClass || 'the class'} and the transfer certificate is issued. This can’t be undone here.`, danger: true }))) return;
     this.busy.set(true);
     this.api.post<any>(`/transfers/${t._id}/complete`, {
       conduct: this.c.conduct, lastAttendanceDate: this.c.lastAttendanceDate || undefined, removeLaterBills: !!this.c.removeLaterBills,

@@ -10,6 +10,7 @@ import { SidePanelComponent } from '../../shared/components/side-panel.component
 import { TestImgDirective } from './test-media';
 import { STATUS_TEXT, typeLabel } from './tests.models';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 @Component({
   selector: 'app-tests-home',
   standalone: true,
@@ -198,6 +199,7 @@ import { STATUS_TEXT, typeLabel } from './tests.models';
   `],
 })
 export class TestsHomeComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private router = inject(Router);
   private toast = inject(ToastService);
@@ -299,8 +301,8 @@ export class TestsHomeComponent implements OnInit {
       error: () => this.bank.set([]),
     }), 250);
   }
-  removeBank(q: any) {
-    if (!confirm('Remove this question from the bank? Papers that already use it keep their copy.')) return;
+  async removeBank(q: any) {
+    if (!(await this.confirmBox.ask({ title: 'Remove this question from the bank? Papers that already use it keep their copy.', danger: true, confirm: 'Remove' }))) return;
     this.api.delete<any>(`/tests/bank/${q._id}`).subscribe({ next: () => { this.toast.success('Removed from the bank'); this.loadBank(); } });
   }
 }

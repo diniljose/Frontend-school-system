@@ -4,6 +4,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { User, UserRole } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
@@ -71,9 +72,9 @@ import { IconComponent } from '../../shared/components/icon.component';
           <label>Role *</label>
           <select class="form-select" [(ngModel)]="user.role" name="role" required>
             <option value="">Select Role</option>
-            <option [value]="UserRole.PLATFORM_ADMIN">Super Admin</option>
-            <option [value]="UserRole.PRINCIPAL">Principal / School Admin</option>
-            <option [value]="UserRole.VICE_PRINCIPAL">Vice Principal</option>
+            @if (myRole === UserRole.PLATFORM_ADMIN) { <option [value]="UserRole.PLATFORM_ADMIN">Super Admin</option> }
+            @if (myRole === UserRole.PLATFORM_ADMIN || myRole === UserRole.PRINCIPAL) { <option [value]="UserRole.PRINCIPAL">Principal / School Admin</option> }
+            @if (myRole === UserRole.PLATFORM_ADMIN || myRole === UserRole.PRINCIPAL || myRole === UserRole.VICE_PRINCIPAL) { <option [value]="UserRole.VICE_PRINCIPAL">Vice Principal</option> }
             <option [value]="UserRole.TEACHER">Teacher</option>
             <option [value]="UserRole.CLASS_TEACHER">Class Teacher</option>
             <option [value]="UserRole.PARENT">Parent</option>
@@ -114,6 +115,8 @@ import { IconComponent } from '../../shared/components/icon.component';
 })
 export class UserFormComponent implements OnInit {
   private api = inject(ApiService);
+  /** the signed-in person's role: nobody is offered a role above their own */
+  readonly myRole = inject(AuthService).userRole();
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);

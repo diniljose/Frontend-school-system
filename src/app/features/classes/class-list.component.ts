@@ -32,7 +32,7 @@ type Focus = '' | 'over' | 'noct' | 'nosub';
         <div>
           <h1>Classes</h1>
           @if (o(); as O) {
-            <p class="sum">{{ O.academicYear?.name || 'No academic year' }} · {{ O.totals.classes }} classes · {{ O.totals.sections }} sections · {{ O.totals.students | number }} students</p>
+            <p class="sum">{{ O.academicYear?.name || 'No academic year' }} · {{ O.totals.classes }} {{ O.totals.classes === 1 ? 'class' : 'classes' }} · {{ O.totals.sections }} {{ O.totals.sections === 1 ? 'section' : 'sections' }} · {{ O.totals.students | number }} {{ O.totals.students === 1 ? 'student' : 'students' }}</p>
           }
         </div>
         <div class="top-act">

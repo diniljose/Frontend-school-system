@@ -92,7 +92,7 @@ interface TeacherScheduleConflict {
             <select class="form-select" [(ngModel)]="selectedClass" (change)="onClassChange()">
               <option value="">Select a class</option>
               @for (c of classes(); track c._id) { 
-                <option [value]="c._id">{{ c.name }} (Grade {{ c.grade }})</option> 
+                <option [value]="c._id">{{ c.name }}</option> 
               }
             </select>
           </div>
@@ -113,7 +113,7 @@ interface TeacherScheduleConflict {
           <div class="toolbar-right">
             <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="saveTimetable()" [disabled]="saving()">
               @if (saving()) { <span class="spinner"></span> }
-              💾 Save
+              <app-icon name="save" [size]="16" /> Save
             </button>
           </div>
         }
@@ -281,7 +281,7 @@ interface TeacherScheduleConflict {
                       Break
                     </label>
                     @if (timeSlots.length > 1) {
-                      <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-ghost btn-sm" (click)="removeSlot(i)">🗑️</button>
+                      <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-ghost btn-sm" (click)="removeSlot(i)" title="Remove this period" aria-label="Remove this period"><app-icon name="trash" [size]="15" /></button>
                     }
                   </div>
                 </div>

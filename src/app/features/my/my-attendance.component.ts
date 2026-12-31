@@ -110,7 +110,7 @@ export class MyAttendanceComponent implements OnInit {
         const d = res?.data ?? res; const rows: any[] = d?.data ?? d ?? [];
         const byDay = new Map<string, any>();
         for (const r of rows) {
-          const k = this.iso(new Date(r.date)); const cur = byDay.get(k);
+          const k = String(r.date).slice(0, 10); const cur = byDay.get(k);
           if (!cur || (cur.subject && !r.subject)) byDay.set(k, r);
         }
         this.days.set([...byDay.entries()].map(([date, r]) => ({ date, status: r.status, remarks: r.remarks })).sort((a, b) => a.date.localeCompare(b.date)));

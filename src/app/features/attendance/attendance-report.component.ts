@@ -55,7 +55,7 @@ interface DateStats {
           <select class="form-select" [(ngModel)]="selectedClass" (change)="onClassChange()">
             <option value="">Select class</option>
             @for (c of classes(); track c._id) {
-              <option [value]="c._id">{{ c.name }} (Grade {{ c.grade }})</option>
+              <option [value]="c._id">{{ c.name }}</option>
             }
           </select>
         </div>
@@ -586,8 +586,10 @@ export class AttendanceReportComponent implements OnInit {
 
   formatDate(dateStr: string): string {
     if (!dateStr) return '';
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    // a school day is its calendar date (stored at 00:00 UTC): show that date whatever the device's time zone
+    const date = new Date(String(dateStr).slice(0, 10) + 'T00:00:00Z');
+    if (isNaN(+date)) return '';
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   }
 
   getPercentClass(percent: number): string {

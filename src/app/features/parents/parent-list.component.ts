@@ -13,6 +13,7 @@ import { SidePanelComponent } from '../../shared/components/side-panel.component
 import { FamilyLoginComponent } from '../../shared/components/family-login.component';
 import { makePassword, passwordOk } from '../../shared/utils/passwords';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 type Chip = '' | 'linked' | 'notlinked' | 'login' | 'nologin';
 const REL: Record<string, string> = { father: 'Father', mother: 'Mother', guardian: 'Guardian', other: 'Family' };
 const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p || '').replace(/\D/g, '').length >= 6 && String(p || '').replace(/\D/g, '').length <= 15;
@@ -311,6 +312,7 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
   `],
 })
 export class ParentListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private auth = inject(AuthService);
   private toast = inject(ToastService);
@@ -435,8 +437,8 @@ export class ParentListComponent implements OnInit {
     this.busy.set(true);
     this.api.post<any>(`/parents/${p._id}/link-child`, { studentId: s._id }).subscribe({ next: () => this.ok(`${s.firstName} linked to ${p.firstName}`), error: (e) => this.err(e, 'Not linked') });
   }
-  unlink(p: any, c: any): void {
-    if (!confirm(`Remove ${c.firstName} from ${p.firstName}’s children? Both records stay; only the link is removed.`)) return;
+  async unlink(p: any, c: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Remove ${c.firstName} from ${p.firstName}’s children? Both records stay; only the link is removed.`, danger: true, confirm: 'Remove' }))) return;
     this.busy.set(true);
     this.api.delete<any>(`/parents/${p._id}/children/${c._id}`).subscribe({ next: () => this.ok(`${c.firstName} is no longer linked to ${p.firstName}`), error: (e) => this.err(e, 'Not changed') });
   }
@@ -450,8 +452,8 @@ export class ParentListComponent implements OnInit {
     this.busy.set(true);
     this.api.post<any>(`/parents/${p._id}/set-primary`, {}).subscribe({ next: () => this.ok(`The school will call ${p.firstName} first`), error: (e) => this.err(e, 'Not changed') });
   }
-  remove(p: any): void {
-    if (!confirm(`Delete ${p.firstName} ${p.lastName}? They will be removed from ${p.children.length || 'no'} student${p.children.length === 1 ? '' : 's'}. This can’t be undone.`)) return;
+  async remove(p: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Delete ${p.firstName} ${p.lastName}? They will be removed from ${p.children.length || 'no'} student${p.children.length === 1 ? '' : 's'}. This can’t be undone.`, danger: true, confirm: 'Delete' }))) return;
     this.busy.set(true);
     this.api.delete<any>(`/parents/${p._id}`).subscribe({ next: () => { this.close(); this.ok(`${p.firstName} deleted`); }, error: (e) => this.err(e, 'Not deleted') });
   }

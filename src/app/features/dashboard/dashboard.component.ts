@@ -304,13 +304,13 @@ Chart.register(...registerables);
                   
                   <div class="child-actions">
                     <a [routerLink]="['/results']" [queryParams]="{student: child._id}" class="child-action-btn">
-                      <span>📊</span> Results
+                      <app-icon name="results" [size]="14" /> Results
                     </a>
                     <a [routerLink]="['/fees']" [queryParams]="{student: child._id}" class="child-action-btn">
-                      <span>💳</span> Fees
+                      <app-icon name="fees" [size]="14" /> Fees
                     </a>
                     <a [routerLink]="['/attendance']" [queryParams]="{student: child._id}" class="child-action-btn">
-                      <span>📋</span> Attendance
+                      <app-icon name="attendance" [size]="14" /> Attendance
                     </a>
                   </div>
                 </div>

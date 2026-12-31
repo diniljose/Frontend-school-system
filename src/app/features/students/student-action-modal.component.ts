@@ -50,7 +50,7 @@ const DANGER = ['fail', 'withdraw', 'suspend', 'reject', 'transfer_out'];
             <label class="f"><span>Transfer certificate number</span><input class="form-input" [(ngModel)]="d.transferCertificateNumber" /></label>
           }
           @if (is(['transfer_out', 'withdraw', 'suspend', 'reject'])) {
-            <label class="f"><span>Reason</span><input class="form-input" [(ngModel)]="d.reason" placeholder="Why is this happening?" /></label>
+            <label class="f"><span>Reason{{ is(['withdraw', 'suspend']) ? ' *' : ' (optional)' }}</span><input class="form-input" [(ngModel)]="d.reason" placeholder="Why is this happening?" maxlength="200" /></label>
           }
           <label class="f"><span>Note (optional)</span><textarea class="form-input" rows="2" [(ngModel)]="d.remarks"></textarea></label>
         </div>
@@ -99,7 +99,8 @@ export class StudentActionModalComponent implements OnChanges {
   valid(): boolean {
     return !(this.action?.requiresClass && !this.d.toClassId)
       && !(this.action?.requiresClass && this.sections().length && !this.d.toSection)
-      && !(this.action?.requiresAcademicYear && !this.d.toAcademicYearId);
+      && !(this.action?.requiresAcademicYear && !this.d.toAcademicYearId)
+      && !(this.is(['withdraw', 'suspend']) && !String(this.d.reason || '').trim());
   }
 
   run(): void {

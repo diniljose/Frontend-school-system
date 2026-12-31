@@ -62,7 +62,7 @@ interface FeeStructurePreview {
     @if (!loading() && classesList.length && structures().length && classesWithoutPlan().length) {
       <div class="gap-banner">
         <app-icon name="info" [size]="18" />
-        <span><strong>{{ classesWithoutPlan().length }} class(es)</strong> have no fee plan for {{ currentYearName() }}: {{ classesWithoutPlanNames() }}</span>
+        <span><strong>{{ classesWithoutPlan().length }} {{ classesWithoutPlan().length === 1 ? 'class has' : 'classes have' }}</strong> no fee plan for {{ currentYearName() }}: {{ classesWithoutPlanNames() }}</span>
         <button *appHasPermission="'fee:create'" class="btn btn-primary btn-sm" (click)="openWizard(null, true)">Set up now</button>
       </div>
     }
@@ -182,7 +182,7 @@ interface FeeStructurePreview {
           <!-- Prerequisites Check -->
           @if (academicYearsError() || classesError()) {
             <div class="error-panel">
-              <strong>⚠️ Error Loading Data</strong>
+              <strong>Could not load fee data</strong>
               @if (academicYearsError()) {
                 <p>Academic Years: {{ academicYearsError() }}</p>
               }
@@ -195,7 +195,7 @@ interface FeeStructurePreview {
             </div>
           } @else if (academicYearsList.length === 0 || classesList.length === 0) {
             <div class="prereq-warning">
-              <strong>⚠️ Required Setup Missing</strong>
+              <strong>Setup needed first</strong>
               <p>Before creating a fee structure, you need to set up:</p>
               <ul>
                 @if (academicYearsList.length === 0 && !loadingAcademicYears()) {
@@ -421,7 +421,7 @@ interface FeeStructurePreview {
     .structure-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .filter-card { padding: var(--space-4); margin-bottom: var(--space-4); }
     .filters { display: flex; gap: var(--space-4); flex-wrap: wrap; }
-    .filters select { width: 200px; }
+    .filters select { flex: 1 1 200px; min-width: 0; }
     
     .empty-state { text-align: center; padding: var(--space-12); }
     .empty-icon { font-size: 4rem; margin-bottom: var(--space-4); }

@@ -123,7 +123,21 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
               </div>
             }
 
-            <h3 class="sec"><span>2</span> What do they pay?</h3>
+            <h3 class="sec"><span>2</span> How often do parents pay?</h3>
+            <div class="cycles">
+              @for (c of cycles; track c.key) {
+                <button class="cycle" [class.on]="cycle() === c.key" (click)="cycle.set(c.key)">
+                  <strong>{{ c.label }}</strong><small>{{ c.hint }}</small>
+                  @if (basicTotal() > 0) {
+                    <span class="cy-amt">{{ basicTotal() | schoolCurrency:'symbol':'1.0-0' }} <em>{{ c.per }}</em></span>
+                    <span class="cy-year">= {{ basicTotal() * c.perYear | schoolCurrency:'symbol':'1.0-0' }} a year</span>
+                  }
+                </button>
+              }
+            </div>
+            <p class="hint"><app-icon name="info" [size]="14" /> In the next step, enter what parents pay {{ cycleMeta().per }}.</p>
+
+            <h3 class="sec"><span>3</span> What do they pay {{ cycleMeta().per }}?</h3>
             <div class="lbl-row"><label class="lbl">Start from</label></div>
             <div class="templates">
               @for (t of templates; track t.key) {
@@ -137,7 +151,7 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
               }
             </div>
 
-            <div class="lbl-row"><label class="lbl">Fee heads</label><span class="count">Amounts are {{ cycleMeta().per }}</span></div>
+            <div class="lbl-row"><label class="lbl">Fee heads</label><span class="count per-note">Enter each amount {{ cycleMeta().per }}</span></div>
             <div class="rows">
               @for (r of rows(); track r.key; let i = $index) {
                 <div class="frow" [class.bus]="r.appliesTo === 'transport_users' || r.pricingType === 'distance_tiered'">
@@ -221,19 +235,7 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
               </div>
             }
 
-            <h3 class="sec"><span>3</span> How often?</h3>
-            <label class="lbl">How often do parents pay?</label>
-            <div class="cycles">
-              @for (c of cycles; track c.key) {
-                <button class="cycle" [class.on]="cycle() === c.key" (click)="cycle.set(c.key)">
-                  <strong>{{ c.label }}</strong><small>{{ c.hint }}</small>
-                  <span class="cy-amt">{{ basicTotal() | schoolCurrency:'symbol':'1.0-0' }} <em>{{ c.per }}</em></span>
-                  <span class="cy-year">= {{ basicTotal() * c.perYear | schoolCurrency:'symbol':'1.0-0' }} a year</span>
-                </button>
-              }
-            </div>
-            <p class="hint"><app-icon name="info" [size]="14" /> The amounts you entered are charged {{ cycleMeta().per }}.</p>
-
+            <h3 class="sec"><span>4</span> When is it due?</h3>
             <label class="lbl">Due on day</label>
             <div class="quick">
               @for (d of [1, 5, 10, 15]; track d) { <button class="chip" [class.active]="dueDay === d" (click)="dueDay = d">{{ d }}{{ suffix(d) }} of the {{ cycle() === 'monthly' ? 'month' : 'period' }}</button> }
@@ -291,7 +293,7 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
         <footer class="wz-foot">
           @if (step() < 4) {
             <div class="sum">
-              <strong>{{ selectedIds().size }}</strong> class(es) · <strong>{{ basicTotal() | schoolCurrency:'symbol':'1.0-0' }}</strong> {{ cycleMeta().per }}
+              <strong>{{ selectedIds().size }}</strong> {{ selectedIds().size === 1 ? 'class' : 'classes' }} · <strong>{{ basicTotal() | schoolCurrency:'symbol':'1.0-0' }}</strong> {{ cycleMeta().per }}
               @if (busTotal()) { <span class="muted">+ bus {{ busTotal() | schoolCurrency:'symbol':'1.0-0' }}</span> }
             </div>
             <div class="nav">
@@ -336,7 +338,7 @@ const GROUPS: { key: string; label: string; test: (g: number) => boolean }[] = [
     .lbl { display: block; font-size: 12.5px; font-weight: 700; color: var(--text-secondary); margin: 6px 0 6px; }
     .opt { font-weight: 500; color: var(--text-muted); }
     .lbl-row { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; }
-    .count { font-size: 12px; color: var(--text-muted); }
+    .count.per-note { color: var(--brand); font-weight: 700; } .count { font-size: 12px; color: var(--text-muted); }
     .field-row { max-width: 320px; }
     .quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .quick.add { margin-top: 2px; }
@@ -655,6 +657,7 @@ export class FeePlanWizardComponent implements OnInit {
   missingText(): string {
     if (!this.academicYear || !this.selectedIds().size) return 'Choose at least one class';
     if (!this.rows().length || this.rows().some(r => !r.name.trim())) return 'Give every fee a name';
+    if (this.rows().some(r => r.pricingType !== 'distance_tiered' && Number(r.amount) < 0)) return 'Amounts cannot be below 0';
     if (!this.rows().some(r => (Number(r.amount) || 0) > 0 || r.pricingType === 'distance_tiered')) return 'Enter at least one amount';
     if (!(this.dueDay >= 1 && this.dueDay <= 28)) return 'Due day must be 1–28';
     return '';

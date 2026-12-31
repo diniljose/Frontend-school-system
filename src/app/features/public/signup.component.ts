@@ -22,7 +22,7 @@ import { PublicShellComponent } from './public-shell.component';
         @if (done(); as D) {
           <div class="done card">
             <div class="burst"><span class="ok"><app-icon [name]="D.pendingApproval ? 'clock' : 'check-circle'" [size]="36" /></span></div>
-            <h1>{{ D.pendingApproval ? 'Thanks! We got your request.' : 'Your school is ready 🎉' }}</h1>
+            <h1>{{ D.pendingApproval ? 'Thanks! We got your request.' : 'Your school is ready' }}</h1>
             <p>{{ D.message }}</p>
             <div class="code">School code <strong>{{ D.school.code }}</strong> <small>(you'll use it to sign in)</small></div>
             @if (D.pendingApproval) {

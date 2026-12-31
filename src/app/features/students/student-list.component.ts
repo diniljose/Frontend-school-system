@@ -158,7 +158,7 @@ const STATUS: { value: string; label: string; tone: string }[] = [
           </div>
         </app-smart-table>
       } @else if (grouped()) {
-        <div class="cards-head"><span class="count">{{ groupTotal() | number }} {{ groupTotal() === 1 ? 'student' : 'students' }} in {{ groups().length }} sections</span></div>
+        <div class="cards-head"><span class="count">{{ groupTotal() | number }} {{ groupTotal() === 1 ? 'student' : 'students' }} in {{ groups().length }} {{ groups().length === 1 ? 'section' : 'sections' }}</span></div>
         @for (g of groups(); track g.name) {
           @let GS = sectionOf(g.name);
           <section class="sgrp">
@@ -504,7 +504,7 @@ export class StudentListComponent implements OnInit, AfterViewInit {
   readonly headline = computed(() => {
     const O = this.o(); if (!O) return 'Loading…';
     const st = STATUS.find(s => s.value === this.status())?.label.toLowerCase();
-    return `${O.totals.students.toLocaleString()} active students in ${O.totals.classes} classes${O.academicYear ? ' · ' + O.academicYear.name : ''}${this.status() && this.status() !== 'active' ? ` · showing ${st}` : ''}`;
+    return `${O.totals.students.toLocaleString()} active student${O.totals.students === 1 ? '' : 's'} in ${O.totals.classes} class${O.totals.classes === 1 ? '' : 'es'}${O.academicYear ? ' · ' + O.academicYear.name : ''}${this.status() && this.status() !== 'active' ? ` · showing ${st}` : ''}`;
   });
   readonly accessGroups = computed<StackGroup[]>(() => {
     const a = this.access(); if (!a) return [];

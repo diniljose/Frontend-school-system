@@ -7,6 +7,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { IconComponent } from '../../shared/components/icon.component';
 import { PA_STYLES, errMsg, fmtMoney } from './platform-ui';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 /** Every invoice to schools: who paid, who is late, mark payments. */
 @Component({
   selector: 'app-platform-billing',
@@ -77,6 +78,7 @@ import { PA_STYLES, errMsg, fmtMoney } from './platform-ui';
   styles: [PA_STYLES, `button.kpi { text-align: left; cursor: pointer; font: inherit; }`],
 })
 export class PlatformBillingComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -119,8 +121,8 @@ export class PlatformBillingComponent implements OnInit {
     if (why === null) return;
     this.api.post<any>(`/platform/invoices/${i._id}/void`, { reason: why }).subscribe({ next: () => { this.toast.success('Invoice cancelled'); this.load(this.page()); }, error: e => this.toast.error('Could not cancel', errMsg(e)) });
   }
-  unpay(i: any): void {
-    if (!confirm(`Mark ${i.number} as not paid again?`)) return;
+  async unpay(i: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Mark ${i.number} as not paid again?` }))) return;
     this.api.post<any>(`/platform/invoices/${i._id}/unpaid`, {}).subscribe({ next: () => { this.toast.success('Marked unpaid'); this.load(this.page()); }, error: e => this.toast.error('Could not update', errMsg(e)) });
   }
   run(): void {

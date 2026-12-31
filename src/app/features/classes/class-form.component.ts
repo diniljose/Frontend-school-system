@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { Teacher } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
@@ -32,21 +33,37 @@ import { IconComponent } from '../../shared/components/icon.component';
         </div>
         <div class="form-group"><label>Room Number</label><input type="text" class="form-input" [(ngModel)]="cls.roomNumber" name="room" /></div>
       </div>
-      <div class="form-group"><label>Capacity</label><input type="number" class="form-input" [(ngModel)]="cls.capacity" name="capacity" /></div>
+      <div class="form-group"><label>Capacity</label><input type="number" class="form-input" [class.invalid]="capErr()" [(ngModel)]="cls.capacity" name="capacity" min="1" max="200" placeholder="e.g. 40" />
+        @if (capErr()) { <small class="field-error" role="alert">{{ capErr() }}</small> } @else { <small class="hint">How many students fit in one section. Leave empty if there is no limit.</small> }</div>
       <div class="form-actions">
+        @if (isEdit()) { <button *appHasPermission="'class:delete'" type="button" class="btn btn-ghost text-danger fa-left" (click)="removeClass()" [disabled]="saving()"><app-icon name="trash" [size]="15" /> Delete class</button> }
         <a routerLink="/classes" class="btn btn-secondary">Cancel</a>
         <button *appHasPermission="isEdit() ? 'class:update' : 'class:create'" type="submit" class="btn btn-primary" [disabled]="saving()">{{ isEdit() ? 'Update' : 'Create' }}</button>
       </div>
     </form>
   `,
-  styles: [`.form-actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border); }`]
+  styles: [`.hint { display: block; margin-top: 4px; color: var(--text-muted); font-size: 12.5px; } .form-actions { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border); }`]
 })
 export class ClassFormComponent implements OnInit {
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private confirmBox = inject(ConfirmService);
   isEdit = signal(false);
+  capErr(): string {
+    const v = this.cls?.capacity; if (v === null || v === undefined || v === '') return '';
+    const n = Number(v); return !Number.isInteger(n) || n < 1 ? 'Capacity must be a whole number, 1 or more.' : n > 200 ? 'Capacity can be at most 200.' : '';
+  }
+  /** Only a class with no students and no history can go; otherwise the server explains why it is kept. */
+  async removeClass(): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Delete ${this.cls.name || 'this class'}?`, message: 'Only a class with no students, attendance, exams or marks can be deleted.', confirm: 'Delete', danger: true }))) return;
+    this.saving.set(true);
+    this.api.delete(`/classes/${this.classId}`).subscribe({
+      next: () => { this.toast.success('Class deleted'); this.router.navigate(['/classes']); },
+      error: (e: any) => { this.saving.set(false); this.toast.error('Could not delete', e?.error?.message || 'Please try again.'); },
+    });
+  }
   saving = signal(false);
   teachers = signal<Teacher[]>([]);
   cls: any = {};
@@ -81,6 +98,7 @@ export class ClassFormComponent implements OnInit {
     }
   }
   onSubmit(): void {
+    if (this.capErr()) { this.toast.error('Check the capacity', this.capErr()); return; }
     this.saving.set(true);
     // Build clean payload with only DTO-valid fields
     const payload: any = { name: this.cls.name };

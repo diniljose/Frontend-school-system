@@ -105,7 +105,7 @@ export class GpsTrackingComponent implements OnInit, AfterViewInit {
       for (const v of this.vehicles()) {
         const icon = L.divIcon({
           className: 'vehicle-marker',
-          html: `<div style="background:${v.online ? '#22c55e' : '#ef4444'};color:white;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap">🚌 ${v.number}</div>`,
+          html: `<div style="background:${v.online ? '#22c55e' : '#ef4444'};color:white;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:600;white-space:nowrap">${v.number}</div>`,
           iconSize: [100, 24],
           iconAnchor: [50, 12],
         });

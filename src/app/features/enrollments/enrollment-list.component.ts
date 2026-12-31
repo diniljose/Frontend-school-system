@@ -162,10 +162,10 @@ import { IconComponent } from '../../shared/components/icon.component';
                   </td>
                   <td data-label="Actions">
                     <div class="action-btns">
-                      <button class="btn btn-ghost btn-sm" (click)="viewEnrollment(e)" title="View Details">👁</button>
-                      <button *appHasPermission="'enrollment:update'" class="btn btn-ghost btn-sm" (click)="editEnrollment(e)" title="Update Enrollment">✏️</button>
+                      <button class="btn btn-ghost btn-sm" (click)="viewEnrollment(e)" title="View details" aria-label="View details"><app-icon name="eye" [size]="15" /></button>
+                      <button *appHasPermission="'enrollment:update'" class="btn btn-ghost btn-sm" (click)="editEnrollment(e)" title="Edit enrolment" aria-label="Edit enrolment"><app-icon name="edit" [size]="15" /></button>
                       @if (e.status === 'active') {
-                        <button *appHasPermission="'enrollment:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="withdrawEnrollment(e)" title="Withdraw">✗</button>
+                        <button *appHasPermission="'enrollment:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="withdrawEnrollment(e)" title="Withdraw" aria-label="Withdraw"><app-icon name="x" [size]="15" /></button>
                       }
                     </div>
                   </td>

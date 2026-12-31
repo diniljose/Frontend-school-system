@@ -9,6 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 interface ExamScheduleSubject {
   subjectId: string;
   subjectName: string;
@@ -83,7 +84,7 @@ interface StudentMark {
     <div class="page-header">
       <div>
         <h1>Result Entry</h1>
-        <p>Enter marks for completed exams</p>
+        <p>Enter marks for papers held so far (including today's)</p>
       </div>
       <div class="header-actions">
         <a routerLink="/results" class="btn btn-secondary"><app-icon name="chevron-left" [size]="16" /> Back to Results</a>
@@ -111,7 +112,7 @@ interface StudentMark {
         </div>
       } @else if (exams().length === 0) {
         <div class="empty-state">
-          <p>No exams available for result entry. Exams appear here after their scheduled dates have passed.</p>
+          <p>No papers to mark yet. An exam shows here from the day of its first paper.</p>
         </div>
       } @else {
         <div class="exam-list">
@@ -120,7 +121,7 @@ interface StudentMark {
               <div class="exam-info">
                 <h4>{{ exam.name }}</h4>
                 <p class="exam-meta">
-                  <span class="badge badge-info">{{ exam.examType }}</span>
+                  <span class="badge badge-info">{{ typeLabel(exam.examType) }}</span>
                   <span>{{ exam.startDate | date:'mediumDate' }} - {{ exam.endDate | date:'mediumDate' }}</span>
                   @if (exam.resultsPublished) {
                     <span class="badge badge-success">Results Published</span>
@@ -128,8 +129,8 @@ interface StudentMark {
                 </p>
               </div>
               <div class="exam-stats">
-                <span class="stat">{{ exam.totalSubjectsToEnter }} subjects</span>
-                <span class="stat">{{ exam.classSchedules.length }} class(es)</span>
+                <span class="stat">{{ exam.totalSubjectsToEnter }} {{ exam.totalSubjectsToEnter === 1 ? 'subject' : 'subjects' }}</span>
+                <span class="stat">{{ exam.classSchedules.length }} {{ exam.classSchedules.length === 1 ? 'class' : 'classes' }}</span>
               </div>
             </div>
           }
@@ -149,8 +150,8 @@ interface StudentMark {
               [class.selected]="selectedClassId === cs.classId && selectedSection === cs.section"
               (click)="selectClassSection(cs.classId, cs.section)">
               <span class="class-name">{{ cs.className || 'Class' }}</span>
-              <span class="section-name">Section {{ cs.section === 'all' ? 'All' : cs.section }}</span>
-              <span class="subject-count">{{ cs.subjects.length }} subjects</span>
+              <span class="section-name">{{ cs.section === 'all' ? 'All sections' : 'Section ' + cs.section }}</span>
+              <span class="subject-count">{{ cs.subjects.length }} {{ cs.subjects.length === 1 ? 'subject' : 'subjects' }}</span>
             </button>
           }
         </div>
@@ -175,7 +176,7 @@ interface StudentMark {
             <div class="pt">
               @if (publishState() === 'all') {
                 <b>Published</b>
-                <span>Students and parents can see these marks.</span>
+                <span>Students and parents can see these marks. Any change you save shows to them straight away.</span>
               } @else if (publishState() === 'some') {
                 <b>{{ unpublishedCount() }} {{ unpublishedCount() === 1 ? 'result is' : 'results are' }} not published yet</b>
                 <span>Marks saved after the last publish stay hidden from students and parents until you publish again.</span>
@@ -281,8 +282,8 @@ interface StudentMark {
                                     class="marks-input"
                                     [min]="0"
                                     [max]="component.maxMarks"
-                                    [value]="component.obtainedMarks ?? ''"
-                                    (input)="updateComponentMark(i, j, k, $event)"
+                                    [value]="shown(student.studentId + '|' + sub.subjectId + '|' + component.name, component.obtainedMarks)"
+                                    (input)="updateComponentMark(i, j, k, $event)" [class.invalid]="badNote(student.studentId + '|' + sub.subjectId + '|' + component.name)"
                                     placeholder="-">
                                 </label>
                               }
@@ -296,15 +297,20 @@ interface StudentMark {
                               [class.fail]="isFail(sub)"
                               [min]="0"
                               [max]="sub.maxMarks"
-                              [value]="sub.obtainedMarks ?? ''"
-                              (input)="updateMark(i, j, $event)"
+                              [value]="shown(student.studentId + '|' + sub.subjectId, sub.obtainedMarks)"
+                              (input)="updateMark(i, j, $event)" [class.invalid]="badNote(student.studentId + '|' + sub.subjectId)" [attr.aria-invalid]="!!badNote(student.studentId + '|' + sub.subjectId)"
                               placeholder="-">
+                            @if (badNote(student.studentId + '|' + sub.subjectId); as why) { <small class="cell-err">{{ why }}</small> }
                           }
                         </td>
                       }
-                      <td class="total-col">{{ calculateStudentTotal(student) }}</td>
-                      <td>{{ calculateStudentPercentage(student) }}%</td>
-                      <td><span class="badge" [class]="getGradeBadge(calculateStudentGrade(student))">{{ calculateStudentGrade(student) }}</span></td>
+                      @if (hasMarks(student)) {
+                        <td class="total-col">{{ calculateStudentTotal(student) }}</td>
+                        <td>{{ calculateStudentPercentage(student) }}%</td>
+                        <td><span class="badge" [class]="getGradeBadge(calculateStudentGrade(student))">{{ calculateStudentGrade(student) }}</span></td>
+                      } @else {
+                        <td class="total-col muted-dash">–</td><td class="muted-dash">–</td><td class="muted-dash">–</td>
+                      }
                     } @else {
                       @for (sub of student.subjects; track sub.subjectId; let j = $index) {
                         @if (sub.subjectId === selectedSubjectId) {
@@ -319,8 +325,8 @@ interface StudentMark {
                                       class="marks-input wide"
                                       [min]="0"
                                       [max]="component.maxMarks"
-                                      [value]="component.obtainedMarks ?? ''"
-                                      (input)="updateComponentMark(i, j, k, $event)"
+                                      [value]="shown(student.studentId + '|' + sub.subjectId + '|' + component.name, component.obtainedMarks)"
+                                      (input)="updateComponentMark(i, j, k, $event)" [class.invalid]="badNote(student.studentId + '|' + sub.subjectId + '|' + component.name)"
                                       placeholder="Enter marks">
                                   </label>
                                 }
@@ -334,9 +340,10 @@ interface StudentMark {
                                 [class.fail]="isFail(sub)"
                                 [min]="0"
                                 [max]="sub.maxMarks"
-                                [value]="sub.obtainedMarks ?? ''"
-                                (input)="updateMarkForSubject(i, sub.subjectId, $event)"
+                                [value]="shown(student.studentId + '|' + sub.subjectId, sub.obtainedMarks)"
+                                (input)="updateMarkForSubject(i, sub.subjectId, $event)" [class.invalid]="badNote(student.studentId + '|' + sub.subjectId)" [attr.aria-invalid]="!!badNote(student.studentId + '|' + sub.subjectId)"
                                 placeholder="Enter marks">
+                            @if (badNote(student.studentId + '|' + sub.subjectId); as why) { <small class="cell-err">{{ why }}</small> }
                             }
                           </td>
                           <td>{{ sub.passingMarks }}</td>
@@ -361,13 +368,13 @@ interface StudentMark {
           <!-- Save Actions -->
           <div class="save-actions">
             <div class="save-info">
-              <span class="modified-count">{{ getModifiedCount() }} students modified</span>
+              <span class="modified-count">@if (saveBlockedReason(); as why) { <span [class.text-danger]="badCells.size">{{ why }}</span> } @else { {{ getModifiedCount() }} {{ getModifiedCount() === 1 ? 'student' : 'students' }} changed, not saved yet }</span>
             </div>
             <div class="action-buttons">
-              <button class="btn btn-secondary" (click)="resetChanges()" [disabled]="getModifiedCount() === 0">
-                Reset Changes
+              <button class="btn btn-secondary" (click)="resetChanges()" [disabled]="getModifiedCount() === 0 && badCells.size === 0">
+                Undo changes
               </button>
-              <button *appHasPermission="'result:create'" class="btn btn-primary" (click)="saveMarks()" [disabled]="saving() || getModifiedCount() === 0">
+              <button *appHasPermission="'result:create'" class="btn btn-primary" (click)="saveMarks()" [disabled]="saving() || !!saveBlockedReason()">
                 @if (saving()) {
                   <span class="spinner"></span> Saving...
                 } @else {
@@ -381,6 +388,10 @@ interface StudentMark {
     }
   `,
   styles: [`
+    .marks-input { min-width: 64px; }
+    .marks-input.invalid { border-color: var(--danger-base) !important; background: color-mix(in srgb, var(--danger-base) 8%, transparent); }
+    .cell-err { display: block; color: var(--danger-base); font-size: 11px; margin-top: 3px; white-space: nowrap; }
+    .muted-dash { color: var(--text-muted); }
     .mb-4 { margin-bottom: var(--space-4); }
     .section-title { margin-bottom: var(--space-4); font-size: var(--text-lg); }
     .filter-row { margin-bottom: var(--space-4); max-width: 300px; }
@@ -537,6 +548,7 @@ interface StudentMark {
   `]
 })
 export class ResultEntryComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private auth = inject(AuthService);
@@ -560,9 +572,21 @@ export class ResultEntryComponent implements OnInit {
     const sections = new Set((this.selectedExam()?.classSchedules || []).filter(c => c.classId === this.selectedClassId).map(c => c.section));
     return `${cs?.className || 'this class'}${sections.size > 1 ? ' (all sections)' : ''}`;
   }
-  publish(on: boolean): void {
+  async publish(on: boolean): Promise<void> {
     const ex = this.selectedExam(); if (!ex || !this.selectedClassId) return;
-    if (!on && !confirm('Hide these marks from students and parents again?')) return;
+    if (!on && !(await this.confirmBox.ask({ title: 'Hide these marks from students and parents again?' }))) return;
+    if (on) {
+      const missing = (this.studentsData()?.students || []).filter((st) => st.subjects.some((x) => x.obtainedMarks === null));
+      if (missing.length) {
+        const names = missing.slice(0, 3).map((st) => `${st.firstName} ${st.lastName}`.trim()).join(', ') + (missing.length > 3 ? ` and ${missing.length - 3} more` : '');
+        const ok = await this.confirmBox.ask({
+          title: `${missing.length} ${missing.length === 1 ? 'student has' : 'students have'} marks missing`,
+          message: `${names}. You can publish now and add the rest later; they will show once you publish again.`,
+          confirm: 'Publish anyway',
+        });
+        if (!ok) return;
+      }
+    }
     this.publishing.set(true);
     this.api.post<any>(`/results/${on ? 'publish' : 'unpublish'}/${ex._id}/${this.selectedClassId}`, {}).subscribe({
       next: () => {
@@ -645,10 +669,12 @@ export class ResultEntryComponent implements OnInit {
         this.loadingExams.set(false);
         
         // Auto-select exam if passed via query param
-        if (this.preSelectedExamId && examsList.length > 0) {
+        if (this.preSelectedExamId) {
           const preSelected = examsList.find((e: any) => e._id === this.preSelectedExamId);
           if (preSelected) {
             this.selectExam(preSelected);
+          } else {
+            this.toast.info('No papers held yet for that exam', 'Marks can be entered from the day of each paper.');
           }
         }
       },
@@ -675,6 +701,7 @@ export class ResultEntryComponent implements OnInit {
   loadStudents(): void {
     if (!this.selectedExam() || !this.selectedClassId) return;
 
+    this.badCells.clear(); this.rawText.clear();
     this.loadingStudents.set(true);
     const examId = this.selectedExam()!._id;
     const section = this.selectedSection || 'all';
@@ -697,7 +724,8 @@ export class ResultEntryComponent implements OnInit {
 
   updateMark(studentIndex: number, subjectIndex: number, event: Event): void {
     const input = event.target as HTMLInputElement;
-    const value = input.value === '' ? null : parseFloat(input.value);
+    this.lastRaw = input.value;
+    const value = input.value.trim() === '' ? (input.validity?.badInput ? NaN : null) : Number(input.value);
     
     const data = this.studentsData();
     if (!data) return;
@@ -705,15 +733,10 @@ export class ResultEntryComponent implements OnInit {
     const student = data.students[studentIndex];
     const subject = student.subjects[subjectIndex];
     
-    // Validate
-    if (value !== null && (value < 0 || value > subject.maxMarks)) {
-      this.toast.warning(`Marks must be between 0 and ${subject.maxMarks}`);
-      input.value = subject.obtainedMarks?.toString() ?? '';
-      return;
-    }
+    if (!this.checkCell(`${student.studentId}|${subject.subjectId}`, value, subject.maxMarks)) { subject.obtainedMarks = null; this.trackChange(student); this.studentsData.set({ ...data }); return; }
 
     subject.obtainedMarks = value;
-    this.modifiedStudents.add(student.studentId);
+    this.trackChange(student);
     this.studentsData.set({ ...data });
   }
 
@@ -724,7 +747,8 @@ export class ResultEntryComponent implements OnInit {
     event: Event,
   ): void {
     const input = event.target as HTMLInputElement;
-    const value = input.value === '' ? null : parseFloat(input.value);
+    this.lastRaw = input.value;
+    const value = input.value.trim() === '' ? (input.validity?.badInput ? NaN : null) : Number(input.value);
     const data = this.studentsData();
     if (!data) return;
 
@@ -733,13 +757,7 @@ export class ResultEntryComponent implements OnInit {
     const component = subject.assessmentComponents[componentIndex];
     if (!component) return;
 
-    if (value !== null && (value < 0 || value > component.maxMarks)) {
-      this.toast.warning(
-        `Marks for ${component.name} must be between 0 and ${component.maxMarks}`,
-      );
-      input.value = component.obtainedMarks?.toString() ?? '';
-      return;
-    }
+    if (!this.checkCell(`${student.studentId}|${subject.subjectId}|${component.name}`, value, component.maxMarks)) { component.obtainedMarks = null; subject.obtainedMarks = null; this.trackChange(student); this.studentsData.set({ ...data }); return; }
 
     component.obtainedMarks = value;
     subject.obtainedMarks = subject.assessmentComponents.every(
@@ -751,13 +769,14 @@ export class ResultEntryComponent implements OnInit {
           0,
         )
       : null;
-    this.modifiedStudents.add(student.studentId);
+    this.trackChange(student);
     this.studentsData.set({ ...data });
   }
 
   updateMarkForSubject(studentIndex: number, subjectId: string, event: Event): void {
     const input = event.target as HTMLInputElement;
-    const value = input.value === '' ? null : parseFloat(input.value);
+    this.lastRaw = input.value;
+    const value = input.value.trim() === '' ? (input.validity?.badInput ? NaN : null) : Number(input.value);
     
     const data = this.studentsData();
     if (!data) return;
@@ -768,15 +787,50 @@ export class ResultEntryComponent implements OnInit {
 
     const subject = student.subjects[subjectIndex];
     
-    if (value !== null && (value < 0 || value > subject.maxMarks)) {
-      this.toast.warning(`Marks must be between 0 and ${subject.maxMarks}`);
-      input.value = subject.obtainedMarks?.toString() ?? '';
-      return;
-    }
+    if (!this.checkCell(`${student.studentId}|${subject.subjectId}`, value, subject.maxMarks)) { subject.obtainedMarks = null; this.trackChange(student); this.studentsData.set({ ...data }); return; }
 
     subject.obtainedMarks = value;
-    this.modifiedStudents.add(student.studentId);
+    this.trackChange(student);
     this.studentsData.set({ ...data });
+  }
+
+  /** marks the box is showing that cannot be saved (key -> short reason) */
+  readonly badCells = new Map<string, string>();
+  private readonly rawText = new Map<string, string>();
+  private lastRaw = '';
+  /** what the box should show: the teacher's own typing while it is wrong, else the saved number */
+  shown(key: string, v: number | null): string { return this.rawText.has(key) ? this.rawText.get(key)! : (v ?? '').toString(); }
+  badNote(key: string): string | undefined { return this.badCells.get(key); }
+
+  private checkCell(key: string, value: number | null, max: number): boolean {
+    let why = '';
+    if (value !== null) {
+      if (!Number.isFinite(value)) why = 'Numbers only';
+      else if (value < 0) why = 'Cannot be below 0';
+      else if (value > max) why = `Max is ${max}`;
+      else if (Math.round(value * 2) !== value * 2) why = 'Use whole or half marks';
+    }
+    if (why) { this.badCells.set(key, why); this.rawText.set(key, this.lastRaw); return false; }
+    this.badCells.delete(key); this.rawText.delete(key);
+    return true;
+  }
+
+  /** a student counts as changed only when their marks differ from what was loaded */
+  private trackChange(student: StudentMark): void {
+    const before = this.originalStudentsData.find((o) => o.studentId === student.studentId);
+    const sig = (st?: StudentMark) => JSON.stringify((st?.subjects || []).map((x) => [x.obtainedMarks, (x.assessmentComponents || []).map((c) => c.obtainedMarks)]));
+    if (sig(before) === sig(student)) this.modifiedStudents.delete(student.studentId);
+    else this.modifiedStudents.add(student.studentId);
+  }
+
+  typeLabel(t: string): string { const v = String(t || '').replace(/_/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); }
+
+  hasMarks(student: StudentMark): boolean { return student.subjects.some((x) => x.obtainedMarks !== null); }
+
+  saveBlockedReason(): string {
+    if (this.badCells.size) return `Fix ${this.badCells.size === 1 ? 'the mark' : this.badCells.size + ' marks'} shown in red first`;
+    if (!this.getModifiedCount()) return 'Type marks to save';
+    return '';
   }
 
   isPass(subject: { obtainedMarks: number | null; passingMarks: number }): boolean {
@@ -792,7 +846,8 @@ export class ResultEntryComponent implements OnInit {
   }
 
   calculateStudentPercentage(student: StudentMark): string {
-    const total = student.subjects.reduce((sum, s) => sum + s.maxMarks, 0);
+    const done = student.subjects.filter((s) => s.obtainedMarks !== null);
+    const total = done.reduce((sum, s) => sum + s.maxMarks, 0);
     const obtained = this.calculateStudentTotal(student);
     return total > 0 ? ((obtained / total) * 100).toFixed(1) : '0.0';
   }
@@ -831,6 +886,7 @@ export class ResultEntryComponent implements OnInit {
 
     data.students = JSON.parse(JSON.stringify(this.originalStudentsData));
     this.modifiedStudents.clear();
+    this.badCells.clear(); this.rawText.clear();
     this.studentsData.set({ ...data });
     this.toast.info('Changes reset');
   }
@@ -878,9 +934,10 @@ export class ResultEntryComponent implements OnInit {
       next: (res) => {
         this.saving.set(false);
         const data = res.data || res;
-        this.toast.success(`Saved marks for ${data.success || 0} students`);
+        this.toast.success(`Saved marks for ${data.success || 0} ${data.success === 1 ? 'student' : 'students'}`);
         if (data.failed > 0) {
-          this.toast.warning(`${data.failed} entries failed`);
+          const why = (data.errors || []).map((e: any) => e.error).filter(Boolean)[0];
+          this.toast.warning(`${data.failed} ${data.failed === 1 ? 'student was' : 'students were'} not saved`, why || 'Check those marks and save again.');
         }
         // Reload to refresh data
         this.loadStudents();

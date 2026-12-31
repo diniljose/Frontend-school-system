@@ -11,6 +11,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 import { Exam } from '../../core/models';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 @Component({
   selector: 'app-exam-list',
   standalone: true,
@@ -30,13 +31,13 @@ import { IconComponent } from '../../shared/components/icon.component';
       <div class="tabs">
         <button class="tab" [class.active]="activeTab() === 'all'" (click)="setTab('all')">All Exams</button>
         <button class="tab" [class.active]="activeTab() === 'upcoming'" (click)="setTab('upcoming')">
-          📅 Upcoming <span class="badge badge-info">{{ upcomingCount() }}</span>
+          Upcoming <span class="badge badge-info">{{ upcomingCount() }}</span>
         </button>
         <button class="tab" [class.active]="activeTab() === 'ongoing'" (click)="setTab('ongoing')">
-          🔴 Ongoing <span class="badge badge-warning">{{ ongoingCount() }}</span>
+          Ongoing <span class="badge badge-warning">{{ ongoingCount() }}</span>
         </button>
         <button class="tab" [class.active]="activeTab() === 'completed'" (click)="setTab('completed')">
-          ✅ Completed
+          Completed
         </button>
       </div>
       <div class="filters">
@@ -111,7 +112,7 @@ import { IconComponent } from '../../shared/components/icon.component';
             @if (exam.schedule?.length) {
               <div class="schedule-preview">
                 <button class="toggle-schedule" (click)="toggleSchedule(exam._id)">
-                  {{ expandedExam() === exam._id ? '▼' : '▶' }} Schedule ({{ exam.schedule.length }} subjects)
+                  {{ expandedExam() === exam._id ? '▼' : '▶' }} Schedule ({{ exam.schedule.length }} {{ exam.schedule.length === 1 ? 'subject' : 'subjects' }})
                 </button>
                 @if (expandedExam() === exam._id) {
                   <div class="schedule-list">
@@ -283,6 +284,7 @@ import { IconComponent } from '../../shared/components/icon.component';
   `]
 })
 export class ExamListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private ctx = inject(ClassContextService);
   private toast = inject(ToastService);
@@ -476,7 +478,7 @@ export class ExamListComponent implements OnInit {
 
   getClassNames(exam: any): string {
     if (exam.classes?.length) {
-      return exam.classes.map((c: any) => c.name || 'Class').join(', ');
+      return exam.classes.map((c: any) => c?.name || this.classes().find((x: any) => x._id === String(c?._id || c))?.name || 'Class').join(', ');
     }
     // Fallback: get unique class names from schedule
     if (exam.schedule?.length) {
@@ -508,8 +510,8 @@ export class ExamListComponent implements OnInit {
       }));
   }
 
-  delete(id: string): void {
-    if (!confirm('Delete this exam? This action cannot be undone.')) return;
+  async delete(id: string): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: 'Delete this exam? This action cannot be undone.', danger: true, confirm: 'Delete' }))) return;
     this.api.delete(`/exams/${id}`).subscribe({ 
       next: () => { 
         this.toast.success('Exam deleted'); 

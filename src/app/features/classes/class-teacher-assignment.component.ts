@@ -6,6 +6,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 @Component({
   selector: 'app-class-teacher-assignment',
   standalone: true,
@@ -63,7 +64,7 @@ import { IconComponent } from '../../shared/components/icon.component';
               <select [(ngModel)]="form.classId" class="form-select" (change)="onClassChange()">
                 <option value="">Select a class</option>
                 @for (c of classes(); track c._id) {
-                  <option [value]="c._id">{{ c.name }} (Grade {{ c.grade }})</option>
+                  <option [value]="c._id">{{ c.name }}</option>
                 }
               </select>
             </div>
@@ -431,6 +432,7 @@ import { IconComponent } from '../../shared/components/icon.component';
   `]
 })
 export class ClassTeacherAssignmentComponent implements OnChanges {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
 
@@ -578,7 +580,7 @@ export class ClassTeacherAssignmentComponent implements OnChanges {
     const assignment = this.currentAssignment();
     if (!assignment) return;
 
-    if (!confirm('Remove current class teacher assignment?')) return;
+    if (!(await this.confirmBox.ask({ title: 'Remove current class teacher assignment?', danger: true, confirm: 'Remove' }))) return;
 
     this.saving.set(true);
     this.api.delete(`/class-teacher-assignments/${assignment._id}`).subscribe({

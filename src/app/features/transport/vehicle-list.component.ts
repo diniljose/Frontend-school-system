@@ -8,6 +8,7 @@ import { Transport } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 @Component({
   selector: 'app-vehicle-list',
   standalone: true,
@@ -36,10 +37,10 @@ import { IconComponent } from '../../shared/components/icon.component';
                 <span class="badge" [class]="v.status === 'active' ? 'badge-success' : 'badge-warning'">{{ v.status || 'Active' }}</span>
               </div>
               <div class="vehicle-meta">
-                <span>👤 {{ v.driver?.name || 'Unassigned' }}</span>
-                <span>📱 {{ v.driver?.phone || '—' }}</span>
-                <span>💺 {{ v.capacity || 0 }} seats</span>
-                <span>🧑‍🎓 {{ v.assignedStudents?.length || 0 }} assigned</span>
+                <span><app-icon name="user" [size]="13" /> {{ v.driver?.name || 'Unassigned' }}</span>
+                <span><app-icon name="phone" [size]="13" /> {{ v.driver?.phone || '—' }}</span>
+                <span><app-icon name="users" [size]="13" /> {{ v.capacity || 0 }} seats</span>
+                <span><app-icon name="students" [size]="13" /> {{ v.assignedStudents?.length || 0 }} assigned</span>
               </div>
               <div class="vehicle-actions">
                 <a *appHasPermission="'transport:view'" [routerLink]="['/transport', v._id, 'students']" class="btn btn-primary btn-sm">Manage students</a>
@@ -67,6 +68,7 @@ import { IconComponent } from '../../shared/components/icon.component';
   `]
 })
 export class VehicleListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   loading = signal(true);
@@ -86,8 +88,8 @@ export class VehicleListComponent implements OnInit {
       },
     });
   }
-  delete(id: string): void {
-    if (!confirm('Delete this vehicle?')) return;
+  async delete(id: string): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: 'Delete this vehicle?', danger: true, confirm: 'Delete' }))) return;
     this.api.delete(`/transport/${id}`).subscribe({
       next: () => { this.toast.success('Deleted'); this.load(); },
       error: (err) => this.toast.error(err?.error?.message || 'Could not delete this route. Remove its students first.'),

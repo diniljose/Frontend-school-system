@@ -737,7 +737,10 @@ export class ExamFormComponent implements OnInit {
     obs.subscribe({
       next: () => {
         this.toast.success(this.isEdit() ? 'Exam updated successfully' : 'Exam created successfully');
-        this.router.navigate(['/exams']);
+        // open the list on the exam's class, so the exam just saved is in view
+        const first: any = (this.selectedClasses() as any[])[0];
+        const classId = typeof first === 'string' ? first : first?._id || first?.classId;
+        this.router.navigate(['/exams'], classId ? { queryParams: { classId } } : {});
       },
       error: (err) => { 
         this.saving.set(false); 

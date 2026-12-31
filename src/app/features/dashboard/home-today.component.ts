@@ -346,7 +346,7 @@ const REFRESH_MS = 5 * 60_000;
                   </div>
                   @if (hover()?.c === 'att' && attPts()[hover()!.i]; as t) {
                     <div class="tip" [style.left]="tipLeft(hover()!.i, attPts().length)" role="status">
-                      <b>{{ d.trends!.attendanceBy === 'week' ? 'Week of ' + (t.date | date: 'd MMM') : (t.date | date: 'EEEE d MMM') }}</b>
+                      <b>{{ d.trends!.attendanceBy === 'week' ? 'Week of ' + (t.date | date: 'd MMM' : 'UTC') : (t.date | date: 'EEEE d MMM' : 'UTC') }}</b>
                       <span class="tip-big">{{ t.percent ?? 0 }}% attended</span>
                       <span>{{ (t.present ?? 0) | number }} present · {{ (t.late ?? 0) | number }} late · {{ (t.absent ?? 0) | number }} absent</span>
                       @if (t.leave) { <span>{{ t.leave | number }} on leave or excused</span> }
@@ -356,9 +356,9 @@ const REFRESH_MS = 5 * 60_000;
                 </div>
               </div>
               <div class="xlabels" aria-hidden="true">
-                <span>{{ attPts()[0].date | date: 'd MMM' }}</span>
-                @if (attPts().length > 4) { <span>{{ attPts()[mid(attPts().length)].date | date: 'd MMM' }}</span> }
-                <span>{{ attPts()[attPts().length - 1].date | date: 'd MMM' }}</span>
+                <span>{{ attPts()[0].date | date: 'd MMM' : 'UTC' }}</span>
+                @if (attPts().length > 4) { <span>{{ attPts()[mid(attPts().length)].date | date: 'd MMM' : 'UTC' }}</span> }
+                <span>{{ attPts()[attPts().length - 1].date | date: 'd MMM' : 'UTC' }}</span>
               </div>
             }
             <p class="chart-note">Hover or tap a bar for the numbers. Dashed line: average.</p>

@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration } from 'chart.js';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { IconComponent } from '../../shared/components/icon.component';
 import { PersonAvatarComponent } from '../../shared/components/person-avatar.component';
 import { brandAlpha, brandColor, accentColor, cssVar } from '../../core/theme/brand-colors';
@@ -296,6 +297,7 @@ import { brandAlpha, brandColor, accentColor, cssVar } from '../../core/theme/br
   `],
 })
 export class StudentInsightsPageComponent implements OnInit {
+  private readonly auth = inject(AuthService);
   private api = inject(ApiService);
   private route = inject(ActivatedRoute);
   readonly d = signal<any>(null);
@@ -393,7 +395,9 @@ export class StudentInsightsPageComponent implements OnInit {
 
   readonly actionGroups = computed(() => {
     const A: any[] = this.d()?.actions || [];
-    const meta: Record<string, { label: string; icon: string }> = { Student: { label: 'For the student', icon: 'students' }, Teacher: { label: 'For teachers', icon: 'teacher' }, Parent: { label: 'For parents', icon: 'users' } };
+    // a student reading their own page: "For you" / "For your parents"
+    const self = this.auth.userRole() === 'student';
+    const meta: Record<string, { label: string; icon: string }> = { Student: { label: self ? 'For you' : 'For the student', icon: 'students' }, Teacher: { label: self ? 'For your teachers' : 'For teachers', icon: 'teacher' }, Parent: { label: self ? 'For your parents' : 'For parents', icon: 'users' } };
     return ['Student', 'Teacher', 'Parent'].map(w => ({ who: w, ...meta[w], items: A.filter(a => a.who === w).map(a => a.text) })).filter(g => g.items.length);
   });
 

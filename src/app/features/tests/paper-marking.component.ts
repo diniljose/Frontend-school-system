@@ -8,6 +8,7 @@ import { IconComponent } from '../../shared/components/icon.component';
 import { SidePanelComponent } from '../../shared/components/side-panel.component';
 import { TestImgDirective } from './test-media';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 const STATUS: Record<string, string> = { not_started: 'Not started', in_progress: 'Taking it now', submitted: 'To mark', marked: 'Marked' };
 
 @Component({
@@ -152,6 +153,7 @@ const STATUS: Record<string, string> = { not_started: 'Not started', in_progress
   `],
 })
 export class PaperMarkingComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private route = inject(ActivatedRoute);
   private toast = inject(ToastService);
@@ -227,16 +229,16 @@ export class PaperMarkingComponent implements OnInit {
       error: (e) => { this.busy.set(false); if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not change it'); },
     });
   }
-  sendToResults() {
-    if (!confirm('Put these marks into the exam results for this subject? Marks already there for these students are replaced.')) return;
+  async sendToResults() {
+    if (!(await this.confirmBox.ask({ title: 'Put these marks into the exam results for this subject? Marks already there for these students are replaced.' }))) return;
     this.busy.set(true);
     this.api.post<any>(`/tests/papers/${this.id}/send-to-results`, {}).subscribe({
       next: (r) => { this.busy.set(false); this.toast.success((r?.data ?? r)?.message || 'Sent to results'); this.load(); },
       error: (e) => { this.busy.set(false); if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not send the marks'); },
     });
   }
-  closeNow() {
-    if (!confirm('Close the test now? Answers of students still writing are submitted when their time runs out.')) return;
+  async closeNow() {
+    if (!(await this.confirmBox.ask({ title: 'Close the test now? Answers of students still writing are submitted when their time runs out.' }))) return;
     this.api.post<any>(`/tests/papers/${this.id}/close`, {}).subscribe({ next: () => { this.toast.success('The test is closed.'); this.load(); } });
   }
 }

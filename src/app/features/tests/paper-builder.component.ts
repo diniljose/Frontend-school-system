@@ -15,6 +15,7 @@ import { TestImgDirective, TestMediaService } from './test-media';
 import { paperHtml, paperMeta } from './paper-print';
 import { Paper, PaperItem, PaperPart, QType, STATUS_TEXT, TYPES, blankQuestion, problemOf, sectionName, sumMarks, toLocalInput, toSave, typeLabel } from './tests.models';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 /** an id like the server's, made here so new questions keep the same id after saving */
 const newId = () => Math.floor(Date.now() / 1000).toString(16).padStart(8, '0') + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
 
@@ -468,6 +469,7 @@ type Panel = '' | 'bank' | 'notes' | 'preview' | 'print' | 'copy';
   `],
 })
 export class PaperBuilderComponent implements OnInit, OnDestroy {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -595,9 +597,9 @@ export class PaperBuilderComponent implements OnInit, OnDestroy {
     this.touch();
     setTimeout(() => document.querySelector<HTMLTextAreaElement>(`#q-${it.key} textarea`)?.focus(), 30);
   }
-  removeItem(pi: number, i: number) {
+  async removeItem(pi: number, i: number) {
     const it = this.p()!.parts[pi].items[i];
-    if ((it.body.text || '').trim() && !confirm('Delete this question?')) return;
+    if ((it.body.text || '').trim() && !(await this.confirmBox.ask({ title: 'Delete this question?', danger: true, confirm: 'Delete' }))) return;
     this.p()!.parts[pi].items.splice(i, 1); this.touch();
   }
   duplicate(pi: number, i: number) {
@@ -619,9 +621,9 @@ export class PaperBuilderComponent implements OnInit, OnDestroy {
     this.touch();
   }
   addPart() { const P = this.p()!; const id = newId(); P.parts.push({ _id: id, key: id, title: sectionName(P.parts.length), instructions: '', items: [] }); this.touch(); }
-  removePart(pi: number) {
+  async removePart(pi: number) {
     const pt = this.p()!.parts[pi];
-    if (pt.items.length && !confirm(`Delete ${pt.title} and its ${pt.items.length} ${pt.items.length === 1 ? 'question' : 'questions'}?`)) return;
+    if (pt.items.length && !(await this.confirmBox.ask({ title: `Delete ${pt.title} and its ${pt.items.length} ${pt.items.length === 1 ? 'question' : 'questions'}?`, danger: true, confirm: 'Delete' }))) return;
     this.p()!.parts.splice(pi, 1); if (this.target >= this.p()!.parts.length) this.target = 0; this.touch();
   }
   goToProblem() {
@@ -826,8 +828,8 @@ export class PaperBuilderComponent implements OnInit, OnDestroy {
       error: (e) => { this.busy.set(false); if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not make the copy'); },
     });
   }
-  deletePaper() {
-    if (!confirm('Delete this paper? This cannot be undone.')) return;
+  async deletePaper() {
+    if (!(await this.confirmBox.ask({ title: 'Delete this paper? This cannot be undone.', danger: true, confirm: 'Delete' }))) return;
     this.dirty = false; clearTimeout(this.timer);
     this.api.delete<any>(`/tests/papers/${this.p()!._id}`).subscribe({
       next: () => { this.toast.success('Paper deleted'); this.router.navigate(['/tests']); },

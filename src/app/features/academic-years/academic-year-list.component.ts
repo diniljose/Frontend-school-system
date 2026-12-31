@@ -12,6 +12,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 import { AcademicYear } from '../../core/models';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 interface AcademicYearForm {
   name: string;
   startYear: number;
@@ -290,7 +291,7 @@ interface AcademicYearForm {
         <div class="year-list">
           @for (year of years(); track year._id) {
             <article class="year-row" [class.is-current]="year.isCurrent">
-              <div class="year-icon" aria-hidden="true">📅</div>
+              <div class="year-icon" aria-hidden="true"><app-icon name="calendar" [size]="20" /></div>
               <div class="year-details">
                 <div class="year-title">
                   <h3>{{ year.name }}</h3>
@@ -414,6 +415,7 @@ interface AcademicYearForm {
   `],
 })
 export class AcademicYearListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private viewYear = inject(ViewingYearService);
   private router = inject(Router);
   /** Year-end progress (current → next) and each year's stage and student count */
@@ -678,7 +680,7 @@ export class AcademicYearListComponent implements OnInit {
     });
   }
 
-  setCurrentYear(id: string): void {
+  async setCurrentYear(id: string): Promise<void> {
     if (!id || id === this.selectedCurrentYearId()) return;
     const target = this.years().find(y => y._id === id);
     const cur = this.years().find(y => y.isCurrent);
@@ -692,7 +694,7 @@ export class AcademicYearListComponent implements OnInit {
     } else if (!later && cur) {
       text += `\n\nThis goes back to an earlier year: students return to the classes they had in ${target?.name}.`;
     }
-    if (!confirm(text)) { this.selectedCurrentYearId.set(cur?._id ?? ''); return; }
+    if (!(await this.confirmBox.ask({ title: text }))) { this.selectedCurrentYearId.set(cur?._id ?? ''); return; }
 
     this.changingCurrentYear.set(true);
     this.api.post(`/academic-years/${id}/set-current`).subscribe({
@@ -717,8 +719,8 @@ export class AcademicYearListComponent implements OnInit {
     });
   }
 
-  delete(year: AcademicYear): void {
-    if (!confirm(`Delete academic year "${year.name}"? This cannot be undone.`)) return;
+  async delete(year: AcademicYear): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Delete academic year "${year.name}"? This cannot be undone.`, danger: true, confirm: 'Delete' }))) return;
 
     this.deletingId.set(year._id);
     this.api.delete(`/academic-years/${year._id}`).subscribe({

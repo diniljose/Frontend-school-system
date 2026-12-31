@@ -6,6 +6,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 interface SubjectTeacherAssignment {
   subject: { _id: string; name: string; code: string };
   teacher: { _id: string; firstName: string; lastName: string };
@@ -166,7 +167,7 @@ interface SubjectTeacherAssignment {
             @if (showAddForm()) {
               <div class="add-form-section">
                 <div class="section-header">
-                  <h3>{{ editingAssignment() ? '✏️ Change Teacher' : '➕ Add New Assignment' }}</h3>
+                  <h3>{{ editingAssignment() ? 'Change teacher' : 'Assign a teacher' }}</h3>
                   <button class="btn btn-ghost btn-sm" (click)="cancelForm()">✕</button>
                 </div>
 
@@ -790,6 +791,7 @@ interface SubjectTeacherAssignment {
   `]
 })
 export class SectionSubjectTeachersComponent implements OnChanges {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
 
@@ -1091,8 +1093,8 @@ export class SectionSubjectTeachersComponent implements OnChanges {
     }
   }
 
-  removeAssignment(assignment: SubjectTeacherAssignment): void {
-    if (!confirm(`Remove ${assignment.subject.name} assignment from ${assignment.teacher.firstName} ${assignment.teacher.lastName}?`)) {
+  async removeAssignment(assignment: SubjectTeacherAssignment): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Remove ${assignment.subject.name} assignment from ${assignment.teacher.firstName} ${assignment.teacher.lastName}?`, danger: true, confirm: 'Remove' }))) {
       return;
     }
 

@@ -65,41 +65,41 @@ interface PendingTeacher {
               <div class="teacher-details">
                 @if (teacher.phone) {
                   <div class="detail-row">
-                    <span class="label">📞 Phone:</span>
+                    <span class="label">Phone:</span>
                     <span class="value">{{ teacher.phone }}</span>
                   </div>
                 }
                 @if (teacher.designation) {
                   <div class="detail-row">
-                    <span class="label">💼 Designation:</span>
+                    <span class="label">Designation:</span>
                     <span class="value">{{ teacher.designation }}</span>
                   </div>
                 }
                 @if (teacher.department) {
                   <div class="detail-row">
-                    <span class="label">🏛️ Department:</span>
+                    <span class="label">Department:</span>
                     <span class="value">{{ teacher.department }}</span>
                   </div>
                 }
                 @if (teacher.qualifications && teacher.qualifications.length > 0) {
                   <div class="detail-row">
-                    <span class="label">🎓 Qualifications:</span>
+                    <span class="label">Qualifications:</span>
                     <span class="value">{{ teacher.qualifications.join(', ') }}</span>
                   </div>
                 }
                 @if (teacher.gender) {
                   <div class="detail-row">
-                    <span class="label">👤 Gender:</span>
+                    <span class="label">Gender:</span>
                     <span class="value">{{ teacher.gender | titlecase }}</span>
                   </div>
                 }
                 <div class="detail-row">
-                  <span class="label">📅 Applied:</span>
+                  <span class="label">Applied:</span>
                   <span class="value">{{ formatDate(teacher.registrationDate) }}</span>
                 </div>
                 @if (teacher.message) {
                   <div class="message-box">
-                    <span class="label">💬 Message:</span>
+                    <span class="label">Message:</span>
                     <p class="message-text">{{ teacher.message }}</p>
                   </div>
                 }

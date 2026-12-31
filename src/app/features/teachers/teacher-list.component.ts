@@ -13,6 +13,7 @@ import { PersonAvatarComponent } from '../../shared/components/person-avatar.com
 import { PeopleStackComponent, StackGroup } from '../../shared/components/people-stack.component';
 import { SidePanelComponent } from '../../shared/components/side-panel.component';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 type Role = '' | 'class_teacher' | 'subject_only' | 'unassigned';
 
 /**
@@ -316,6 +317,7 @@ type Role = '' | 'class_teacher' | 'subject_only' | 'unassigned';
   `],
 })
 export class TeacherListComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private structure = inject(SchoolStructureService);
   private api = inject(ApiService);
   private auth = inject(AuthService);
@@ -460,8 +462,8 @@ export class TeacherListComponent implements OnInit {
     this.busy.set(true);
     this.structure.setClassTeacher(c._id, this.fSection() || '_', t._id).subscribe({ next: () => this.after(`${t.firstName} is now class teacher of ${c.name}${this.fSection() ? ' ' + this.fSection() : ''}`), error: this.fail });
   }
-  removeClassTeacher(t: any, c: any): void {
-    if (!confirm(`${t.name} will stop being class teacher of ${c.className}${c.section ? ' ' + c.section : ''}. Continue?`)) return;
+  async removeClassTeacher(t: any, c: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `${t.name} will stop being class teacher of ${c.className}${c.section ? ' ' + c.section : ''}. Continue?` }))) return;
     this.busy.set(true);
     this.structure.setClassTeacher(c.classId, c.section || '_', null).subscribe({ next: () => this.after('Class teacher removed'), error: this.fail });
   }

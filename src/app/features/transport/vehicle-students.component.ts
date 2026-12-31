@@ -9,6 +9,7 @@ import { ClassModel, Student, StudentTransportInfo } from '../../core/models';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 interface RouteStudent extends Omit<Student, 'transportInfo'> {
   transportInfo?: StudentTransportInfo;
   stop?: string;
@@ -250,6 +251,7 @@ interface RouteStudent extends Omit<Student, 'transportInfo'> {
   `],
 })
 export class VehicleStudentsComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -398,8 +400,8 @@ export class VehicleStudentsComponent implements OnInit {
     });
   }
 
-  removeStudent(student: RouteStudent): void {
-    if (!confirm(`Remove ${student.firstName} ${student.lastName} from this route?`)) return;
+  async removeStudent(student: RouteStudent): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Remove ${student.firstName} ${student.lastName} from this route?`, danger: true, confirm: 'Remove' }))) return;
     this.removingId.set(student._id);
     this.api.delete(`/transport/${this.vehicleId}/students/${student._id}`).subscribe({
       next: () => {

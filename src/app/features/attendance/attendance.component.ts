@@ -12,6 +12,7 @@ import { HasPermissionDirective } from '../../core/directives/has-permission.dir
 import { firstValueFrom } from 'rxjs';
 
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 type AttendanceMark = 'present' | 'absent' | 'late' | 'half_day' | 'excused';
 
 interface AttendanceRow {
@@ -26,7 +27,7 @@ interface AttendanceRow {
 }
 
 interface RegisterStatus {
-  taken: boolean; takenAt?: string; takenBy?: string; lastChangedAt?: string; lastChangedBy?: string;
+  taken: boolean; future?: boolean; offDay?: string; takenAt?: string; takenBy?: string; lastChangedAt?: string; lastChangedBy?: string;
   lateAfter?: string; lateAfterHours: number; counts?: Record<string, number>; students?: number;
   changes?: { at: string; byName: string; reason: string; late: boolean; notified: number; items: { name: string; from: string; to: string }[] }[];
 }
@@ -53,13 +54,13 @@ interface BulkAttendanceUndo {
       <div class="attendance-toolbar">
         <div class="form-group">
           <label>Date</label>
-          <input type="date" class="form-input" [(ngModel)]="selectedDate" (change)="loadAttendance()" [disabled]="savingAll()" />
+          <input type="date" class="form-input" [(ngModel)]="selectedDate" [max]="maxDate" (change)="loadAttendance()" [disabled]="savingAll()" />
         </div>
         <div class="form-group">
           <label>Class</label>
           <select class="form-select" [(ngModel)]="selectedClass" (change)="onClassChange()" [disabled]="savingAll()">
             <option value="">Select class</option>
-            @for (c of classes(); track c._id) { <option [value]="c._id">{{ c.name }} (Grade {{ c.grade }})</option> }
+            @for (c of classes(); track c._id) { <option [value]="c._id">{{ c.name }}</option> }
           </select>
         </div>
         <div class="form-group">
@@ -116,6 +117,18 @@ interface BulkAttendanceUndo {
             </div>
           }
         }
+        @if (reg()?.future) {
+          <div class="reg-note warn" role="alert">
+            <app-icon name="alert" [size]="16" />
+            <span>{{ selectedDate | date:'EEE d MMM' }} is in the future. Attendance can be marked on the day or after it.</span>
+          </div>
+        } @else if (reg()?.offDay && !reg()?.taken) {
+          <div class="reg-note warn" role="alert">
+            <app-icon name="alert" [size]="16" />
+            <span>{{ reg()!.offDay }}. Save attendance only if the school was open.</span>
+            <label class="open-ok"><input type="checkbox" [(ngModel)]="schoolWasOpen" /> The school was open on this day</label>
+          </div>
+        }
         @if (!canMarkHere()) {
           <div class="reg-note" role="note">
             <app-icon name="info" [size]="16" />
@@ -128,8 +141,8 @@ interface BulkAttendanceUndo {
             <h2>Class register</h2>
             <p>Everyone starts as present. Mark only exceptions, or switch to individual status entry.</p>
           </div>
-          <button *ngIf="canMarkHere()" type="button" class="btn btn-outline" [disabled]="loading() || savingAll() || records().length === 0" (click)="markEveryonePresent()">
-            Mark everyone present
+          <button *ngIf="canMarkHere() && presentCount() < records().length" type="button" class="btn btn-outline" [disabled]="loading() || savingAll() || records().length === 0" (click)="markEveryonePresent()">
+            Set everyone back to present
           </button>
         </div>
 
@@ -168,7 +181,7 @@ interface BulkAttendanceUndo {
 
         @if (selectedCount() > 0) {
           <div *ngIf="canMarkHere()" class="bulk-action-bar" role="region" aria-label="Bulk attendance actions">
-            <div class="selection-count"><strong>{{ selectedCount() }}</strong><span>students selected</span></div>
+            <div class="selection-count"><strong>{{ selectedCount() }}</strong><span>{{ selectedCount() === 1 ? 'student' : 'students' }} selected</span></div>
             <div class="bulk-actions">
               <button type="button" class="btn btn-danger" [disabled]="savingAll()" (click)="applyBulkStatus('absent')">Mark selected absent</button>
               <button type="button" class="btn btn-outline" [disabled]="savingAll()" (click)="applyBulkStatus('present')">Mark selected present</button>
@@ -204,7 +217,7 @@ interface BulkAttendanceUndo {
         } @else {
           <div class="list-meta">
             <span>Showing {{ visibleRecords().length }} of {{ filteredRecords().length }} students</span>
-            @if (markingMode() === 'absentees') { <span>Tap “Mark absent” only for students not present.</span> }
+            @if (markingMode() === 'absentees') { <span>Change only the students who are not present.</span> }
           </div>
           <div class="table-responsive">
             <table class="data-table">
@@ -231,13 +244,13 @@ interface BulkAttendanceUndo {
                     <td data-label="Status">
                       @if (canMarkHere()) {
                       @if (markingMode() === 'absentees') {
-                        <div class="status-actions">
-                          <button type="button" class="status-btn" [disabled]="savingAll()" [class.present]="record.status === 'present'" [class.absent]="record.status === 'absent'" (click)="setStatus(record, record.status === 'absent' ? 'present' : 'absent')">
-                            {{ record.status === 'absent' ? 'Absent · mark present' : 'Mark absent' }}
-                          </button>
-                          <button type="button" class="status-btn late" [disabled]="savingAll()" [class.active]="record.status === 'late'" (click)="setStatus(record, record.status === 'late' ? 'present' : 'late')">
-                            {{ record.status === 'late' ? 'Late · undo' : 'Late' }}
-                          </button>
+                        <!-- one switch per student: the highlighted word is their mark -->
+                        <div class="mark-seg" role="radiogroup" [attr.aria-label]="'Mark for ' + record.studentName" (click)="$event.stopPropagation()">
+                          @for (m of quickMarks; track m.key) {
+                            <button type="button" role="radio" class="seg" [class]="'seg ' + m.key" [class.on]="record.status === m.key"
+                              [attr.aria-checked]="record.status === m.key" [disabled]="savingAll()" (click)="setStatus(record, m.key)">{{ m.label }}</button>
+                          }
+                          @if (record.status !== 'present' && record.status !== 'absent' && record.status !== 'late') { <span class="seg-other">{{ markLabel(record.status) }}</span> }
                         </div>
                       } @else {
                         <select class="form-select status-select" [disabled]="savingAll()" [ngModel]="record.status" [ngModelOptions]="{standalone: true}" (ngModelChange)="setStatus(record, $event)">
@@ -249,7 +262,7 @@ interface BulkAttendanceUndo {
                         </select>
                       }
                       } @else {
-                        <span class="status-readonly">{{ record.status }}</span>
+                        <span class="status-readonly" [class]="'status-readonly ' + record.status">{{ markLabel(record.status) }}</span>
                       }
                     </td>
                     <td class="note-col" data-label="Note">
@@ -311,8 +324,21 @@ interface BulkAttendanceUndo {
     }
 `,
   styles: [`
+    .mark-seg { display: inline-flex; border: 1px solid var(--border-light); border-radius: 10px; overflow: hidden; background: var(--bg-surface, transparent); }
+    .mark-seg .seg { border: 0; background: transparent; padding: 6px 12px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); cursor: pointer; min-width: 64px; }
+    .mark-seg .seg + .seg { border-left: 1px solid var(--border-light); }
+    .mark-seg .seg:hover:not(:disabled):not(.on) { background: var(--bg-muted); }
+    .mark-seg .seg.on.present { background: color-mix(in srgb, var(--success-base) 16%, transparent); color: var(--success-base); }
+    .mark-seg .seg.on.absent { background: color-mix(in srgb, var(--danger-base) 15%, transparent); color: var(--danger-base); }
+    .mark-seg .seg.on.late { background: color-mix(in srgb, var(--warning-base) 18%, transparent); color: var(--warning-base); }
+    .mark-seg .seg:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+    .mark-seg .seg-other { padding: 6px 10px; font-size: 12px; color: var(--text-muted); border-left: 1px solid var(--border-light); }
+    .status-readonly.absent { color: var(--danger-base); font-weight: 600; } .status-readonly.late { color: var(--warning-base); font-weight: 600; }
     .reg-state { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; margin-bottom: 12px; }
     .reg-state .rs-t { flex: 1; min-width: 200px; } .reg-state b { display: block; font-size: 14.5px; color: var(--text-primary); } .reg-state small { color: var(--text-muted); font-size: 13px; }
+    .reg-note.warn { color: var(--text-primary); background: color-mix(in srgb, var(--warning-base) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warning-base) 35%, var(--border-light)); flex-wrap: wrap; }
+    .reg-note.warn > app-icon { color: var(--warning-base); }
+    .reg-note .open-ok { display: flex; align-items: center; gap: 8px; width: 100%; font-weight: 600; cursor: pointer; }
     .reg-state.taken { background: color-mix(in srgb, var(--success-base) 9%, transparent); border: 1px solid color-mix(in srgb, var(--success-base) 30%, var(--border-light)); }
     .reg-state.taken > app-icon { color: var(--success-base); }
     .reg-state.taken.editing { background: color-mix(in srgb, var(--brand) 6%, transparent); border-color: color-mix(in srgb, var(--brand) 30%, var(--border-light)); }
@@ -426,6 +452,7 @@ interface BulkAttendanceUndo {
   `]
 })
 export class AttendanceComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   auth = inject(AuthService);
   private api = inject(ApiService);
   private ctx = inject(ClassContextService);
@@ -445,6 +472,10 @@ export class AttendanceComponent implements OnInit {
   editing = signal(false);
   confirmOpen = signal(false);
   changeReason = '';
+  /** the teacher confirms a weekly off day / holiday was a school day */
+  schoolWasOpen = false;
+  /** no picking days after today on the device (the server checks with the school's own clock) */
+  readonly maxDate = (() => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); })();
   readonly canTake = inject(AuthService).hasPermission('attendance:create');
   /** principal/admin mark any register; a class teacher marks only their own section (or class without sections) */
   private readonly markOwnOnly = !this.canTake && inject(AuthService).hasPermission('attendance:mark_own');
@@ -463,6 +494,7 @@ export class AttendanceComponent implements OnInit {
   /** A new register can be saved as it is (everyone present); a taken one only after changing something. */
   canSave(): boolean {
     return !!this.selectedClass && !this.loading() && !this.loadError() && !this.rosterChanged() && !this.savingAll() && this.records().length > 0
+      && !this.reg()?.future && (!this.reg()?.offDay || !!this.reg()?.taken || this.schoolWasOpen)
       && (this.reg()?.taken ? this.editing() && this.pendingChanges().length > 0 : true);
   }
   rosterChanged = signal(false);
@@ -573,6 +605,7 @@ export class AttendanceComponent implements OnInit {
     this.isDirty.set(false);
     this.editing.set(false);
     this.reg.set(null);
+    this.schoolWasOpen = false;
     this.loadStatus(requestId);
     this.searchQuery.set('');
     this.currentPage.set(1);
@@ -655,6 +688,12 @@ export class AttendanceComponent implements OnInit {
     this.lateCount.set(r.filter(x => x.status === 'late').length);
     this.otherCount.set(r.filter(x => x.status === 'half_day' || x.status === 'excused').length);
   }
+
+  /** the three everyday marks shown as one switch per student */
+  readonly quickMarks: { key: AttendanceMark; label: string }[] = [
+    { key: 'present', label: 'Present' }, { key: 'absent', label: 'Absent' }, { key: 'late', label: 'Late' },
+  ];
+  markLabel(s: string): string { return ({ present: 'Present', absent: 'Absent', late: 'Late', half_day: 'Half day', excused: 'Excused', leave: 'On leave' } as any)[s] || s; }
 
   setStatus(record: AttendanceRow, status: AttendanceMark): void {
     this.bulkUndo.set(null);
@@ -766,8 +805,8 @@ export class AttendanceComponent implements OnInit {
   }
 
   startEditing(): void { this.editing.set(true); this.changeReason = ''; }
-  cancelEditing(): void {
-    if (this.pendingChanges().length && !confirm('Throw away the changes you made?')) return;
+  async cancelEditing(): Promise<void> {
+    if (this.pendingChanges().length && !(await this.confirmBox.ask({ title: 'Throw away the changes you made?', danger: true }))) return;
     this.records.update(rs => rs.map(r => ({ ...r, status: (r.saved || 'present') as AttendanceMark })));
     this.isDirty.set(false); this.bulkUndo.set(null); this.editing.set(false); this.updateCounts();
   }
@@ -804,6 +843,7 @@ export class AttendanceComponent implements OnInit {
       ...(isQuickMode ? { defaultStatus: 'present' } : {}),
       records: cleanRecords,
       ...(this.changeReason.trim() ? { changeReason: this.changeReason.trim().slice(0, 200) } : {}),
+      ...(this.reg()?.offDay ? { schoolWasOpen: true } : {}),
     }).subscribe({
       next: (r: any) => {
         const cs = (r?.data ?? r)?.changeSummary || {};

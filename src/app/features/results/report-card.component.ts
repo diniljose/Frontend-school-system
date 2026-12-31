@@ -43,6 +43,8 @@ import { ReportShellComponent } from '../../shared/components/report-shell.compo
           <div><small>Total</small><strong>{{ totalObtained() }} / {{ totalMax() }}</strong></div>
           <div><small>Percentage</small><strong>{{ overallPercentage() }}%</strong></div>
           <div><small>Overall grade</small><strong class="g">{{ overallGrade() || '—' }}</strong></div>
+          @if (rank()) { <div><small>Rank in class</small><strong>{{ rank() }}</strong></div> }
+          @if (hasResults()) { <div><small>Result</small><strong [class.fail-txt]="!passedAll()" [class.pass-txt]="passedAll()">{{ passedAll() ? 'Passed' : 'Not passed' }}</strong></div> }
         </div>
         <table class="report-table">
           <thead>
@@ -53,7 +55,7 @@ import { ReportShellComponent } from '../../shared/components/report-shell.compo
               <tr>
                 <td>{{ sub.name }}</td>
                 <td>{{ sub.maxMarks }}</td>
-                <td>{{ sub.obtainedMarks }}</td>
+                <td [class.fail-txt]="sub.isPassed === false">{{ sub.obtainedMarks }}</td>
                 <td>
                   <span class="bar"><i [style.width.%]="sub.percentage"></i></span>{{ sub.percentage }}%
                 </td>
@@ -75,7 +77,8 @@ import { ReportShellComponent } from '../../shared/components/report-shell.compo
     }
   `,
   styles: [`
-    .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .fail-txt { color: var(--danger-base, #dc2626); } .pass-txt { color: var(--success-base, #16a34a); }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
     .summary div { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--brand) 7%, #fff); border: 1px solid color-mix(in srgb, var(--brand) 18%, #fff); }
     .summary small { display: block; font-size: .75em; text-transform: uppercase; letter-spacing: .08em; color: #5d7177; font-weight: 700; }
     .summary strong { font-size: 1.35em; color: #102328; }
@@ -103,6 +106,10 @@ export class ReportCardComponent implements OnInit {
   totalObtained = signal(0);
   overallPercentage = signal(0);
   overallGrade = signal('');
+  rank = signal<number | null>(null);
+  passedAll = signal(false);
+  private savedGrade = '';
+  private savedPct: number | null = null;
   examName = signal('');
 
   ngOnInit(): void {
@@ -144,8 +151,13 @@ export class ReportCardComponent implements OnInit {
             obtainedMarks: s.obtainedMarks || 0,
             percentage: s.maxMarks > 0 ? Math.round((s.obtainedMarks / s.maxMarks) * 100) : 0,
             grade: s.grade || '-',
-            isPassed: s.isPassed
+            passingMarks: s.passingMarks,
+            isPassed: s.isPassed ?? (s.passingMarks != null ? s.obtainedMarks >= s.passingMarks : undefined)
           }));
+          // the school's own saved figures, so this paper matches the marks screen and the results list
+          this.savedGrade = targetResult.grade || '';
+          this.savedPct = typeof targetResult.percentage === 'number' ? targetResult.percentage : null;
+          this.rank.set(targetResult.rank || null);
           this.subjects.set(subs);
           this.hasResults.set(true);
         } else {
@@ -172,9 +184,10 @@ export class ReportCardComponent implements OnInit {
     const obtT = subs.reduce((a, s) => a + (s.obtainedMarks || 0), 0);
     this.totalMax.set(maxT);
     this.totalObtained.set(obtT);
-    const pct = maxT > 0 ? Math.round((obtT / maxT) * 100) : 0;
+    const pct = this.savedPct != null ? Math.round(this.savedPct * 10) / 10 : (maxT > 0 ? Math.round((obtT / maxT) * 1000) / 10 : 0);
     this.overallPercentage.set(pct);
-    this.overallGrade.set(pct >= 90 ? 'A+' : pct >= 80 ? 'A' : pct >= 70 ? 'B+' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : 'F');
+    this.overallGrade.set(this.savedGrade || (pct >= 90 ? 'A+' : pct >= 80 ? 'A' : pct >= 70 ? 'B+' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : pct >= 40 ? 'D' : 'F'));
+    this.passedAll.set(subs.length > 0 && subs.every((x: any) => x.isPassed !== false));
   }
 
   @ViewChild('shell') shell?: ReportShellComponent;

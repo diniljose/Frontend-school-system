@@ -7,6 +7,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { IconComponent } from './icon.component';
 import { makePassword, passwordOk } from '../utils/passwords';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 interface Login { userId: string; email: string; isActive: boolean; lastLogin?: string | null; mustChangePassword: boolean }
 
 /**
@@ -112,6 +113,7 @@ interface Login { userId: string; email: string; isActive: boolean; lastLogin?: 
   `]
 })
 export class FamilyLoginComponent implements OnChanges {
+  private readonly confirmBox = inject(ConfirmService);
   @Input({ required: true }) kind: 'student' | 'parent' = 'student';
   @Input({ required: true }) personId = '';
   @Input() name = '';
@@ -163,8 +165,8 @@ export class FamilyLoginComponent implements OnChanges {
 
   give(): void { this.save({ email: this.email.trim(), password: this.password }, true); }
   reset(): void { this.save({ password: this.password }, true); }
-  setActive(on: boolean): void {
-    if (!on && !confirm(`Pause app access for ${this.name || 'this person'}? They won’t be able to sign in until you turn it back on.`)) return;
+  async setActive(on: boolean): Promise<void> {
+    if (!on && !(await this.confirmBox.ask({ title: `Pause app access for ${this.name || 'this person'}? They won’t be able to sign in until you turn it back on.`, danger: true }))) return;
     this.save({ isActive: on }, false, on ? 'Access turned back on' : 'Access paused');
   }
 

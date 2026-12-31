@@ -21,7 +21,7 @@ export interface QuickAction {
 export const QUICK_ACTIONS: QuickAction[] = [
   { id: 'add-student', label: 'Add student', hint: 'New admission in one form', icon: 'user-plus', route: '/students/new', permission: 'student:create', tone: 'brand', creates: true },
   { id: 'mark-attendance', label: 'Mark attendance', hint: 'Everyone present by default', icon: 'attendance', route: '/attendance', permission: 'attendance:create|attendance:mark_own', tone: 'success' },
-  { id: 'collect-fee', label: 'Collect fee', hint: 'Record a payment', icon: 'wallet', route: '/fees', permission: 'fee:view', tone: 'accent' },
+  { id: 'collect-fee', label: 'Collect fee', hint: 'Record a payment', icon: 'wallet', route: '/fees', permission: 'fee:update', tone: 'accent' },
   { id: 'enter-results', label: 'Enter marks', hint: 'Fast grid entry', icon: 'results', route: '/results/entry', permission: 'result:create', tone: 'violet' },
   { id: 'send-notice', label: 'Send notice', hint: 'Message parents & staff', icon: 'megaphone', route: '/notifications', permission: 'notification:create', tone: 'info', creates: true },
   { id: 'add-event', label: 'Add event', hint: 'Holiday, meeting, trip', icon: 'event', route: '/events', permission: 'event:create', tone: 'warning', creates: true },

@@ -7,6 +7,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ApiService } from '../../core/services/api.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { IconComponent } from '../../shared/components/icon.component';
 
 interface RoleOption {
   userId: string;
@@ -21,7 +22,7 @@ interface RoleOption {
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, TranslateModule],
+  imports: [CommonModule, FormsModule, RouterLink, TranslateModule, IconComponent],
   template: `
     <div class="auth-wrapper">
       <!-- Animated Background Canvas -->
@@ -46,29 +47,29 @@ interface RoleOption {
           <div class="floating-elements">
                <div class="float-card" style="--duration: 7.5s; --delay: 1.5s; --x: 120px; --y: 20px;">
            
-               <div class="float-icon">👥</div>
+               <div class="float-icon"><app-icon name="students" [size]="24" /></div>
                 <span>Students</span>
       
             </div>
             <div class="float-card" style="--duration: 7s; --delay: 1s; --x: 100px; --y: 60px;">
-              <div class="float-icon">👨‍🏫</div>
+              <div class="float-icon"><app-icon name="teacher" [size]="24" /></div>
               <span>Teachers</span>
             </div>
             <div class="float-card" style="--duration: 8s; --delay: 2s; --x: 80px; --y: -70px;">
-              <div class="float-icon">✓</div>
+              <div class="float-icon"><app-icon name="attendance" [size]="24" /></div>
               <span>Attendance</span>
             </div>
             <div class="float-card" style="--duration: 6.5s; --delay: 0.5s; --x: -60px; --y: 80px;">
-              <div class="float-icon">📝</div>
+              <div class="float-icon"><app-icon name="exam" [size]="24" /></div>
               <span>Exams</span>
             </div>
         
             <div class="float-card" style="--duration: 6s; --delay: 0s; --x: -80px; --y: -40px;">
-                <div class="float-icon">💰</div>
+                <div class="float-icon"><app-icon name="fees" [size]="24" /></div>
                      <span>Fees</span>
             </div>
             <div class="float-card" style="--duration: 8.5s; --delay: 2.5s; --x: -100px; --y: 40px;">
-              <div class="float-icon">📊</div>
+              <div class="float-icon"><app-icon name="reports" [size]="24" /></div>
               <span>Reports</span>
             </div>
           </div>
@@ -1277,6 +1278,7 @@ interface RoleOption {
     }
 
     .float-icon {
+      color: var(--brand, #0faaa1);
       font-size: 24px;
       display: flex;
       align-items: center;
@@ -1700,7 +1702,8 @@ export class LoginComponent {
   selectedOption = signal<RoleOption | null>(null);
 
   onSubmit(): void {
-    if (!this.email || !this.password) return;
+    if (!this.email || !this.password) { this.toast.warning('Enter your email and password'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.email.trim())) { this.toast.warning('Enter a full email address, like name@school.com'); return; }
     this.loading.set(true);
     
     this.api.post<any>('auth/login', { email: this.email, password: this.password }).subscribe({
@@ -1722,9 +1725,16 @@ export class LoginComponent {
       },
       error: (err) => {
         this.loading.set(false);
-        this.toast.error('Login Failed', err.error?.message || 'Invalid credentials');
+        this.toast.error('Login Failed', this.messageOf(err));
       },
     });
+  }
+
+  /** the server's reason, also when it sends a list of reasons */
+  private messageOf(err: any): string {
+    const m = err?.error?.message;
+    if (err?.status === 0) return 'Cannot reach the server. Check your internet connection.';
+    return Array.isArray(m) ? m.join('. ') : (m || 'Invalid email or password');
   }
 
   selectOption(option: RoleOption): void {
@@ -1748,7 +1758,7 @@ export class LoginComponent {
       },
       error: (err) => {
         this.loading.set(false);
-        this.toast.error('Login Failed', err.error?.message || 'Invalid credentials');
+        this.toast.error('Login Failed', this.messageOf(err));
       },
     });
   }

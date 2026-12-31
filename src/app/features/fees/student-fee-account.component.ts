@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { CurrencyService } from '../../core/services/currency.service';
+import { AuthService } from '../../core/services/auth.service';
 import { BrandedPrintService } from '../../core/services/branded-print.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { IconComponent } from '../../shared/components/icon.component';
@@ -14,6 +15,7 @@ import { FeeAdjustment, FeeAdjustmentFormComponent } from './fee-adjustment-form
 import { FeeActivityListComponent } from './fee-activity-list.component';
 import { FeeActivityService } from '../../core/services/fee-activity.service';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 type Method = 'cash' | 'upi' | 'card' | 'online' | 'cheque';
 const METHODS: { key: Method; label: string; icon: string }[] = [
   { key: 'cash', label: 'Cash', icon: 'wallet' },
@@ -35,7 +37,7 @@ const UNSETTLED = ['pending', 'overdue', 'partial'];
   imports: [CommonModule, FormsModule, RouterLink, HasPermissionDirective, IconComponent, SchoolCurrencyPipe, BillChangeComponent, FeeAdjustmentFormComponent, FeeActivityListComponent],
   template: `
     @if (loading() && !bills().length) {
-      <div class="acc-loading"><div class="loader-sm"></div></div>
+      <div class="acc-loading" role="status"><div class="loader-sm"></div><span>Loading fees…</span></div>
     } @else {
     <div class="acc">
       <!-- LEFT: who + pay -->
@@ -217,7 +219,7 @@ const UNSETTLED = ['pending', 'overdue', 'partial'];
     .done-acts .undo { color: var(--danger-base); }
     .changes { border: 1px solid var(--border-light); border-radius: var(--radius-lg); overflow: hidden; padding-top: 10px; background: var(--bg-surface); } .changes-hint { display: flex; gap: 6px; align-items: center; margin: 0 16px 10px; font-size: 12.5px; color: var(--text-muted); }
     :host { display: block; }
-    .acc-loading { display: grid; place-items: center; padding: 40px; }
+    .acc-loading { display: grid; place-items: center; gap: 10px; padding: 40px; color: var(--text-muted); font-size: 13px; }
     .acc { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 18px; align-items: start; }
     .left, .right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     .who { display: flex; align-items: center; gap: 12px; }
@@ -301,11 +303,13 @@ const UNSETTLED = ['pending', 'overdue', 'partial'];
   `],
 })
 export class StudentFeeAccountComponent implements OnChanges {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private activity = inject(FeeActivityService);
   private undoWatch = this.activity.watchUndo(() => { this.receipt.set(null); if (this.studentId) this.reload(); });
   private printer = inject(BrandedPrintService);
+  private authUser = inject(AuthService);
   readonly cur = inject(CurrencyService);
 
   @Input({ required: true }) studentId!: string;
@@ -465,6 +469,15 @@ export class StudentFeeAccountComponent implements OnChanges {
     });
   }
 
+  /** who took the money: named on the receipt (the person signed in, for a payment they just took) */
+  private receiverName(r: any): string {
+    if (r?.receivedByName) return r.receivedByName;
+    if (r?.receivedBy?.firstName) return `${r.receivedBy.firstName} ${r.receivedBy.lastName || ''}`.trim();
+    const me: any = this.authUser.user?.();
+    const myId = String(me?._id || me?.id || '');
+    return !r?.receivedBy || String(r.receivedBy) === myId ? (this.authUser.userName?.() || '') : '';
+  }
+
   printReceipt(r: any): void {
     const s = this.student() || {};
     this.printer.print({
@@ -475,6 +488,7 @@ export class StudentFeeAccountComponent implements OnChanges {
         { label: 'Class', value: this.studentLine() },
         { label: 'Date', value: new Date(r.date || Date.now()).toLocaleDateString() },
         { label: 'Paid by', value: this.methodLabel(r.method) + (r.reference ? ` (${r.reference})` : '') },
+        ...(this.receiverName(r) ? [{ label: 'Received by', value: this.receiverName(r) }] : []),
       ],
       stats: [
         { label: 'Received', value: this.cur.format(r.amount), tone: 'success' },
@@ -486,8 +500,8 @@ export class StudentFeeAccountComponent implements OnChanges {
     });
   }
 
-  undoReceipt(r: any): void {
-    if (!confirm(`Undo this payment of ${this.cur.format(r.amount)}? Receipt ${r.receiptNumber} will be cancelled.`)) return;
+  async undoReceipt(r: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Undo this payment of ${this.cur.format(r.amount)}? Receipt ${r.receiptNumber} will be cancelled.`, danger: true, confirm: 'Undo' }))) return;
     this.activity.undo(String(r.activityId));
   }
 

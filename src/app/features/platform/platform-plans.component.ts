@@ -6,6 +6,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { IconComponent } from '../../shared/components/icon.component';
 import { PA_STYLES, asList, errMsg, fmtMoney } from './platform-ui';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 /** What schools can buy: module prices and ready-made plans. */
 @Component({
   selector: 'app-platform-plans',
@@ -96,6 +97,7 @@ import { PA_STYLES, asList, errMsg, fmtMoney } from './platform-ui';
   `],
 })
 export class PlatformPlansComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   readonly plans = signal<any[]>([]);
@@ -141,8 +143,8 @@ export class PlatformPlansComponent implements OnInit {
     });
   }
 
-  delPlan(p: any): void {
-    if (!confirm(`Delete the ${p.name} plan?`)) return;
+  async delPlan(p: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Delete the ${p.name} plan?`, danger: true, confirm: 'Delete' }))) return;
     this.api.delete<any>(`/platform/plans/${p.key}`).subscribe({
       next: (r: any) => { const d = r?.data ?? r; this.toast.success(d.hidden ? 'Hidden instead' : 'Deleted', d.message); this.load(); },
       error: e => this.toast.error('Could not delete', errMsg(e)),

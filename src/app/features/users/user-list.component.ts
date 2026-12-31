@@ -6,6 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { IconComponent } from '../../shared/components/icon.component';
+import { ConfirmService } from '../../core/services/confirm.service';
 import {
   SmartTableComponent, SmartCellDirective, SmartColumn, SmartFilter, SmartAction,
 } from '../../shared/components/smart-table.component';
@@ -44,6 +45,7 @@ const ROLE_OPTIONS = [
   `],
 })
 export class UserListComponent {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   private router = inject(Router);
@@ -52,7 +54,8 @@ export class UserListComponent {
   readonly columns: SmartColumn[] = [
     { key: 'name', label: 'Name', type: 'person', sortKey: 'firstName', value: u => `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim(), sub: u => u.phone || '' },
     { key: 'email', label: 'Email' },
-    { key: 'role', label: 'Role', type: 'badge', tone: () => 'info' },
+    // every role the person has (a teacher who is also the accountant shows both)
+    { key: 'role', label: 'Role', type: 'badge', tone: () => 'info', value: u => [u.role, ...((u.extraRoleCodes || []) as string[])].filter((r, i, a) => r && a.indexOf(r) === i).map((r: string) => r.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())).join(' + ') },
     { key: 'status', label: 'Status', sortKey: 'isActive' },
     { key: 'lastLogin', label: 'Last sign-in', type: 'date', hidden: true },
     { key: 'createdAt', label: 'Added', type: 'date' },
@@ -70,8 +73,8 @@ export class UserListComponent {
 
   open(u: any): void { this.router.navigate(['/users', u._id]); }
 
-  remove(u: any): void {
-    if (!confirm(`Delete ${u.firstName} ${u.lastName}? This cannot be undone.`)) return;
+  async remove(u: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Delete ${u.firstName} ${u.lastName}? This cannot be undone.`, danger: true, confirm: 'Delete' }))) return;
     this.api.delete(`/users/${u._id}`).subscribe({
       next: () => { this.toast.success('User deleted'); this.table.reload(); },
     });

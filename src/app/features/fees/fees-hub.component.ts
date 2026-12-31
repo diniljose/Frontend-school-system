@@ -113,7 +113,7 @@ const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
             <button class="due-row" (click)="pick(d.studentId)">
               <span class="av">{{ initials(d) }}</span>
               <span class="dr-main"><strong>{{ d.firstName }} {{ d.lastName }}</strong><small>{{ d.className }}{{ d.section ? ' · ' + d.section : '' }} · {{ d.bills }} bill{{ d.bills === 1 ? '' : 's' }}</small></span>
-              <span class="dr-amt">@if (d.overdue > 0) { <em>{{ d.overdue | schoolCurrency:'symbol':'1.0-0' }} late</em> }<strong>{{ d.due | schoolCurrency:'symbol':'1.0-0' }}</strong></span>
+              <span class="dr-amt"><strong>{{ d.due | schoolCurrency:'symbol':'1.0-0' }}</strong>@if (d.overdue > 0) { <em>{{ d.overdue >= d.due ? 'Late' : (d.overdue | schoolCurrency:'symbol':'1.0-0') + ' of it late' }}</em> }</span>
             </button>
           }
         </section>
@@ -153,7 +153,7 @@ const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
       } @else {
         <section class="card dues">
           <div class="sec-head">
-            <div><h3>Students who still owe</h3><small>{{ duesTotal() }} students · {{ duesAmount() | schoolCurrency:'symbol':'1.0-0' }} to collect · {{ duesOverdue() | schoolCurrency:'symbol':'1.0-0' }} late</small></div>
+            <div><h3>Students who still owe</h3><small>{{ duesTotal() }} {{ duesTotal() === 1 ? 'student' : 'students' }} · {{ duesAmount() | schoolCurrency:'symbol':'1.0-0' }} to collect · {{ duesOverdue() | schoolCurrency:'symbol':'1.0-0' }} late</small></div>
             <select class="form-select" [ngModel]="duesClass()" (ngModelChange)="duesClass.set($event); duesPage.set(1); loadDues()" aria-label="Class">
               <option value="">All classes</option>
               @for (c of classes(); track c._id) { <option [value]="c._id">{{ c.name }}</option> }
@@ -162,8 +162,8 @@ const TABS: { key: Tab; label: string; icon: string; hint: string }[] = [
           @for (d of dues(); track d.studentId) {
             <button class="due-row" (click)="pick(d.studentId)">
               <span class="av">{{ initials(d) }}</span>
-              <span class="dr-main"><strong>{{ d.firstName }} {{ d.lastName }}</strong><small>{{ d.className }}{{ d.section ? ' · ' + d.section : '' }} · {{ d.admissionNumber }} · since {{ d.oldestDue | date:'d MMM' }}</small></span>
-              <span class="dr-amt">@if (d.overdue > 0) { <em>{{ d.overdue | schoolCurrency:'symbol':'1.0-0' }} late</em> }<strong>{{ d.due | schoolCurrency:'symbol':'1.0-0' }}</strong></span>
+              <span class="dr-main"><strong>{{ d.firstName }} {{ d.lastName }}</strong><small>{{ d.className }}{{ d.section ? ' · ' + d.section : '' }} · {{ d.admissionNumber }} · {{ d.overdue > 0 ? 'late since' : 'due' }} {{ d.oldestDue | date:'d MMM' }}</small></span>
+              <span class="dr-amt"><strong>{{ d.due | schoolCurrency:'symbol':'1.0-0' }}</strong>@if (d.overdue > 0) { <em>{{ d.overdue >= d.due ? 'Late' : (d.overdue | schoolCurrency:'symbol':'1.0-0') + ' of it late' }}</em> }</span>
               <span class="dr-go">Collect <app-icon name="arrow-right" [size]="14" /></span>
             </button>
           } @empty {

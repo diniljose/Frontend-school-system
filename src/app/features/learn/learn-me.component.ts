@@ -8,6 +8,7 @@ import { IconComponent } from '../../shared/components/icon.component';
 import { PublicShellComponent } from '../public/public-shell.component';
 import { MODE, StarsComponent, UNIT, cover, initials, money } from './learn-ui';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 type Tab = 'courses' | 'requests' | 'reviews' | 'profile' | 'learning';
 
 const EMPTY_COURSE = { title: '', subject: '', level: '', description: '', outcomes: '', tags: '', mode: 'online', city: '', price: 0, priceUnit: 'month', schedule: '', startDate: '', durationWeeks: null as number | null, seats: 0, status: 'published' };
@@ -268,6 +269,7 @@ const EMPTY_COURSE = { title: '', subject: '', level: '', description: '', outco
   `],
 })
 export class LearnMeComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   readonly t = inject(TuitionService);
   private toast = inject(ToastService);
   private router = inject(Router);
@@ -346,16 +348,16 @@ export class LearnMeComponent implements OnInit {
     });
   }
 
-  remove(k: any): void {
-    if (!confirm(`Delete “${k.title}”?`)) return;
+  async remove(k: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: `Delete “${k.title}”?`, danger: true, confirm: 'Delete' }))) return;
     this.t.del<any>(`/tuition/tutor/courses/${k._id}`).subscribe({
       next: r => { this.toast.success(r?.unpublished ? 'Unpublished' : 'Deleted', r?.message); this.go('courses'); this.refresh(); },
       error: e => this.toast.error('Could not delete', this.msg(e)),
     });
   }
 
-  decide(e: any, action: string): void {
-    if ((action === 'decline' || action === 'remove') && !confirm(action === 'decline' ? 'Decline this request?' : 'Remove this student from the course?')) return;
+  async decide(e: any, action: string): Promise<void> {
+    if ((action === 'decline' || action === 'remove') && !(await this.confirmBox.ask({ title: action === 'decline' ? 'Decline this request?' : 'Remove this student from the course?', danger: true }))) return;
     this.t.post(`/tuition/tutor/enrollments/${e._id}/${action}`).subscribe({
       next: () => { this.toast.success({ accept: 'Accepted', decline: 'Declined', complete: 'Marked completed', remove: 'Removed' }[action] || 'Done'); this.loadEnrollments(); this.refresh(); },
       error: x => this.toast.error('Could not update', this.msg(x)),
@@ -369,8 +371,8 @@ export class LearnMeComponent implements OnInit {
     });
   }
 
-  cancel(e: any): void {
-    if (!confirm(e.status === 'requested' ? 'Withdraw your request?' : 'Leave this course?')) return;
+  async cancel(e: any): Promise<void> {
+    if (!(await this.confirmBox.ask({ title: e.status === 'requested' ? 'Withdraw your request?' : 'Leave this course?', danger: true }))) return;
     this.t.post(`/tuition/learner/enrollments/${e._id}/cancel`).subscribe({
       next: () => { this.toast.success('Done'); this.go('learning'); this.refresh(); },
       error: x => this.toast.error('Could not update', this.msg(x)),

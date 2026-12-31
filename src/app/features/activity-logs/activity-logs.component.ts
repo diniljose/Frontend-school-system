@@ -740,9 +740,6 @@ interface Stats {
       align-items: center;
       gap: 0.5rem;
     }
-    .data-changes h4::before {
-      content: '📝';
-    }
     .changes-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;

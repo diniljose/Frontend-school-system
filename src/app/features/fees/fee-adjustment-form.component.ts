@@ -159,7 +159,7 @@ interface Pickable { _id: string; name: string; admissionNumber?: string; sectio
                 } @empty { @if (!loadingStudents()) { <div class="muted pad">No students found</div> } }
               </div>
             }
-            @if (pickedOtherClasses()) { <small class="muted">Includes {{ pickedOtherClasses() }} student(s) picked from other classes.</small> }
+            @if (pickedOtherClasses()) { <small class="muted">Includes {{ pickedOtherClasses() }} {{ pickedOtherClasses() === 1 ? 'student' : 'students' }} picked from other classes.</small> }
           }
 
           <div class="summary">
@@ -171,6 +171,7 @@ interface Pickable { _id: string; name: string; admissionNumber?: string; sectio
         <footer class="fa-foot">
           <label class="mini"><input type="checkbox" [(ngModel)]="applyToUnpaid" /> Also update unpaid bills</label>
           <div class="nav">
+            @if (whyNot()) { <span class="why-not">{{ whyNot() }}</span> }
             <button class="btn btn-ghost" (click)="close()">Cancel</button>
             <button class="btn btn-primary" (click)="save()" [disabled]="saving() || !valid()">
               @if (saving()) { <span class="spinner-sm"></span> Saving… } @else { <app-icon name="check" [size]="16" /> {{ saveLabel() }} }
@@ -181,6 +182,7 @@ interface Pickable { _id: string; name: string; admissionNumber?: string; sectio
     </div>
   `,
   styles: [`
+    .why-not { color: var(--warning-base, #b45309); font-size: 12.5px; font-weight: 600; margin-right: 6px; }
     .fa-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px;
       background: color-mix(in srgb, #041014 55%, transparent); backdrop-filter: blur(6px); animation: au-fade .15s both; }
     .fa { width: min(720px, 100%); max-height: min(92vh, 940px); display: flex; flex-direction: column; overflow: hidden;
@@ -356,10 +358,16 @@ export class FeeAdjustmentFormComponent implements OnInit {
     this.classStudents.set([]);
     if (!id) return;
     this.loadingStudents.set(true);
-    this.api.get<any>('/students', { classId: id, status: 'active', limit: 1000 }).subscribe({
+    // the server sends at most 500 students a page: read every page of a big class
+    const all: any[] = [];
+    const page = (n: number) => this.api.get<any>('/students', { classId: id, status: 'active', limit: 500, page: n }).subscribe({
       next: (res: any) => {
-        const list = res?.data?.data || res?.data?.items || res?.data || [];
-        this.classStudents.set((Array.isArray(list) ? list : []).map((s: any) => ({
+        if (this.classId() !== id) return;   // another class was picked meanwhile
+        const d = res?.data ?? res; const list = d?.data || d?.items || (Array.isArray(d) ? d : []);
+        all.push(...(Array.isArray(list) ? list : []));
+        const pages = Number(d?.totalPages || d?.pages || 1);
+        if (n < pages) { page(n + 1); return; }
+        this.classStudents.set(all.map((s: any) => ({
           _id: s._id, name: `${s.firstName || ''} ${s.lastName || ''}`.trim(),
           admissionNumber: s.admissionNumber, section: s.currentSection || s.section,
         })).sort((a: Pickable, b: Pickable) => a.name.localeCompare(b.name)));
@@ -367,6 +375,7 @@ export class FeeAdjustmentFormComponent implements OnInit {
       },
       error: () => this.loadingStudents.set(false),
     });
+    page(1);
   }
   togglePick(s: Pickable): void { const m = new Map(this.picked()); m.has(s._id) ? m.delete(s._id) : m.set(s._id, s); this.picked.set(m); }
   selectAllShown(): void { const m = new Map(this.picked()); this.filtered().forEach(s => m.set(s._id, s)); this.picked.set(m); }
@@ -381,6 +390,18 @@ export class FeeAdjustmentFormComponent implements OnInit {
       if (this.kind() === 'discount' && this.valueType() === 'percent' && v > 100) return false;
     }
     return this.studentCount() > 0;
+  }
+
+  /** what is still missing before Save works, in plain words ('' when ready) */
+  whyNot(): string {
+    if (!this.label().trim()) return 'Pick or write a reason';
+    if (this.kind() !== 'waiver') {
+      const v = Number(this.value());
+      if (!(v > 0)) return 'Enter an amount above 0';
+      if (this.kind() === 'discount' && this.valueType() === 'percent' && v > 100) return 'A discount can be at most 100% (use Full waiver for nothing to pay)';
+    }
+    if (this.studentCount() <= 0) return 'Pick at least one student';
+    return '';
   }
 
   summaryText(): string {

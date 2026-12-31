@@ -11,6 +11,7 @@ import { IconComponent } from '../../shared/components/icon.component';
 import { makePassword, passwordOk } from '../../shared/utils/passwords';
 import { clearDraft, hasTyped, loadDraft, saveDraft } from '../../shared/utils/form-draft';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 interface RoleOpt { code: string; name: string; description: string; teaching: boolean }
 interface Options { roles: RoleOpt[]; designations: string[]; qualifications: string[]; age: { min: number; max: number } }
 interface Login { userId: string; email: string; isActive: boolean; lastLogin: string | null; mustChangePassword: boolean }
@@ -46,7 +47,8 @@ const ADD = '__add__';
       </div>
       <div class="grid grid-3">
         <div class="form-group"><label for="t-eid">Employee ID</label><input id="t-eid" type="text" class="form-input" [(ngModel)]="teacher.employeeId" name="eid" placeholder="Made for you if empty" /></div>
-        <div class="form-group"><label for="t-ph">Phone</label><input id="t-ph" type="tel" class="form-input" [(ngModel)]="teacher.phone" name="phone" /></div>
+        <div class="form-group"><label for="t-ph">Phone</label><input id="t-ph" type="tel" class="form-input" [class.bad]="!!phoneError()" [(ngModel)]="teacher.phone" name="phone" inputmode="tel" maxlength="20" placeholder="e.g. 98765 43210" />
+          @if (phoneError(); as e) { <small class="hint err">{{ e }}</small> }</div>
         <div class="form-group">
           <label for="t-g">Gender</label>
           <select id="t-g" class="form-select" [(ngModel)]="teacher.gender" name="gender">
@@ -218,6 +220,7 @@ const ADD = '__add__';
       </ng-template>
 
       <div class="form-actions">
+        @if (isEdit()) { <button *appHasPermission="'teacher:delete'" type="button" class="btn btn-ghost text-danger fa-left" (click)="removeTeacher()" [disabled]="saving()"><app-icon name="trash" [size]="15" /> Delete teacher</button> }
         <a routerLink="/teachers" class="btn btn-secondary" (click)="discardDraft()">Cancel</a>
         <button *appHasPermission="isEdit() ? 'teacher:update' : 'teacher:create'" type="submit" class="btn btn-primary" [disabled]="saving()">
           @if (saving()) { <span class="spinner"></span> } {{ isEdit() ? 'Update teacher' : 'Create teacher' }}
@@ -303,6 +306,7 @@ const ADD = '__add__';
   `]
 })
 export class TeacherFormComponent implements OnInit, OnDestroy {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -315,6 +319,11 @@ export class TeacherFormComponent implements OnInit, OnDestroy {
   opts = signal<Options | null>(null);
   restored = signal(false);
   dobError = signal('');
+  /** empty is fine; otherwise 6 to 15 digits with only spaces and + - ( ) around them (same rule as the server) */
+  phoneError(): string {
+    const x = String(this.teacher?.phone || '').trim();
+    return x && (!/^\+?[\d\s\-().]*$/.test(x) || !/^(\D*\d){6,15}\D*$/.test(x)) ? 'Use 6 to 15 digits (spaces, + - ( ) are fine).' : '';
+  }
   joinError = signal('');
   roleError = signal(false);
   addingDesig = signal(false);
@@ -355,6 +364,16 @@ export class TeacherFormComponent implements OnInit, OnDestroy {
   /** new teacher: the class chosen before saving, set right after the teacher is created */
   ctPick: { classId: string; section: string } = { classId: '', section: '' };
   get teacherIdValue() { return this.teacherId; }
+  /** Removes a teacher added by mistake; anyone who has taught here is switched off and kept (the server decides and says so). */
+  async removeTeacher(): Promise<void> {
+    const name = `${this.teacher.firstName || ''} ${this.teacher.lastName || ''}`.trim() || 'this teacher';
+    if (!(await this.confirmBox.ask({ title: `Delete ${name}?`, message: 'If they were added by mistake they are removed with their app login. If they already have classes, subjects, a timetable or registers, they are switched off instead so old records stay correct.', confirm: 'Delete', danger: true }))) return;
+    this.saving.set(true);
+    this.api.delete<any>(`/teachers/${this.teacherId}`).subscribe({
+      next: (r: any) => { const d = r?.data ?? r; this.toast.success(d?.deleted ? 'Teacher removed' : 'Teacher switched off', d?.deleted ? d?.message : 'They had classes or records here, so they are kept but can no longer sign in.'); this.router.navigate(['/teachers']); },
+      error: (e) => { this.saving.set(false); this.toast.error('Could not delete', e?.error?.message || 'Please try again.'); },
+    });
+  }
   classes(): SClass[] { return this.structure.overview()?.classes || []; }
   sectionsFor(classId: string): string[] { const c = this.structure.classById(classId); return c ? c.sections.map(x => x.name) : []; }
   firstSection(classId: string): string { return this.sectionsFor(classId)[0] || ''; }
@@ -388,8 +407,8 @@ export class TeacherFormComponent implements OnInit, OnDestroy {
       error: (e) => { this.busyCt.set(false); if (!e?.shownByApp) this.toast.error(this.msg(e, 'Could not assign the class')); },
     });
   }
-  removeClass(x: { classId: string; section: string; label: string }) {
-    if (!confirm(`${this.teacher.firstName || 'This teacher'} will stop being class teacher of ${x.label}. Continue?`)) return;
+  async removeClass(x: { classId: string; section: string; label: string }) {
+    if (!(await this.confirmBox.ask({ title: `${this.teacher.firstName || 'This teacher'} will stop being class teacher of ${x.label}. Continue?` }))) return;
     this.busyCt.set(true);
     this.structure.setClassTeacher(x.classId, x.section || '_', null).subscribe({
       next: () => { this.toast.success('Class teacher removed'); this.reloadStructure(); },
@@ -617,6 +636,7 @@ export class TeacherFormComponent implements OnInit, OnDestroy {
     if (!t.firstName?.trim() || !t.lastName?.trim()) { this.toast.error('Add the first and last name'); return; }
     if (!EMAIL_RX.test((t.email || '').trim())) { this.toast.error('Add a valid email'); return; }
     if (!this.checkDates()) { this.toast.error('Check the dates', this.dobError() || this.joinError()); return; }
+    if (this.phoneError()) { this.toast.error('Check the phone number', this.phoneError()); return; }
     if (!this.roles.length) { this.roleError.set(true); this.toast.error('Pick at least one role'); return; }
     const newLogin = !this.isEdit() && this.withLogin;
     if (newLogin && !this.loginOk()) return;

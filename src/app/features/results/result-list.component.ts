@@ -68,21 +68,20 @@ import { IconComponent } from '../../shared/components/icon.component';
           <tbody>
             @for (r of results(); track r._id) {
               <tr>
-                <td data-label="Student"><strong>{{ getStudentName(r.student) }}</strong><br><small class="text-muted">{{ getAdmissionNumber(r.student) }}</small></td>
+                <td data-label="Student"><a class="stu-link" [routerLink]="['/students', getStudentId(r.student)]"><strong>{{ getStudentName(r.student) }}</strong></a><br><small class="text-muted">{{ getAdmissionNumber(r.student) }}</small></td>
                 <td data-label="Exam">{{ getExamName(r.exam) }}</td>
                 <td data-label="Class">{{ getClassName(r.class) }}</td>
                 <td data-label="Total">{{ r.obtainedMarks }}/{{ r.totalMarks }}</td>
                 <td data-label="Percentage">{{ r.percentage?.toFixed(1) }}%</td>
-                <td data-label="Grade"><span class="badge" [class]="getGradeBadge(r.grade || '')">{{ r.grade }}</span></td>
+                <td data-label="Grade"><span class="badge" [class]="getGradeBadge(r.grade || '')">{{ r.grade }}</span>@if (r.isPublished === false) { <small class="unpub" title="Students and parents cannot see this yet">Not published</small> }</td>
                 <td data-label="Rank">{{ r.rank || '-' }}</td>
                 <td data-label="Actions">
                   <div class="action-btns">
-                    <a [routerLink]="['/results/report-card', getStudentId(r.student)]" [queryParams]="{examId: getExamId(r.exam)}" class="btn btn-ghost btn-sm" title="View Report Card">📄</a>
-                    <a [routerLink]="['/students', getStudentId(r.student)]" class="btn btn-ghost btn-sm" title="View Student">👁️</a>
+                    <a [routerLink]="['/results/report-card', getStudentId(r.student)]" [queryParams]="{examId: getExamId(r.exam)}" class="btn btn-ghost btn-sm"><app-icon name="file-text" [size]="15" /> Report card</a>
                   </div>
                 </td>
               </tr>
-            } @empty { <tr><td colspan="8" class="empty-state">No results found. <a *appHasPermission="'result:create'" routerLink="/results/entry">Enter marks</a> for completed exams.</td></tr> }
+            } @empty { <tr><td colspan="8" class="empty-state">No results yet for these filters. <a *appHasPermission="'result:create'" routerLink="/results/entry">Enter marks</a> to see them here.</td></tr> }
           </tbody>
         </table>
         
@@ -91,13 +90,15 @@ import { IconComponent } from '../../shared/components/icon.component';
           <div class="pagination">
             <button class="btn btn-sm" [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)"><app-icon name="chevron-left" [size]="16" /> Prev</button>
             <span>Page {{ currentPage() }} of {{ totalPages() }}</span>
-            <button class="btn btn-sm" [disabled]="currentPage() === totalPages()" (click)="goToPage(currentPage() + 1)">Next →</button>
+            <button class="btn btn-sm" [disabled]="currentPage() === totalPages()" (click)="goToPage(currentPage() + 1)">Next <app-icon name="chevron-right" [size]="16" /></button>
           </div>
         }
       }
     </div>
   `,
   styles: [`
+    .stu-link { color: inherit; text-decoration: none; } .stu-link:hover strong { color: var(--brand); text-decoration: underline; }
+    .unpub { display: block; margin-top: 3px; font-size: 11px; color: var(--warning-base); white-space: nowrap; }
     .header-actions { display: flex; gap: var(--space-3); }
     .mb-4 { margin-bottom: var(--space-4); }
     .filters-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); }

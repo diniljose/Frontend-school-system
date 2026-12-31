@@ -195,7 +195,7 @@ interface AcademicYearInfo {
                   <select class="premium-select" formControlName="classId" (change)="onClassChange()">
                     <option value="">Select your class</option>
                     @for (c of classes(); track c._id) {
-                      <option [value]="c._id">{{ c.name }} (Grade {{ c.grade }})</option>
+                      <option [value]="c._id">{{ c.name }}</option>
                     }
                   </select>
                   <label class="select-label">Class</label>

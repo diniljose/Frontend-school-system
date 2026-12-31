@@ -8,6 +8,7 @@ import { IconComponent } from '../../shared/components/icon.component';
 import { SidePanelComponent } from '../../shared/components/side-panel.component';
 import { openNoteFile, fileSize } from './note-files';
 
+import { ConfirmService } from '../../core/services/confirm.service';
 interface Up { id?: string; name: string; kind: string; size: number; pages?: number; busy?: boolean; error?: string }
 
 /** Class notes for staff: share what was taught (PDFs, photos of the board, a short summary). */
@@ -125,6 +126,7 @@ interface Up { id?: string; name: string; kind: string; size: number; pages?: nu
   `],
 })
 export class NotesHomeComponent implements OnInit {
+  private readonly confirmBox = inject(ConfirmService);
   private api = inject(ApiService);
   private toast = inject(ToastService);
   items = signal<any[]>([]);
@@ -235,8 +237,8 @@ export class NotesHomeComponent implements OnInit {
       error: (e) => { this.saving.set(false); if (!e?.shownByApp) this.toast.error(e?.error?.message || 'Could not save the notes'); },
     });
   }
-  remove(n: any) {
-    if (!confirm(`Delete "${n.title}" and its files? Students will no longer see it.`)) return;
+  async remove(n: any) {
+    if (!(await this.confirmBox.ask({ title: `Delete "${n.title}" and its files? Students will no longer see it.`, danger: true, confirm: 'Delete' }))) return;
     this.api.delete<any>(`/notes/${n._id}`).subscribe({ next: () => { this.toast.success('Notes deleted'); this.load(); } });
   }
 }
