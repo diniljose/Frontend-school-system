@@ -45,7 +45,9 @@
     "tests": "Exámenes escritos",
     "my_tests": "Pruebas en línea",
     "notes": "Apuntes de clase",
-    "my_notes": "Apuntes de clase"
+    "my_notes": "Apuntes de clase",
+    "bus_attendance": "Asistencia del bus",
+    "my_bus": "Autobús escolar"
   },
   "auth": {
     "login": "Iniciar Sesión",

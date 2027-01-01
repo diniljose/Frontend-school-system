@@ -1,3 +1,4 @@
+import { AutoPickService } from './core/services/auto-pick.service';
 import { Component, inject, HostListener } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -23,8 +24,11 @@ export class AppComponent {
   private translate = inject(TranslateService);
   private theme = inject(ThemeService);
   private commandPalette = inject(CommandPaletteService);
+  private autoPick = inject(AutoPickService);
 
   constructor() {
+    // a dropdown with only one possible answer fills itself in (see AutoPickService)
+    queueMicrotask(() => this.autoPick.start());
     this.translate.setDefaultLang('en');
     this.translate.use(localStorage.getItem('lang') || 'en');
   }

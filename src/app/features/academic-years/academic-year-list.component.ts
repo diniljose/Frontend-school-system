@@ -72,6 +72,7 @@ interface AcademicYearForm {
             <p>{{ G.to ? 'Do these before ' + G.to.name + ' begins. Students stay in their ' + G.from?.name + ' classes until the last step.' : 'At the end of ' + (G.from?.name || 'this year') + ', create next year and move every class up.' }}</p>
           </div>
         </header>
+        @if (endingNote(); as note) { <div class="ending-note" role="status"><app-icon name="calendar" [size]="15" /> {{ note }}</div> }
         <ol class="steps">
           <li [class.done]="!!G.to">
             <span class="dot">@if (G.to) { <app-icon name="check" [size]="14" [stroke]="3" /> } @else { 1 }</span>
@@ -324,6 +325,7 @@ interface AcademicYearForm {
     </section>
   `,
   styles: [`
+    .ending-note { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; padding: 9px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warning-base) 12%, transparent); color: var(--text-primary); font-size: 13px; font-weight: 600; }
     .guide { margin-bottom: var(--space-4); }
     .guide h2 { margin: 0; font-size: 18px; } .guide header p { margin: 4px 0 0; color: var(--text-muted); font-size: 14px; }
     .steps { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -492,6 +494,7 @@ export class AcademicYearListComponent implements OnInit {
 
   openCreateForm(): void {
     this.form = this.emptyForm();
+    this.followLatestYear();
     this.resetFormState();
     this.endYearOverridden = this.form.endYear !== this.form.startYear + 1;
     this.editId.set(null);
@@ -600,6 +603,23 @@ export class AcademicYearListComponent implements OnInit {
 
   onBackdropClick(event: MouseEvent): void {
     if (event.target === event.currentTarget) this.cancelForm();
+  }
+
+  /** a short heads-up when the current year is about to end (or has ended) */
+  endingNote(): string {
+    const cur = this.years().find((y) => y.isCurrent);
+    if (!cur?.endDate) return '';
+    // saved with years only: the real last day is not known, so say nothing rather than guess
+    if (this.inferDatePrecision(cur) === 'year') return '';
+    const end = new Date(cur.endDate); const today = new Date();
+    const d = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+    const days = Math.round((Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()) - d(today)) / 86400000);
+    const when = end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    if (days > 30) return '';
+    if (days > 1) return `${cur.name} ends in ${days} days (${when}).`;
+    if (days === 1) return `${cur.name} ends tomorrow (${when}).`;
+    if (days === 0) return `${cur.name} ends today (${when}).`;
+    return `${cur.name} ended on ${when}. Create the next year and move classes up when you are ready.`;
   }
 
   getDateRangeLabel(year: AcademicYear): string {
@@ -840,21 +860,64 @@ export class AcademicYearListComponent implements OnInit {
     return label.trim().replace(/[–—]/g, '-');
   }
   private suggestedStartYear(): number {
+    // the next year starts one year after the latest year started (March 2026 → March 2027)
+    const latest = this.latestAcademicYear();
+    if (latest) {
+      const start = this.yearFromValue(latest.startDate) ?? this.yearFromName(latest.name, false);
+      if (start) return start + 1;
+    }
     const configuredRange = this.configuredYearRange();
     if (configuredRange) return configuredRange.startYear;
-    const latest = this.latestAcademicYear();
-    if (!latest) return new Date().getFullYear();
-    return this.yearFromValue(latest.endDate) ?? this.yearFromName(latest.name, true) ?? new Date().getFullYear();
+    return new Date().getFullYear();
   }
 
+  /** the year that started last */
   private latestAcademicYear(): AcademicYear | undefined {
-    return [...this.years()].sort((first, second) =>
-      (this.yearFromValue(second.endDate) ?? this.yearFromName(second.name, true) ?? 0)
-      - (this.yearFromValue(first.endDate) ?? this.yearFromName(first.name, true) ?? 0),
-    )[0];
+    const key = (y: AcademicYear) => (y.startDate || '').slice(0, 10) || String(this.yearFromName(y.name, false) ?? 0);
+    return [...this.years()].sort((a, b) => key(b).localeCompare(key(a)))[0];
+  }
+
+  /** same months and days as the latest year, one year later */
+  private followLatestYear(): void {
+    const prev = this.latestAcademicYear();
+    if (!prev) { this.applyCalendarPattern(undefined); return; }
+    const ps = this.yearFromValue(prev.startDate) ?? this.yearFromName(prev.name, false);
+    const pe = this.yearFromValue(prev.endDate) ?? this.yearFromName(prev.name, true);
+    if (!ps || !pe) return;
+    this.form.startYear = ps + 1;
+    this.form.endYear = pe + 1;
+    this.form.name = this.formatAcademicYearLabel(this.form.startYear, this.form.endYear);
+    const precision = this.inferDatePrecision(prev);
+    this.form.datePrecision = precision;
+    if (precision === 'year') { this.form.startDate = ''; this.form.endDate = ''; return; }
+    this.form.startDate = this.shiftOneYear(prev.startDate, precision);
+    this.form.endDate = this.shiftOneYear(prev.endDate, precision);
+    this.validateDateRange();
+  }
+
+  private shiftOneYear(value: string | null | undefined, precision: 'month' | 'day'): string {
+    const m = String(value || '').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);
+    if (!m) return '';
+    const y = Number(m[1]) + 1;
+    if (precision === 'month') return `${y}-${m[2]}`;
+    // a month-end stays a month-end (28 Feb 2027 → 29 Feb 2028), so no day falls between two years
+    const last = new Date(Date.UTC(y, Number(m[2]), 0)).getUTCDate();
+    const oldLast = new Date(Date.UTC(y - 1, Number(m[2]), 0)).getUTCDate();
+    const day = Number(m[3] || '1');
+    const d = day === oldLast ? last : Math.min(day, last);
+    return `${y}-${m[2]}-${String(d).padStart(2, '0')}`;
   }
 
   private applyCalendarPattern(previous?: AcademicYear): void {
+    // the school's own last year comes first: same months, moved to the new years
+    if (previous && this.inferDatePrecision(previous) !== 'year') {
+      const precision = this.inferDatePrecision(previous) as 'month' | 'day';
+      this.form.datePrecision = precision;
+      this.form.startDate = this.patternDate(previous.startDate, this.form.startYear, precision);
+      this.form.endDate = this.patternDate(previous.endDate, this.form.endYear, precision);
+      this.validateDateRange();
+      return;
+    }
     const configured = this.auth.school()?.settings;
     const configuredStartMonth = configured?.academicYearStart;
     const configuredEndMonth = configured?.academicYearEnd;

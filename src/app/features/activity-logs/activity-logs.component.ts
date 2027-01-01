@@ -7,7 +7,6 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { Subject, debounceTime, distinctUntilChanged, takeUntil } from 'rxjs';
 
-import { IconComponent } from '../../shared/components/icon.component';
 interface ActivityLog {
   _id: string;
   action: string;
@@ -57,7 +56,7 @@ interface Stats {
 @Component({
   selector: 'app-activity-logs',
   standalone: true,
-  imports: [IconComponent, CommonModule, FormsModule, TranslateModule],
+  imports: [CommonModule, FormsModule, TranslateModule],
   template: `
     <div class="page-header">
       <div>

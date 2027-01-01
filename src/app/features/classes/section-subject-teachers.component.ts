@@ -1084,6 +1084,8 @@ export class SectionSubjectTeachersComponent implements OnChanges {
       this.api.post(`/teachers/${editing.teacher._id}/remove-subject-class-assignment`, {
         subjectId: editing.subject._id,
         classId: classId,
+        // only this section: the teacher keeps the class's other sections
+        ...(section ? { sections: [section] } : {}),
       }).subscribe({
         next: () => addNew(),
         error: () => addNew() // Continue even if removal fails
@@ -1100,9 +1102,11 @@ export class SectionSubjectTeachersComponent implements OnChanges {
 
     const classId = this.classData()?._id;
     
+    const section = this.sectionName();
     this.api.post(`/teachers/${assignment.teacher._id}/remove-subject-class-assignment`, {
       subjectId: assignment.subject._id,
       classId: classId,
+      ...(section ? { sections: [section] } : {}),
     }).subscribe({
       next: () => {
         this.toast.success('Assignment removed');

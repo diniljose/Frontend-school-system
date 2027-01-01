@@ -90,7 +90,18 @@ interface BulkAttendanceUndo {
               </div>
               @if (canMarkHere() && !editing()) { <button type="button" class="btn btn-outline btn-sm" (click)="startEditing()"><app-icon name="edit" [size]="15" /> Change attendance</button> }
               @if (editing()) { <button type="button" class="btn btn-ghost btn-sm" [disabled]="savingAll()" (click)="cancelEditing()">Cancel changes</button> }
+              @if (!editing() && !removing()) { <button *appHasPermission="'attendance:delete'" type="button" class="btn btn-ghost btn-sm danger-outline" (click)="startRemove()" title="Remove this register if it was saved by mistake"><app-icon name="trash" [size]="15" /> Delete register</button> }
             </div>
+            @if (removing()) {
+              <div class="reg-remove" role="group" aria-label="Delete this register">
+                <p>Delete the whole register for {{ selectedDate | date:'EEE d MMM' }}? Use this only if it was saved by mistake, for example the wrong class or a day the school was closed.</p>
+                <div class="rr-row">
+                  <input id="reg-remove-reason" class="form-input" [(ngModel)]="removeReason" maxlength="200" placeholder="Reason, e.g. school was closed" aria-label="Reason for deleting the register" />
+                  <button type="button" class="btn btn-danger btn-sm" [disabled]="removeBusy() || removeReason.trim().length < 3" (click)="removeRegister()">Delete register</button>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="removing.set(false)">Keep it</button>
+                </div>
+              </div>
+            }
             @if (editing()) {
               <div class="reg-note" [class.late]="isLate()">
                 <app-icon [name]="isLate() ? 'bell' : 'info'" [size]="16" />
@@ -324,6 +335,9 @@ interface BulkAttendanceUndo {
     }
 `,
   styles: [`
+    .reg-remove { margin: 8px 0 12px; padding: 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--danger-base) 35%, transparent); background: color-mix(in srgb, var(--danger-base) 6%, transparent); }
+    .reg-remove p { margin: 0 0 8px; font-size: 13px; color: var(--text-primary); }
+    .rr-row { display: flex; gap: 8px; flex-wrap: wrap; } .rr-row .form-input { flex: 1; min-width: 200px; }
     .mark-seg { display: inline-flex; border: 1px solid var(--border-light); border-radius: 10px; overflow: hidden; background: var(--bg-surface, transparent); }
     .mark-seg .seg { border: 0; background: transparent; padding: 6px 12px; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); cursor: pointer; min-width: 64px; }
     .mark-seg .seg + .seg { border-left: 1px solid var(--border-light); }
@@ -453,6 +467,22 @@ interface BulkAttendanceUndo {
 })
 export class AttendanceComponent implements OnInit {
   private readonly confirmBox = inject(ConfirmService);
+  readonly removing = signal(false);
+  readonly removeBusy = signal(false);
+  removeReason = '';
+  startRemove(): void {
+    this.removeReason = ''; this.removing.set(true);
+    setTimeout(() => (document.getElementById('reg-remove-reason') as HTMLInputElement | null)?.focus(), 30);
+  }
+  removeRegister(): void {
+    const body: any = { classId: this.selectedClass, date: this.selectedDate, reason: this.removeReason.trim() };
+    if (this.selectedSection) body.section = this.selectedSection;
+    this.removeBusy.set(true);
+    this.api.delete<any>('/attendance/register', body).subscribe({
+      next: (r: any) => { this.removeBusy.set(false); this.removing.set(false); this.toast.success('Register deleted', (r?.data ?? r)?.message || ''); this.loadAttendance(); },
+      error: (e: any) => { this.removeBusy.set(false); if (e?.shownByApp) return; const m = e?.error?.message; this.toast.error('Register not deleted', Array.isArray(m) ? m[0] : m || 'Please try again.'); },
+    });
+  }
   auth = inject(AuthService);
   private api = inject(ApiService);
   private ctx = inject(ClassContextService);

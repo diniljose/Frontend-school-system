@@ -124,7 +124,7 @@ interface ExamScheduleItem {
           <div class="sections-selection">
             <label>Sections (optional - leave empty for all sections)</label>
             <div class="section-chips">
-              @for (sec of ['A','B','C','D','E','F']; track sec) {
+              @for (sec of sectionChoices(); track sec) {
                 <button type="button" class="chip" [class.selected]="isSectionSelected(sec)" (click)="toggleSection(sec)">
                   {{ sec }}
                 </button>
@@ -140,9 +140,16 @@ interface ExamScheduleItem {
       <div class="card section-card">
         <div class="section-header">
           <h3><app-icon name="calendar" [size]="18" class="h-ico" /> Exam Schedule</h3>
-          <button type="button" class="btn btn-secondary btn-sm" (click)="addScheduleItem()" [disabled]="ownOnly() ? !selectedPlaces().length : !selectedClasses().length">
-            <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Subject
-          </button>
+          <div class="sched-actions">
+            @if (!ownOnly()) {
+              <button type="button" class="btn btn-secondary btn-sm" (click)="addAllSubjects()" [disabled]="!selectedClasses().length" title="One paper for every subject of the chosen classes, a day apart">
+                <app-icon name="sparkles" [size]="16" /> Add all subjects
+              </button>
+            }
+            <button type="button" class="btn btn-secondary btn-sm" (click)="addScheduleItem()" [disabled]="ownOnly() ? !selectedPlaces().length : !selectedClasses().length">
+              <app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Subject
+            </button>
+          </div>
         </div>
         @if (ownOnly()) {
           <p class="section-desc">Add one paper for each class section and subject in this test.</p>
@@ -206,7 +213,7 @@ interface ExamScheduleItem {
             </div>
             @for (item of schedule(); track $index; let i = $index) {
               <div class="schedule-row" [class.simplified]="selectedClasses().length === 1 && selectedSections().length === 1">
-                <input type="date" class="form-input" [(ngModel)]="item.date" [name]="'schedDate'+i" required />
+                <input type="date" class="form-input" [(ngModel)]="item.date" [name]="'schedDate'+i" (ngModelChange)="fitEndDate()" required />
                 <div class="time-inputs">
                   <input type="time" class="form-input" [(ngModel)]="item.startTime" [name]="'schedStart'+i" required />
                   <span>-</span>
@@ -214,8 +221,15 @@ interface ExamScheduleItem {
                 </div>
                 <select class="form-select" [(ngModel)]="item.subject" [name]="'schedSubj'+i" (ngModelChange)="onScheduleSubjectChange(i)" required>
                   <option value="">Subject</option>
-                  @for (s of subjects(); track s._id) {
-                    <option [value]="s._id">{{ s.name }}</option>
+                  @if (subjectsOf(item.class).length) {
+                    <optgroup label="Taught in this class">
+                      @for (s of subjectsOf(item.class); track s._id) { <option [value]="s._id">{{ s.name }}</option> }
+                    </optgroup>
+                    <optgroup label="Other subjects">
+                      @for (s of otherSubjectsOf(item.class); track s._id) { <option [value]="s._id">{{ s.name }}</option> }
+                    </optgroup>
+                  } @else {
+                    @for (s of subjects(); track s._id) { <option [value]="s._id">{{ s.name }}</option> }
                   }
                 </select>
                 @if (selectedClasses().length > 1) {
@@ -229,14 +243,14 @@ interface ExamScheduleItem {
                 @if (selectedSections().length !== 1) {
                   <select class="form-select" [(ngModel)]="item.section" [name]="'schedSec'+i">
                     <option value="">All</option>
-                    @for (sec of selectedSections().length ? selectedSections() : ['A','B','C','D']; track sec) {
+                    @for (sec of selectedSections().length ? selectedSections() : sectionChoices(); track sec) {
                       <option [value]="sec">{{ sec }}</option>
                     }
                   </select>
                 }
                 <div class="marks-inputs">
-                  <input type="number" class="form-input" [(ngModel)]="item.maxMarks" [name]="'schedMax'+i" placeholder="Max" min="0" title="Starts from the subject's assessment setup for this class. You can adjust it for this exam." />
-                  <input type="number" class="form-input" [(ngModel)]="item.passingMarks" [name]="'schedPass'+i" placeholder="Pass" min="0" title="Starts from the subject's assessment setup for this class. You can adjust it for this exam." />
+                  <label class="mini">Out of<input type="number" class="form-input" [(ngModel)]="item.maxMarks" [name]="'schedMax'+i" min="1" (ngModelChange)="syncPass(item)" /></label>
+                  <label class="mini">Pass<input type="number" class="form-input" [(ngModel)]="item.passingMarks" [name]="'schedPass'+i" min="0" [max]="item.maxMarks" /></label>
                 </div>
                 <input type="text" class="form-input" [(ngModel)]="item.room" [name]="'schedRoom'+i" placeholder="Room" />
                 <button type="button" class="btn btn-ghost btn-sm text-danger" (click)="removeScheduleItem(i)" aria-label="Remove paper"><app-icon name="trash" [size]="16" /></button>
@@ -272,6 +286,7 @@ interface ExamScheduleItem {
     </form>
   `,
   styles: [`
+    .sched-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .exam-form { display: flex; flex-direction: column; gap: var(--space-6); max-width: 1000px; }
     .notice { display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-4); max-width: 1000px; color: var(--text-secondary); }
     .section-chips.wrap { flex-wrap: wrap; } .chip small { opacity: .75; }
@@ -351,10 +366,11 @@ interface ExamScheduleItem {
       min-width: 100px;
     }
     .schedule-row input[type="date"] { min-width: 130px; max-width: 150px; }
-    .time-inputs { display: flex; align-items: center; gap: 4px; min-width: 160px; }
-    .time-inputs .form-input { width: 70px; min-width: 70px; flex: 0 0 auto; }
-    .marks-inputs { display: flex; gap: 4px; min-width: 110px; }
-    .marks-inputs .form-input { width: 50px; min-width: 50px; text-align: center; flex: 0 0 auto; }
+    .time-inputs { display: flex; align-items: center; gap: 4px; min-width: 230px; }
+    .time-inputs .form-input { width: 108px; min-width: 108px; flex: 0 0 auto; }
+    .marks-inputs { display: flex; gap: 6px; min-width: 150px; }
+    .marks-inputs .mini { display: flex; flex-direction: column; font-size: 11px; color: var(--text-muted); gap: 2px; }
+    .marks-inputs .form-input { width: 70px; min-width: 70px; text-align: center; flex: 0 0 auto; }
     .schedule-row input[type="text"][placeholder="Room"] { max-width: 100px; }
     
     .study-days { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -622,15 +638,17 @@ export class ExamFormComponent implements OnInit {
   addScheduleItem(): void {
     const defaultClass = this.selectedClasses()[0] || '';
     const defaultSection = this.selectedSections().length === 1 ? this.selectedSections()[0] : '';
+    // the next paper starts like the last one: same class, times and marks, one school day later
+    const last = this.schedule()[this.schedule().length - 1];
     const newItem: ExamScheduleItem = {
-      class: defaultClass,
-      section: defaultSection,
+      class: last?.class || defaultClass,
+      section: last ? last.section : defaultSection,
       subject: '',
-      date: this.exam.startDate || '',
-      startTime: '09:00',
-      endTime: '11:00',
-      maxMarks: 100,
-      passingMarks: 40,
+      date: last?.date ? this.nextExamDay(last.date) : (this.exam.startDate || ''),
+      startTime: last?.startTime || '09:00',
+      endTime: last?.endTime || '11:00',
+      maxMarks: last?.maxMarks ?? 100,
+      passingMarks: last?.passingMarks ?? 40,
       room: '',
     };
     if (this.ownOnly()) {
@@ -643,6 +661,62 @@ export class ExamFormComponent implements OnInit {
     }
     this.schedule.set([...this.schedule(), newItem]);
     if (newItem.subject) this.applyAssessmentDefaults(this.schedule().length - 1);
+    this.fitEndDate();
+  }
+
+  /** the exam ends on its last paper unless a later end date was chosen */
+  fitEndDate(): void {
+    const last = this.schedule().map(r => (r.date || '').slice(0, 10)).filter(Boolean).sort().pop();
+    if (last && (!this.exam.endDate || String(this.exam.endDate).slice(0, 10) < last)) this.exam.endDate = last;
+  }
+
+  /** 40% of the total when a subject has no pass mark of its own */
+  defaultPass(max: number): number { return Math.round((Number(max) || 100) * 0.4); }
+  /** keep the pass mark sensible when "out of" changes */
+  syncPass(item: ExamScheduleItem): void {
+    if (!item.passingMarks || item.passingMarks > item.maxMarks) item.passingMarks = this.defaultPass(item.maxMarks);
+  }
+  /** sections of the chosen classes (A–D when none are set up) */
+  sectionChoices(): string[] {
+    const names = new Set<string>();
+    for (const c of this.selectedClassObjects() as any[]) for (const x of c.sections || []) names.add(typeof x === 'string' ? x : x.name);
+    return names.size ? [...names].sort() : ['A', 'B', 'C', 'D'];
+  }
+  private subjectInClass(s: any, classId: string): boolean { return (s.classes || []).some((c: any) => String(c?._id || c) === classId); }
+  subjectsOf(classId: string): any[] { return classId ? this.subjects().filter(s => this.subjectInClass(s, classId)) : []; }
+  otherSubjectsOf(classId: string): any[] { return this.subjects().filter(s => !this.subjectInClass(s, classId)); }
+
+  /** the next day that is not a Sunday (and not after the exam's last day when one is set) */
+  nextExamDay(d: string): string {
+    const x = new Date(d.slice(0, 10) + 'T00:00:00Z');
+    if (Number.isNaN(x.getTime())) return d;
+    do { x.setUTCDate(x.getUTCDate() + 1); } while (x.getUTCDay() === 0);
+    return x.toISOString().slice(0, 10);
+  }
+
+  /** one paper for every subject of each chosen class that is not listed yet, a school day apart */
+  addAllSubjects(): void {
+    const rows = [...this.schedule()];
+    const have = new Set(rows.map(r => `${r.class}|${r.section}|${r.subject}`));
+    const section = this.selectedSections().length === 1 ? this.selectedSections()[0] : '';
+    let date = rows.length ? rows[rows.length - 1].date : (this.exam.startDate || '');
+    const last = rows[rows.length - 1];
+    let added = 0;
+    for (const classId of this.selectedClasses()) {
+      const subs = this.subjects().filter((s: any) => (s.classes || []).some((c: any) => String(c?._id || c) === classId));
+      for (const sub of subs) {
+        if (have.has(`${classId}|${section}|${sub._id}`)) continue;
+        if (rows.length && date) date = this.nextExamDay(date);
+        rows.push({ class: classId, section, subject: sub._id, date: date || '', startTime: last?.startTime || '09:00', endTime: last?.endTime || '11:00', maxMarks: last?.maxMarks ?? 100, passingMarks: last?.passingMarks ?? 40, room: '' });
+        have.add(`${classId}|${section}|${sub._id}`);
+        added++;
+      }
+    }
+    if (!added) { this.toast.info('Nothing to add', 'Every subject of the chosen classes is already listed, or the classes have no subjects yet.'); return; }
+    this.schedule.set(rows);
+    for (let i = rows.length - added; i < rows.length; i++) this.applyAssessmentDefaults(i);
+    this.fitEndDate();
+    this.toast.success(`${added} ${added === 1 ? 'paper' : 'papers'} added`, 'Check the dates and marks, then save.');
   }
 
   onScheduleSubjectChange(index: number): void {
@@ -673,10 +747,10 @@ export class ExamFormComponent implements OnInit {
         (total, component) => total + Number(component.maxMarks || 0),
         0,
       );
-      item.passingMarks = Number(scheme.passingMarks || 0);
+      item.passingMarks = Number(scheme.passingMarks || 0) || this.defaultPass(item.maxMarks);
     } else {
-      item.maxMarks = Number(subject.maxMarks ?? 100);
-      item.passingMarks = Number(subject.passingMarks ?? 40);
+      item.maxMarks = Number(subject.maxMarks) > 0 ? Number(subject.maxMarks) : 100;
+      item.passingMarks = Number(subject.passingMarks) > 0 ? Number(subject.passingMarks) : this.defaultPass(item.maxMarks);
     }
     this.schedule.set([...this.schedule()]);
   }

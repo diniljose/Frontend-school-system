@@ -3,6 +3,7 @@ import { ClassContextService } from '../../core/services/class-context.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { ViewingYearService } from '../../core/services/viewing-year.service';
 import { ApiService } from '../../core/services/api.service';
@@ -33,6 +34,7 @@ interface TimeSlot {
 }
 
 interface TimetableSavePayload {
+  timeSlots?: TimeSlot[];
   academicYear: string;
   class: string;
   section: string;
@@ -66,7 +68,7 @@ interface TeacherScheduleConflict {
 @Component({
   selector: 'app-timetable',
   standalone: true,
-  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective],
+  imports: [IconComponent, CommonModule, FormsModule, TranslateModule, HasPermissionDirective, RouterLink],
   template: `
     <div class="page-header">
       <div>
@@ -106,21 +108,37 @@ interface TeacherScheduleConflict {
             </select>
           </div>
           <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-secondary btn-sm" (click)="showTimeSettings.set(true)" title="Configure time slots">
-            <app-icon name="clock" [size]="16" /> Time Settings
+            <app-icon name="clock" [size]="16" /> School day
+          </button>
+          <button *appHasPermission="'timetable:create'" type="button" class="btn btn-secondary btn-sm" [disabled]="!selectedClass || !selectedSection" (click)="openAuto()" title="Fill the week from this class's subjects and teachers">
+            <app-icon name="sparkles" [size]="16" /> Fill automatically
           </button>
         </div>
         @if (selectedClass && selectedSection) {
           <div class="toolbar-right">
-            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="saveTimetable()" [disabled]="saving()">
-              @if (saving()) { <span class="spinner"></span> }
-              <app-icon name="save" [size]="16" /> Save
-            </button>
+            @if (saving()) {
+              <span class="save-state"><span class="spinner"></span> Saving…</span>
+            } @else if (dirty()) {
+              <span class="save-state warn">Not saved yet</span>
+              <button type="button" class="btn btn-ghost btn-sm" (click)="discardChanges()">Discard</button>
+              <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="saveTimetable()">
+                <app-icon name="save" [size]="16" /> Save timetable
+              </button>
+            } @else if (existingTimetableId) {
+              <span class="save-state ok"><app-icon name="check" [size]="14" /> All changes saved</span>
+            } @else {
+              <span class="save-state">Tap a cell to add a period</span>
+            }
           </div>
         }
       </div>
 
       @if (selectedClass && selectedSection) {
-        <div class="timetable-grid">
+        @if (autoNotes().length && dirty()) {
+          <ul class="auto-notes" role="status">@for (n of autoNotes(); track n) { <li>{{ n }}</li> }</ul>
+        }
+<div class="tt-scroll">
+        <div class="timetable-grid" [style.--tt-days]="days.length">
           <div class="tt-header">
             <div class="tt-time-col">Time</div>
             @for (day of days; track day.value) { 
@@ -147,7 +165,7 @@ interface TeacherScheduleConflict {
                       <div class="cell-content filled">
                         <span class="subject">{{ getSubjectName(getEntry(day.value, slot.periodNumber)?.subject) }}</span>
                         <span class="teacher">{{ getTeacherName(getEntry(day.value, slot.periodNumber)?.teacher) }}</span>
-                        <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="clear-btn" (click)="clearEntry(day.value, slot.periodNumber, $event)">✕</button>
+                        <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="clear-btn" (click)="clearEntry(day.value, slot.periodNumber, $event)" title="Remove this period" aria-label="Remove this period"><app-icon name="x" [size]="12" /></button>
                       </div>
                     } @else {
                       <div class="cell-content empty">
@@ -159,6 +177,7 @@ interface TeacherScheduleConflict {
               }
             </div>
           }
+        </div>
         </div>
       } @else {
         <div class="empty-state">
@@ -184,28 +203,55 @@ interface TeacherScheduleConflict {
               <label>Subject *</label>
               <select class="form-select" [(ngModel)]="editForm.subject" (change)="onSubjectChange()">
                 <option value="">Select subject</option>
-                @for (s of subjects(); track s._id) {
-                  <option [value]="s._id">{{ s.name }}</option>
+                @if (classSubjects().length) {
+                  <optgroup label="Taught in this class">
+                    @for (s of classSubjects(); track s._id) { <option [value]="s._id">{{ s.name }}{{ assignedFor(s._id).length === 1 ? ' · ' + assignedFor(s._id)[0].name : assignedFor(s._id).length > 1 ? ' · ' + assignedFor(s._id).length + ' teachers' : '' }}</option> }
+                  </optgroup>
+                  @if (otherSubjects().length) {
+                    <optgroup label="Other subjects">
+                      @for (s of otherSubjects(); track s._id) { <option [value]="s._id">{{ s.name }}</option> }
+                    </optgroup>
+                  }
+                } @else {
+                  @for (s of subjects(); track s._id) { <option [value]="s._id">{{ s.name }}</option> }
                 }
               </select>
             </div>
             <div class="form-group">
-              <label>Teacher</label>
+              <label>Teacher <span class="opt">(optional)</span></label>
               <select class="form-select" [(ngModel)]="editForm.teacher">
-                <option value="">Select teacher</option>
-                @for (t of teachers(); track t._id) {
-                  <option [value]="t._id">{{ t.firstName }} {{ t.lastName }}</option>
+                <option value="">No teacher yet</option>
+                @if (assignedFor(editForm.subject).length) {
+                  <optgroup [label]="'Teaches ' + subjectLabel(editForm.subject) + ' in ' + sectionLabel()">
+                    @for (t of assignedFor(editForm.subject); track t._id) { <option [value]="t._id">{{ t.name }}</option> }
+                  </optgroup>
                 }
+                @if (canTeachFor(editForm.subject).length) {
+                  <optgroup [label]="'Also teaches ' + subjectLabel(editForm.subject)">
+                    @for (t of canTeachFor(editForm.subject); track t._id) { <option [value]="t._id">{{ t.name }}</option> }
+                  </optgroup>
+                }
+                <optgroup label="All teachers">
+                  @for (t of otherTeachers(editForm.subject); track t._id) { <option [value]="t._id">{{ t.firstName }} {{ t.lastName }}</option> }
+                </optgroup>
               </select>
+              @if (teacherNote(); as note) { <small class="auto-note">{{ note }}</small> }
             </div>
-            <div class="form-group">
-              <label>Room (optional)</label>
-              <input type="text" class="form-input" [(ngModel)]="editForm.room" placeholder="e.g., Room 101" />
-            </div>
+            @if (showRoom || editForm.room) {
+              <div class="form-group">
+                <label>Room <span class="opt">(optional)</span></label>
+                <input type="text" class="form-input" [(ngModel)]="editForm.room" placeholder="e.g. Room 101" maxlength="30" />
+              </div>
+            } @else {
+              <button type="button" class="link-btn" (click)="showRoom = true"><app-icon name="plus" [size]="13" /> Add a room</button>
+            }
           </div>
           <div class="modal-footer">
+            @if (getEntry(editingDay, editingSlot?.periodNumber || 0)) {
+              <button *appHasPermission="'timetable:update'" class="btn btn-ghost danger-outline" style="margin-right:auto" (click)="removeFromModal()" [disabled]="saving()"><app-icon name="trash" [size]="15" /> Remove period</button>
+            }
             <button class="btn btn-secondary" (click)="showEditModal.set(false)">Cancel</button>
-            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="saveEntry()" [disabled]="!editForm.subject">Save</button>
+            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="saveEntry()" [disabled]="!editForm.subject || saving()">Save period</button>
           </div>
         </div>
       </div>
@@ -249,20 +295,111 @@ interface TeacherScheduleConflict {
       </div>
     }
 
-    <!-- Time Settings Modal -->
-    @if (showTimeSettings()) {
-      <div class="modal-overlay" (click)="showTimeSettings.set(false)">
-        <div class="modal-content modal-lg" (click)="$event.stopPropagation()">
+    <!-- Fill automatically -->
+    @if (autoOpen()) {
+      <div class="modal-overlay" (click)="autoOpen.set(false)">
+        <div class="modal-content modal-lg" (click)="$event.stopPropagation()" role="dialog" aria-label="Fill the timetable automatically">
           <div class="modal-header">
-            <h2><app-icon name="clock" [size]="18" class="h-ico" /> Time Slot Settings</h2>
-            <button class="close-btn" (click)="showTimeSettings.set(false)">✕</button>
+            <h2><app-icon name="sparkles" [size]="18" class="h-ico" /> Fill automatically</h2>
+            <button class="close-btn" (click)="autoOpen.set(false)" aria-label="Close"><app-icon name="x" [size]="16" /></button>
           </div>
           <div class="modal-body">
-            <p class="hint">Configure the time slots for each period. Changes apply when you save the timetable.</p>
+            @if (!plan()?.subjects?.length) {
+              <div class="auto-empty">
+                <app-icon name="book" [size]="26" />
+                <p><b>{{ sectionLabel() }} has no subjects yet.</b> Link subjects to this class and assign their teachers, then come back.</p>
+                <a routerLink="/classes" class="btn btn-secondary btn-sm">Open Classes</a>
+              </div>
+            } @else {
+              <p class="hint">Uses each subject's teacher for {{ sectionLabel() }}, spreads subjects over the week, and never puts a teacher in two classes at once.</p>
+              <table class="auto-table">
+                <thead><tr><th>Subject</th><th>Teacher</th><th class="num">Periods a week</th></tr></thead>
+                <tbody>
+                  @for (sub of plan()!.subjects; track sub._id) {
+                    <tr>
+                      <td>{{ sub.name }}</td>
+                      <td>@if (sub.teachers.length) { {{ names(sub.teachers) }} } @else { <span class="warn-txt">No teacher yet</span> }</td>
+                      <td class="num"><input type="number" class="form-input per-week" min="0" [max]="weekSize()" step="1" [(ngModel)]="autoCounts[sub._id]" [attr.aria-label]="'Periods a week for ' + sub.name" /></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+              <div class="auto-total" [class.over]="autoTotal() > weekSize()">
+                {{ autoTotal() }} of {{ weekSize() }} periods used
+                @if (autoTotal() > weekSize()) { · {{ autoTotal() - weekSize() }} too many. Lower some numbers. }
+                @else if (autoTotal() < weekSize()) { · {{ weekSize() - autoTotal() }} left free }
+              </div>
+              <div class="ct-first">
+                <div class="ct-head">
+                  <b>Class teacher takes the first period</b>
+                  @if (plan()?.classTeacher; as ct) { <span class="muted">{{ ct.name }} is the class teacher of {{ sectionLabel() }}</span> }
+                  @else { <span class="warn-txt">{{ sectionLabel() }} has no class teacher yet (set one under Classes).</span> }
+                </div>
+                <div class="day-chips" role="radiogroup" aria-label="Days the class teacher takes the first period">
+                  <button type="button" class="chip" [class.on]="ctDays === 0" [attr.aria-pressed]="ctDays === 0" (click)="ctDays = 0">Off</button>
+                  @for (n of ctDayChoices(); track n) {
+                    <button type="button" class="chip" [class.on]="ctDays === n" [attr.aria-pressed]="ctDays === n" (click)="ctDays = n">{{ n === days.length ? 'Every day' : n + (n === 1 ? ' day' : ' days') }}</button>
+                  }
+                </div>
+                @if (ctDays > 0 && autoScope === 'all') { <small class="muted">Each section uses its own class teacher. A teacher who is class teacher of two sections gets different days in each.</small> }
+              </div>
+              <div class="auto-options">
+                @if (schedule.length) {
+                  <label class="check"><input type="checkbox" [(ngModel)]="autoKeep" /> Keep the {{ schedule.length }} {{ schedule.length === 1 ? 'period' : 'periods' }} already placed</label>
+                }
+                @if (sectionsOfClass().length > 1) {
+                  <div class="scope" role="radiogroup" aria-label="Which sections">
+                    <label><input type="radio" name="scope" value="one" [(ngModel)]="autoScope" /> Only {{ sectionLabel() }} (see it first)</label>
+                    <label><input type="radio" name="scope" value="all" [(ngModel)]="autoScope" /> All {{ sectionsOfClass().length }} sections of {{ className() }} (saved straight away)</label>
+                  </div>
+                }
+              </div>
+              @if (autoResults().length) {
+                <div class="auto-results" role="status">
+                  @for (r of autoResults(); track r.label) {
+                    <div class="ar">
+                      <b>{{ r.label }}</b>: {{ r.placed }} {{ r.placed === 1 ? 'period' : 'periods' }} {{ r.saved ? 'saved' : 'placed' }}
+                      @for (w of r.warnings; track w) { <small>{{ w }}</small> }
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+          <div class="modal-footer">
+            <button [class]="autoResults().length && autoScope === 'all' ? 'btn btn-primary' : 'btn btn-secondary'" (click)="autoOpen.set(false)">{{ autoResults().length && autoScope === 'all' ? 'Done' : 'Cancel' }}</button>
+            @if (plan()?.subjects?.length && !(autoResults().length && autoScope === 'all')) {
+              <button class="btn btn-primary" [disabled]="autoBusy() || autoTotal() > weekSize() || autoTotal() === 0" (click)="runAuto()">
+                @if (autoBusy()) { <span class="loader-sm"></span> }
+                {{ autoScope === 'all' && sectionsOfClass().length > 1 ? 'Make and save ' + sectionsOfClass().length + ' timetables' : 'Show on the timetable' }}
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Time Settings Modal -->
+    @if (showTimeSettings()) {
+      <div class="modal-overlay" (click)="closeTimeSettings()">
+        <div class="modal-content modal-lg" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h2><app-icon name="clock" [size]="18" class="h-ico" /> School day</h2>
+            <button class="close-btn" (click)="closeTimeSettings()">✕</button>
+          </div>
+          <div class="modal-body">
+            <p class="hint">Set the start and end time of each period and break for {{ getClassLabel() }}. "Save times" stores them straight away.</p>
+            @if (slotError()) { <div class="slot-error" role="alert"><app-icon name="alert" [size]="15" /> {{ slotError() }}</div> }
+            <div class="day-chips" role="group" aria-label="School days">
+              <span class="dc-label">School days</span>
+              @for (d of allDays; track d.value) {
+                <button type="button" class="chip" [class.on]="isDayOn(d.value)" [attr.aria-pressed]="isDayOn(d.value)" (click)="toggleDay(d.value)">{{ d.label }}</button>
+              }
+            </div>
             
             <div class="time-slots-editor">
               @for (slot of timeSlots; track trackSlot($index, slot); let i = $index) {
-                <div class="slot-row" [class.break-slot]="slot.isBreak">
+                <div class="slot-row" [class.break-slot]="slot.isBreak" [class.slot-bad]="badSlot === i">
                   <div class="slot-type">
                     @if (slot.isBreak) {
                       <input type="text" class="form-input break-name" [(ngModel)]="slot.breakName" placeholder="Break name" />
@@ -291,14 +428,36 @@ interface TeacherScheduleConflict {
             <button class="btn btn-secondary btn-sm" (click)="addSlot()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add Time Slot</button>
           </div>
           <div class="modal-footer">
-            <button class="btn btn-secondary" (click)="showTimeSettings.set(false)">Close</button>
-            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="applyTimeSettings()">Apply</button>
+            <button class="btn btn-secondary" (click)="closeTimeSettings()">Close</button>
+            <button *appHasPermission="existingTimetableId ? 'timetable:update' : 'timetable:create'" class="btn btn-primary" (click)="applyTimeSettings()">Save times</button>
           </div>
         </div>
       </div>
     }
   `,
   styles: [`
+    .ct-first { margin: 12px 0; padding: 12px; border-radius: 12px; border: 1px solid var(--border-light); }
+    .ct-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; font-size: 13.5px; } .ct-first .day-chips { margin: 0; } .muted { color: var(--text-muted); font-size: 12.5px; }
+    .tt-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .auto-note { display: block; margin-top: 5px; font-size: 12px; color: var(--text-secondary); }
+    .link-btn { background: none; border: 0; padding: 2px 0; color: var(--brand); font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+    .day-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; } .dc-label { font-size: 13px; font-weight: 600; margin-right: 6px; }
+    .chip { border: 1px solid var(--border-light); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; color: var(--text-secondary); }
+    .chip.on { background: color-mix(in srgb, var(--brand) 14%, transparent); border-color: var(--brand); color: var(--brand); font-weight: 600; }
+    .auto-table { width: 100%; border-collapse: collapse; font-size: 13.5px; } .auto-table th, .auto-table td { padding: 8px 6px; border-bottom: 1px solid var(--border-light); text-align: left; } .auto-table .num { text-align: right; width: 140px; }
+    .per-week { width: 80px; text-align: right; display: inline-block; } .warn-txt { color: var(--warning-base); font-weight: 600; }
+    .auto-total { margin: 10px 0; font-size: 13px; font-weight: 600; color: var(--text-secondary); } .auto-total.over { color: var(--danger-base); }
+    .auto-options { display: grid; gap: 8px; font-size: 13.5px; } .auto-options .scope { display: grid; gap: 6px; } .auto-options label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+    .auto-results { margin-top: 12px; display: grid; gap: 8px; } .auto-results .ar { padding: 10px 12px; border-radius: 10px; background: var(--bg-muted); font-size: 13px; } .auto-results small { display: block; color: var(--text-secondary); margin-top: 2px; }
+    .auto-empty { display: grid; justify-items: center; text-align: center; gap: 8px; padding: 18px; color: var(--text-secondary); }
+    .auto-notes { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warning-base) 10%, transparent); font-size: 13px; } .auto-notes li { margin-left: 16px; }
+    @media (hover: none) { .cell-content.filled .clear-btn { display: flex; } }
+    .slot-error { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 12px; border-radius: 10px; background: color-mix(in srgb, var(--danger-base) 10%, transparent); color: var(--danger-base); font-size: 13px; font-weight: 600; }
+    .slot-row.slot-bad { outline: 2px solid var(--danger-base); outline-offset: -2px; border-radius: 10px; }
+    .slot-row input[type=time] { min-width: 112px; }
+    .opt { font-weight: 400; color: var(--text-muted); font-size: 12px; }
+    .save-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); margin-right: 8px; }
+    .save-state.ok { color: var(--success-base); } .save-state.warn { color: var(--warning-base); font-weight: 600; }
     .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: var(--space-6); }
     .page-header h1 { font-size: var(--text-2xl); font-weight: 700; margin-bottom: var(--space-1); }
     .page-header p { color: var(--text-secondary); font-size: var(--text-sm); }
@@ -315,7 +474,7 @@ interface TeacherScheduleConflict {
     
     .timetable-grid {
       display: grid;
-      grid-template-columns: 120px repeat(5, 1fr);
+      grid-template-columns: 120px repeat(var(--tt-days, 5), minmax(92px, 1fr));
       border: 1px solid var(--border);
       border-radius: var(--radius-md);
       overflow: hidden;
@@ -620,13 +779,9 @@ export class TimetableComponent implements OnInit {
     if (cls?.sections?.length) {
       const sections = cls.sections.map((s: any) => typeof s === 'string' ? s : s.name);
       this.availableSections.set(sections);
-      if (sections.length === 1) {
-        this.selectedSection = sections[0];
-        this.loadTimetable();
-      } else {
-        this.selectedSection = '';
-        this.schedule = [];
-      }
+      // open the first section straight away (the others are one tap away)
+      this.selectedSection = sections[0];
+      this.loadTimetable();
     } else {
       this.availableSections.set(['A', 'B', 'C', 'D']);
       this.selectedSection = '';
@@ -637,6 +792,7 @@ export class TimetableComponent implements OnInit {
   loadTimetable(): void {
     if (!this.selectedClass || !this.selectedSection) return;
     this.ctx.set(this.selectedClass, this.selectedSection);
+    this.loadPlan();
     
     this.loading.set(true);
     const params: any = { classId: this.selectedClass, section: this.selectedSection };
@@ -655,17 +811,119 @@ export class TimetableComponent implements OnInit {
           if (timetable.timeSlots?.length) {
             this.timeSlots = timetable.timeSlots;
           }
+          if (timetable.workingDays?.length) this.setDays(timetable.workingDays);
+          this.snapshot();
+          this.loading.set(false);
         } else {
           this.schedule = [];
           this.existingTimetableId = '';
+          // nothing saved for this section yet: start from the times and days another class already uses
+          this.copySchoolDay(() => { this.snapshot(); this.loading.set(false); });
         }
-        this.loading.set(false);
       },
       error: () => {
         this.schedule = [];
         this.existingTimetableId = '';
         this.loading.set(false);
       }
+    });
+  }
+
+  // ---- fill automatically
+  readonly autoOpen = signal(false);
+  readonly autoBusy = signal(false);
+  readonly autoResults = signal<any[]>([]);
+  autoCounts: Record<string, number> = {};
+  autoKeep = true;
+  autoScope: 'one' | 'all' = 'one';
+  ctDays = 0;
+  ctDayChoices(): number[] { return Array.from({ length: this.days.length }, (_, i) => i + 1); }
+  weekSize(): number { return this.days.length * this.timeSlots.filter(t => !t.isBreak).length; }
+  autoTotal(): number { return Object.values(this.autoCounts).reduce((a, b) => a + (Number(b) > 0 ? Math.floor(Number(b)) : 0), 0); }
+  sectionsOfClass(): string[] { const c: any = this.classes().find((x: any) => x._id === this.selectedClass); return (c?.sections || []).map((x: any) => x.name || x); }
+  className(): string { const c: any = this.classes().find((x: any) => x._id === this.selectedClass); return c?.name || 'this class'; }
+  openAuto(): void {
+    this.autoResults.set([]);
+    this.autoKeep = this.schedule.length > 0;
+    this.autoScope = 'one';
+    const subs = this.plan()?.subjects || [];
+    // suggested numbers: the subject's own "hours per week", otherwise a fair share of the week
+    const week = this.weekSize();
+    const fixed = subs.filter(x => x.hoursPerWeek > 0).reduce((a, x) => a + x.hoursPerWeek, 0);
+    const open = subs.filter(x => !(x.hoursPerWeek > 0));
+    const fair = subs.length ? Math.ceil(week / subs.length) : 0;
+    const share = open.length ? Math.min(fair, Math.floor(Math.max(0, week - fixed) / open.length)) : 0;
+    let extra = open.length && share < fair ? Math.min(Math.max(0, week - fixed) - share * open.length, open.length) : 0;
+    // most schools start the day with the class teacher: on by default when the section has one
+    this.ctDays = this.plan()?.classTeacher ? this.days.length : 0;
+    this.autoCounts = {};
+    for (const x of subs) this.autoCounts[x._id] = x.hoursPerWeek > 0 ? x.hoursPerWeek : share + (extra-- > 0 ? 1 : 0);
+    this.autoOpen.set(true);
+    if (!this.plan()) this.loadPlan();
+  }
+  runAuto(): void {
+    const all = this.autoScope === 'all' && this.sectionsOfClass().length > 1;
+    const periodsPerSubject: Record<string, number> = {};
+    for (const [k, v] of Object.entries(this.autoCounts)) periodsPerSubject[k] = Math.max(0, Math.floor(Number(v) || 0));
+    const body = {
+      classId: this.selectedClass, academicYearId: this.selectedAcademicYear,
+      sections: all ? this.sectionsOfClass() : [this.selectedSection],
+      workingDays: this.days.map(d => d.value),
+      timeSlots: this.timeSlots.map(t => ({ periodNumber: t.periodNumber, startTime: t.startTime, endTime: t.endTime, isBreak: !!t.isBreak, breakName: t.breakName || undefined })),
+      periodsPerSubject, keepExisting: this.autoKeep && this.schedule.length > 0, save: all,
+      classTeacherFirstDays: this.ctDays,
+    };
+    this.autoBusy.set(true);
+    this.api.post<any>('/timetable/auto', body).subscribe({
+      next: (r) => {
+        this.autoBusy.set(false);
+        const res = (r?.data ?? r)?.results || [];
+        if (all) {
+          this.autoResults.set(res);
+          this.toast.success(`${res.filter((x: any) => x.saved).length} timetables saved`);
+          this.loadTimetable();
+          return;
+        }
+        const mine = res[0];
+        if (!mine) return;
+        // show it on the grid; nothing is stored until "Save timetable"
+        this.schedule = (mine.schedule || []).map((p: any) => ({ ...p, subject: String(p.subject), teacher: p.teacher ? String(p.teacher) : undefined }));
+        this.dirty.set(true);
+        this.autoOpen.set(false);
+        this.autoNotes.set(mine.warnings || []);
+        this.toast.success(`${mine.placed} periods placed`, 'Check the week, then press "Save timetable".');
+      },
+      error: (e) => { this.autoBusy.set(false); if (e?.shownByApp) return; const m = e?.error?.message; this.toast.error('Could not fill the timetable', Array.isArray(m) ? m[0] : m || 'Please try again.'); },
+    });
+  }
+  readonly autoNotes = signal<string[]>([]);
+  names(list: { name: string }[]): string { return list.map(t => t.name).join(', '); }
+
+  readonly allDays = [
+    { value: 'monday', label: 'Mon' }, { value: 'tuesday', label: 'Tue' }, { value: 'wednesday', label: 'Wed' },
+    { value: 'thursday', label: 'Thu' }, { value: 'friday', label: 'Fri' }, { value: 'saturday', label: 'Sat' }, { value: 'sunday', label: 'Sun' },
+  ];
+  setDays(values: string[]): void {
+    const keep = this.allDays.filter(d => values.includes(d.value));
+    if (keep.length) this.days = keep;
+  }
+  isDayOn(v: string): boolean { return this.days.some(d => d.value === v); }
+  toggleDay(v: string): void {
+    const next = this.isDayOn(v) ? this.days.filter(d => d.value !== v).map(d => d.value) : [...this.days.map(d => d.value), v];
+    if (!next.length) return; // at least one school day
+    this.setDays(next);
+  }
+  private copySchoolDay(done: () => void): void {
+    const params: any = { limit: 1 };
+    if (this.selectedAcademicYear) params.academicYearId = this.selectedAcademicYear;
+    this.api.get<any>('/timetable', params).subscribe({
+      next: (r) => {
+        const t = (r?.data?.data || r?.data || [])[0];
+        if (t?.timeSlots?.length) this.timeSlots = JSON.parse(JSON.stringify(t.timeSlots));
+        if (t?.workingDays?.length) this.setDays(t.workingDays);
+        done();
+      },
+      error: () => done(),
     });
   }
 
@@ -705,16 +963,49 @@ export class TimetableComponent implements OnInit {
     } else {
       this.editForm = { subject: '', teacher: '', room: '' };
     }
-    
+    this.autoPicked = false;
+    this.showRoom = false;
     this.showEditModal.set(true);
   }
 
+  /** pick the teacher who teaches this subject here; with several, the one with the fewest periods this week */
   onSubjectChange(): void {
-    const subject = this.subjects().find(s => s._id === this.editForm.subject);
-    if (subject?.teacher) {
-      const teacherId = typeof subject.teacher === 'object' ? subject.teacher._id : subject.teacher;
-      this.editForm.teacher = teacherId;
-    }
+    const assigned = this.assignedFor(this.editForm.subject);
+    const ids = assigned.map(t => t._id);
+    if (!assigned.length) { if (this.editForm.teacher && !this.canTeachFor(this.editForm.subject).some(t => t._id === this.editForm.teacher)) this.editForm.teacher = ''; this.autoPicked = false; return; }
+    if (this.editForm.teacher && ids.includes(this.editForm.teacher)) return;
+    const count = (id: string) => this.schedule.filter(p => ((p.teacher as any)?._id || p.teacher) === id).length;
+    this.editForm.teacher = [...assigned].sort((a, b) => count(a._id) - count(b._id))[0]._id;
+    this.autoPicked = true;
+  }
+
+  // ---- who teaches what in this class and section (from teacher assignments)
+  readonly plan = signal<{ classTeacher?: { _id: string; name: string } | null; subjects: { _id: string; name: string; hoursPerWeek: number; teachers: { _id: string; name: string }[]; canTeach: { _id: string; name: string }[] }[] } | null>(null);
+  autoPicked = false;
+  showRoom = false;
+  loadPlan(): void {
+    if (!this.selectedClass) { this.plan.set(null); return; }
+    const params: any = { classId: this.selectedClass };
+    if (this.selectedSection) params.section = this.selectedSection;
+    if (this.selectedAcademicYear) params.academicYearId = this.selectedAcademicYear;
+    this.api.get<any>('/timetable/plan', params).subscribe({ next: (r) => this.plan.set(r?.data ?? r), error: () => this.plan.set(null) });
+  }
+  private planFor(subjectId: string) { return this.plan()?.subjects.find(x => x._id === subjectId); }
+  assignedFor(subjectId: string) { return subjectId ? this.planFor(subjectId)?.teachers || [] : []; }
+  canTeachFor(subjectId: string) { return subjectId ? this.planFor(subjectId)?.canTeach || [] : []; }
+  otherTeachers(subjectId: string) {
+    const skip = new Set([...this.assignedFor(subjectId), ...this.canTeachFor(subjectId)].map(t => t._id));
+    return this.teachers().filter(t => !skip.has(t._id));
+  }
+  subjectLabel(id: string): string { return this.planFor(id)?.name || this.getSubjectName(id) || 'this subject'; }
+  sectionLabel(): string { const c = this.classes().find((x: any) => x._id === this.selectedClass); return `${c?.name || 'this class'}${this.selectedSection ? ' ' + this.selectedSection : ''}`; }
+  teacherNote(): string {
+    const sid = this.editForm.subject; if (!sid) return '';
+    const a = this.assignedFor(sid);
+    if (!a.length) return this.plan() ? `Nobody is assigned to teach ${this.subjectLabel(sid)} in ${this.sectionLabel()} yet. Assign one under Classes, or pick any teacher.` : '';
+    if (this.autoPicked && a.length === 1) return `Filled in: ${a[0].name} teaches ${this.subjectLabel(sid)} here.`;
+    if (a.length > 1) return `${a.length} teachers teach ${this.subjectLabel(sid)} here. Picked the one with fewer periods; change it if needed.`;
+    return '';
   }
 
   saveEntry(): void {
@@ -740,16 +1031,45 @@ export class TimetableComponent implements OnInit {
     }
 
     this.showEditModal.set(false);
-    this.toast.success('Period updated. Click Save to persist changes.');
+    this.saveTimetable('Period saved');
+  }
+
+  removeFromModal(): void {
+    if (!this.editingSlot) return;
+    this.schedule = this.schedule.filter(s => !(s.day === this.editingDay && s.periodNumber === this.editingSlot?.periodNumber));
+    this.showEditModal.set(false);
+    this.saveTimetable('Period removed');
   }
 
   clearEntry(day: string, periodNumber: number, event: Event): void {
     event.stopPropagation();
     this.schedule = this.schedule.filter(s => !(s.day === day && s.periodNumber === periodNumber));
-    this.toast.info('Period cleared.');
+    this.saveTimetable('Period removed');
   }
 
-  saveTimetable(): void {
+  /** true while the grid holds changes that are not stored yet */
+  readonly dirty = signal(false);
+  private savedSnapshot: { schedule: Period[]; slots: TimeSlot[] } = { schedule: [], slots: [] };
+  private snapshot(): void { this.savedSnapshot = { schedule: JSON.parse(JSON.stringify(this.schedule)), slots: JSON.parse(JSON.stringify(this.timeSlots)) }; this.dirty.set(false); }
+  private okMessage = 'Timetable saved';
+  discardChanges(): void {
+    this.schedule = JSON.parse(JSON.stringify(this.savedSnapshot.schedule));
+    this.timeSlots = JSON.parse(JSON.stringify(this.savedSnapshot.slots));
+    this.autoNotes.set([]);
+    this.dirty.set(false);
+  }
+
+  /** subjects linked to the chosen class come first in the period box */
+  private inClass(sub: any): boolean {
+    const ids = (sub?.classes || []).map((c: any) => String(c?._id || c));
+    return ids.includes(String(this.selectedClass));
+  }
+  classSubjects(): any[] { return this.subjects().filter((x: any) => this.inClass(x)); }
+  otherSubjects(): any[] { return this.subjects().filter((x: any) => !this.inClass(x)); }
+
+  saveTimetable(okMessage = 'Timetable saved'): void {
+    this.okMessage = okMessage;
+    this.dirty.set(true);
     if (!this.selectedClass || !this.selectedSection || !this.selectedAcademicYear) {
       this.toast.error('Please select academic year, class and section');
       return;
@@ -771,6 +1091,7 @@ export class TimetableComponent implements OnInit {
       section: this.selectedSection,
       effectiveFrom: new Date().toISOString(),
       workingDays: this.days.map(d => d.value),
+      timeSlots: this.timeSlots.map(t => ({ periodNumber: t.periodNumber, startTime: t.startTime, endTime: t.endTime, isBreak: !!t.isBreak, breakName: t.breakName || undefined })),
       timings: {
         schoolStartTime,
         schoolEndTime,
@@ -785,17 +1106,23 @@ export class TimetableComponent implements OnInit {
         duration: this.calcDuration(b.startTime, b.endTime) || 15,
         days: this.days.map(d => d.value)
       })),
-      schedule: this.schedule.map(s => ({
+      // each period takes its times from the school day rows, so edits in "Time Settings" reach every period
+      schedule: this.schedule.map(s => {
+        const slot = this.timeSlots.find(t => !t.isBreak && t.periodNumber === s.periodNumber);
+        const startTime = slot?.startTime || s.startTime;
+        const endTime = slot?.endTime || s.endTime;
+        return {
         day: s.day,
         periodNumber: s.periodNumber,
         periodType: s.periodType || 'lecture',
-        subject: s.subject,
-        teacher: s.teacher,
-        startTime: s.startTime,
-        endTime: s.endTime,
-        duration: s.duration || periodDuration,
+        subject: (s.subject as any)?._id || s.subject,
+        teacher: (s.teacher as any)?._id || s.teacher,
+        startTime,
+        endTime,
+        duration: this.calcDuration(startTime, endTime) || s.duration || periodDuration,
         room: s.room
-      }))
+      };
+      })
     };
 
     this.persistTimetable(payload, false);
@@ -813,8 +1140,10 @@ export class TimetableComponent implements OnInit {
         this.pendingSavePayload = null;
         this.teacherConflicts.set([]);
         this.showConflictModal.set(false);
-        this.toast.success('Timetable saved!');
+        this.toast.success(this.okMessage);
         this.saving.set(false);
+        this.autoNotes.set([]);
+        this.snapshot();
       },
       error: (err) => {
         this.saving.set(false);
@@ -858,6 +1187,11 @@ export class TimetableComponent implements OnInit {
     this.showConflictModal.set(false);
     this.pendingSavePayload = null;
     this.teacherConflicts.set([]);
+    // put the grid back to what is stored, so the screen never shows a period that was not saved
+    this.schedule = JSON.parse(JSON.stringify(this.savedSnapshot.schedule));
+    this.timeSlots = JSON.parse(JSON.stringify(this.savedSnapshot.slots));
+    this.dirty.set(false);
+    this.toast.info('Not saved', 'That change was taken back. Pick another teacher or time.');
   }
 
   // Time Settings Methods
@@ -896,10 +1230,43 @@ export class TimetableComponent implements OnInit {
     });
   }
 
+  getClassLabel(): string {
+    const c: any = (this as any).classes?.().find((x: any) => x._id === this.selectedClass);
+    return c ? `${c.name}${this.selectedSection ? ' · Section ' + this.selectedSection : ''}` : 'this class';
+  }
+
+  readonly slotError = signal('');
+  badSlot = -1;
+
+  /** closing without saving puts the times back as they were */
+  closeTimeSettings(): void {
+    this.timeSlots = JSON.parse(JSON.stringify(this.savedSnapshot.slots.length ? this.savedSnapshot.slots : this.timeSlots));
+    this.slotError.set(''); this.badSlot = -1;
+    this.showTimeSettings.set(false);
+  }
+
+  private findSlotProblem(): string {
+    const m = (t: string) => { const [h, mm] = String(t || '').split(':').map(Number); return h * 60 + mm; };
+    const name = (sl: TimeSlot) => sl.isBreak ? (sl.breakName || 'Break') : `Period ${sl.periodNumber}`;
+    for (let i = 0; i < this.timeSlots.length; i++) {
+      const sl = this.timeSlots[i];
+      this.badSlot = i;
+      if (!sl.startTime || !sl.endTime) return `${name(sl)}: fill in both times.`;
+      if (m(sl.endTime) <= m(sl.startTime)) return `${name(sl)} ends (${sl.endTime}) before it starts (${sl.startTime}).`;
+      const next = this.timeSlots[i + 1];
+      if (next && next.startTime && m(next.startTime) < m(sl.endTime)) return `${name(sl)} ends at ${sl.endTime} but ${name(next)} starts at ${next.startTime}. They overlap.`;
+    }
+    this.badSlot = -1;
+    return '';
+  }
+
   applyTimeSettings(): void {
+    const problem = this.findSlotProblem();
+    this.slotError.set(problem);
+    if (problem) return;
     this.renumberPeriods();
     this.showTimeSettings.set(false);
-    this.toast.success('Time settings applied');
+    this.saveTimetable('School day times saved');
   }
 
   calcDuration(start: string, end: string): number {

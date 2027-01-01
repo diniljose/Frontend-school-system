@@ -20,6 +20,8 @@ export interface MenuItem {
   anyPermission?: string[];
   /** Other screens that belong to this item, so it stays highlighted there (e.g. Teachers under Staff) */
   alsoActive?: string[];
+  /** Only shown when the school has switched this on (e.g. 'bus' = bus attendance) */
+  feature?: 'bus';
 }
 
 /**
@@ -79,6 +81,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Revision plan', icon: 'calendar', route: '/revision', translationKey: 'nav.revision', permission: 'family:result:view', accent: '#0f766e' },
       { label: 'Online tests', icon: 'exam', route: '/my-tests', translationKey: 'nav.my_tests', permission: 'family:test:take', anyPermission: ['family:test:take', 'family:test:view'], accent: '#0d9488' },
       { label: 'Class notes', icon: 'book', route: '/my-notes', translationKey: 'nav.my_notes', permission: 'family:note:view', accent: '#7c3aed' },
+      { label: 'School bus', icon: 'bus', route: '/my-bus', translationKey: 'nav.my_bus', permission: 'family:dashboard:view', feature: 'bus', accent: '#0891b2' },
       { label: 'Achievements', icon: 'award', route: '/achievements', translationKey: 'nav.achievements', permission: 'family:achievement:view', accent: '#14b8a6' },
     ]
   },
@@ -183,6 +186,7 @@ export const NAV_GROUPS: NavGroup[] = [
     gradient: 'linear-gradient(135deg, #06b6d4, #22d3ee)',
     items: [
       { label: 'Transport', icon: 'bus', route: '/transport', translationKey: 'nav.transport', permission: 'transport:view', accent: '#06b6d4' },
+      { label: 'Bus attendance', icon: 'bus', route: '/bus-attendance', translationKey: 'nav.bus_attendance', permission: 'staff:bus-attendance:mark', anyPermission: ['staff:bus-attendance:mark', 'staff:bus-attendance:view'], feature: 'bus', accent: '#0891b2' },
     ]
   },
 

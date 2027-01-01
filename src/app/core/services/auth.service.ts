@@ -39,6 +39,15 @@ export class AuthService {
     if (this.currentUser()) setTimeout(() => this.syncPermissions(), 0);
   }
 
+  /** after someone edits their own profile, show the new name straight away */
+  patchUser(changes: Partial<User>): void {
+    const cur = this.currentUser();
+    if (!cur) return;
+    const next = { ...cur, ...changes } as User;
+    this.currentUser.set(next);
+    localStorage.setItem('user', JSON.stringify(next));
+  }
+
   /** Quietly refresh role and permissions from the server (keeps everything else saved at login). */
   private syncPermissions(): void {
     if (!localStorage.getItem('accessToken')) return;
@@ -47,9 +56,14 @@ export class AuthService {
         const fresh = res?.data ?? res;
         const cur = this.currentUser();
         if (!fresh || !cur || !Array.isArray(fresh.permissions)) return;
+        const before = [...(cur.permissions || [])].sort().join(',');
         const next = { ...cur, permissions: fresh.permissions, role: fresh.role ?? cur.role };
         this.currentUser.set(next as any);
         localStorage.setItem('user', JSON.stringify(next));
+        // rights changed since sign-in: get a fresh token so the server agrees with what the screen shows
+        if (before !== [...fresh.permissions].sort().join(',') && localStorage.getItem('refreshToken')) {
+          this.refreshToken().subscribe({ error: () => { /* keeps the old token; next sign-in fixes it */ } });
+        }
       },
       error: () => { /* signed out or offline: keep what is saved */ },
     });
@@ -205,7 +219,7 @@ export class AuthService {
    */
   refreshToken(): Observable<any> {
     const refreshToken = localStorage.getItem('refreshToken');
-    return this.api.post<AuthResponse>('auth/refresh', { refreshToken }).pipe(
+    return this.api.post<AuthResponse>('auth/refresh-token', { refreshToken }).pipe(
       tap(res => {
         localStorage.setItem('accessToken', res.data.accessToken);
         if (res.data.refreshToken) {
@@ -213,8 +227,9 @@ export class AuthService {
         }
         // Update user data with fresh permissions from token refresh
         if (res.data.user) {
-          localStorage.setItem('user', JSON.stringify(res.data.user));
-          this.currentUser.set(res.data.user);
+          const merged = { ...(this.currentUser() || {}), ...res.data.user } as any;
+          localStorage.setItem('user', JSON.stringify(merged));
+          this.currentUser.set(merged);
           console.log('AUTH: Token refreshed, permissions updated=' + (res.data.user.permissions?.length || 0));
         }
       }),

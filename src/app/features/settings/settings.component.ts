@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { AuthService } from '../../core/services/auth.service';
@@ -9,6 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { ApiService } from '../../core/services/api.service';
 import { THEME_PRESETS } from '../../core/constants';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
+import { BusFeatureService } from '../../core/services/bus-feature.service';
 
 import { IconComponent } from '../../shared/components/icon.component';
 @Component({
@@ -31,21 +32,39 @@ import { IconComponent } from '../../shared/components/icon.component';
 
       <div class="settings-content">
         @switch (activeTab()) {
+          @case ('bus') {
+            <div class="card animate-in">
+              <h3><app-icon name="bus" [size]="18" class="h-ico" /> School bus attendance</h3>
+              <p class="muted-note">Bus staff tap each child who gets on the bus, morning and evening. Families see it in their app,
+                can say "I'll take them myself today", and are told when a child was not on the bus.</p>
+              <div class="bus-switch">
+                <label class="switch"><input type="checkbox" class="switch-input" id="bus-on" [(ngModel)]="bus.enabled" /><span></span></label>
+                <label for="bus-on"><b>Use bus attendance</b><small class="muted-note">{{ bus.enabled ? 'On: staff can mark buses and families see it.' : 'Off: nobody sees it and no reminders are sent.' }}</small></label>
+              </div>
+              <div class="grid grid-2">
+                <div class="form-group"><label for="bus-am">Morning bus time</label><input id="bus-am" type="time" class="form-input" [(ngModel)]="bus.morning" /></div>
+                <div class="form-group"><label for="bus-pm">Evening bus time</label><input id="bus-pm" type="time" class="form-input" [(ngModel)]="bus.evening" /></div>
+              </div>
+              <small class="muted-note">If a bus is not marked an hour after its time, it shows on the dashboard and the people who mark buses get one reminder.
+                To let someone mark the bus, give them the <b>Bus attendant</b> role in Staff (or add "Bus attendance" to their role).</small>
+              <div class="bus-save"><button class="btn btn-primary" (click)="saveBus()" [disabled]="savingBus() || !busChanged() || !bus.morning || !bus.evening || bus.evening <= bus.morning">{{ savingBus() ? 'Saving…' : busChanged() ? 'Save' : 'No changes to save' }}</button></div>
+              @if (bus.morning && bus.evening && bus.evening <= bus.morning) { <small class="field-error">The evening bus time must be later than the morning one.</small> }
+            </div>
+          }
           @case ('profile') {
             <div class="card animate-in">
               <h3><app-icon name="user" [size]="18" class="h-ico" /> Profile Settings</h3>
               <div class="profile-section">
                 <div class="avatar-edit">
                   <div class="avatar-lg">{{ auth.userName().charAt(0) }}</div>
-                  <button class="btn btn-secondary btn-sm">Change Avatar</button>
                 </div>
                 <div class="grid grid-2">
-                  <div class="form-group"><label>First Name</label><input type="text" class="form-input" [(ngModel)]="profile.firstName" [readonly]="!auth.hasPermission('settings:update')" /></div>
-                  <div class="form-group"><label>Last Name</label><input type="text" class="form-input" [(ngModel)]="profile.lastName" [readonly]="!auth.hasPermission('settings:update')" /></div>
+                  <div class="form-group"><label>First Name</label><input type="text" class="form-input" [(ngModel)]="profile.firstName" maxlength="50" /></div>
+                  <div class="form-group"><label>Last Name</label><input type="text" class="form-input" [(ngModel)]="profile.lastName" maxlength="50" /></div>
                 </div>
-                <div class="form-group"><label>Email</label><input type="email" class="form-input" [(ngModel)]="profile.email" [readonly]="!auth.hasPermission('settings:update')" /></div>
-                <div class="form-group"><label>Phone</label><input type="tel" class="form-input" [(ngModel)]="profile.phone" [readonly]="!auth.hasPermission('settings:update')" /></div>
-                <button *appHasPermission="'settings:update'" class="btn btn-primary" (click)="saveProfile()">Save Changes</button>
+                <div class="form-group"><label>Sign-in email</label><input type="email" class="form-input" [value]="profile.email || ''" readonly aria-describedby="email-note" /><small id="email-note" class="muted-note">You sign in with this email, so it can't be changed here.</small></div>
+                <div class="form-group"><label>Phone</label><input type="tel" class="form-input" [class.invalid]="profile.phone && !phoneOk(profile.phone)" [(ngModel)]="profile.phone" placeholder="e.g. 98765 43210" />@if (profile.phone && !phoneOk(profile.phone)) { <small class="field-error">Use 6 to 15 digits; spaces, + - ( ) are fine.</small> }</div>
+                <button class="btn btn-primary" (click)="saveProfile()" [disabled]="savingProfile() || !profileChanged() || !(profile.firstName || '').trim() || (profile.phone && !phoneOk(profile.phone))">{{ savingProfile() ? 'Saving…' : profileChanged() ? 'Save changes' : 'No changes to save' }}</button>
               </div>
             </div>
           }
@@ -84,29 +103,16 @@ import { IconComponent } from '../../shared/components/icon.component';
               }
             </div>
           }
-          @case ('notifications') {
-            <div class="card animate-in">
-              <h3><app-icon name="bell" [size]="18" class="h-ico" /> Notification Preferences</h3>
-              <div class="setting-item">
-                <div><h4>Email Notifications</h4><p>Receive updates via email</p></div>
-                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.email" [disabled]="!auth.hasPermission('settings:update')" /><span class="toggle-slider"></span></label>
-              </div>
-              <div class="setting-item">
-                <div><h4>Push Notifications</h4><p>Browser push notifications</p></div>
-                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.push" [disabled]="!auth.hasPermission('settings:update')" /><span class="toggle-slider"></span></label>
-              </div>
-              <div class="setting-item">
-                <div><h4>SMS Notifications</h4><p>Receive text messages</p></div>
-                <label class="toggle"><input type="checkbox" [(ngModel)]="notifPrefs.sms" [disabled]="!auth.hasPermission('settings:update')" /><span class="toggle-slider"></span></label>
-              </div>
-              <button *appHasPermission="'settings:update'" class="btn btn-primary" (click)="saveNotifPrefs()">Save Preferences</button>
-            </div>
-          }
         }
       </div>
     </div>
   `,
   styles: [`
+    .bus-switch { display: flex; align-items: center; gap: 12px; margin: 14px 0 16px; }
+    .bus-switch > label:last-child { cursor: pointer; } .bus-switch b { display: block; } .bus-switch small { display: block; }
+    .bus-save { margin-top: 14px; }
+
+    .muted-note { display: block; font-size: 12px; color: var(--text-muted); margin-top: 4px; }
     .studio-cta { display: flex; align-items: center; gap: 14px; padding: 14px; margin-bottom: 8px; border-radius: var(--radius-lg); text-decoration: none; color: var(--text-primary); border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent); background: var(--brand-softer); transition: all var(--transition-base); }
     .studio-cta:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); color: var(--text-primary); }
     .cta-art { width: 52px; height: 52px; border-radius: 14px; flex-shrink: 0; background: conic-gradient(from 200deg, var(--brand), var(--brand-2), var(--brand)); box-shadow: var(--shadow-glow); }
@@ -176,17 +182,53 @@ export class SettingsComponent {
     { key: 'profile', icon: 'user', label: 'Profile' },
     { key: 'security', icon: 'shield', label: 'Security' },
     { key: 'appearance', icon: 'palette', label: 'Appearance' },
-    { key: 'notifications', icon: 'bell', label: 'Notifications' },
+    // the school's own switch for bus attendance (only for people who can change school settings)
+    ...(this.auth.hasPermission('settings:update') && !this.auth.isFamily() ? [{ key: 'bus', icon: 'bus', label: 'School bus' }] : []),
   ];
 
+  private busFeature = inject(BusFeatureService);
+  private route = inject(ActivatedRoute);
+  bus = { enabled: false, morning: '07:30', evening: '15:30' };
+  private loadedBus = { ...this.bus };
+  readonly savingBus = signal(false);
+  busChanged(): boolean { return JSON.stringify(this.bus) !== JSON.stringify(this.loadedBus); }
+  saveBus(): void {
+    this.savingBus.set(true);
+    this.api.put<any>('/bus-attendance/settings', this.bus).subscribe({
+      next: (r) => { this.savingBus.set(false); const d = r?.data ?? r; this.bus = { enabled: d.enabled, morning: d.morning, evening: d.evening }; this.loadedBus = { ...this.bus }; this.busFeature.set(d); this.toast.success(d.enabled ? 'Bus attendance is on' : 'Bus attendance is off'); },
+      error: (e) => { this.savingBus.set(false); const m = e?.error?.message; this.toast.error('Not saved', Array.isArray(m) ? m[0] : m || 'Please try again.'); },
+    });
+  }
+
   profile: any = {};
+  private loadedProfile: any = {};
+  readonly savingProfile = signal(false);
+  phoneOk(p: string) { return /^\+?[\d\s\-().]*$/.test(p || '') && String(p || '').replace(/\D/g, '').length >= 6 && String(p || '').replace(/\D/g, '').length <= 15; }
+  profileChanged(): boolean { return ['firstName', 'lastName', 'phone'].some((k) => (this.profile[k] || '').trim() !== (this.loadedProfile[k] || '').trim()); }
+
+  ngOnInit(): void {
+    // start from what is saved, then refresh from the server
+    const u: any = this.auth.user() || {};
+    this.setProfile(u);
+    this.api.get<any>('auth/profile').subscribe({ next: (r) => this.setProfile(r?.data ?? r), error: () => {} });
+    const want = this.route.snapshot.queryParamMap.get('tab');
+    if (want && this.tabs.some(t => t.key === want)) this.activeTab.set(want);
+    if (this.tabs.some(t => t.key === 'bus')) {
+      this.api.get<any>('/bus-attendance/settings').subscribe({ next: (r) => { const d = r?.data ?? r; this.bus = { enabled: d.enabled === true, morning: d.morning, evening: d.evening }; this.loadedBus = { ...this.bus }; }, error: () => {} });
+    }
+  }
+  private setProfile(u: any): void {
+    this.profile = { firstName: u?.firstName || '', lastName: u?.lastName || '', email: u?.email || '', phone: u?.phone || '' };
+    this.loadedProfile = { ...this.profile };
+  }
   passwords = { current: '', newPassword: '', confirm: '' };
-  notifPrefs = { email: true, push: true, sms: false };
 
   saveProfile(): void {
-    this.api.patch('/users/profile', this.profile).subscribe({
-      next: () => this.toast.success('Profile updated'),
-      error: () => this.toast.error('Failed to update profile'),
+    const body = { firstName: (this.profile.firstName || '').trim(), lastName: (this.profile.lastName || '').trim(), phone: (this.profile.phone || '').trim() };
+    this.savingProfile.set(true);
+    this.api.patch('/users/profile', body).subscribe({
+      next: () => { this.savingProfile.set(false); this.loadedProfile = { ...this.profile, ...body }; this.auth.patchUser(body as any); this.toast.success('Profile saved'); },
+      error: (e) => { this.savingProfile.set(false); const m = e?.error?.message; this.toast.error('Profile not saved', Array.isArray(m) ? m[0] : m || 'Please try again.'); },
     });
   }
 
@@ -198,7 +240,4 @@ export class SettingsComponent {
     });
   }
 
-  saveNotifPrefs(): void {
-    this.toast.success('Notification preferences saved');
-  }
 }

@@ -26,8 +26,8 @@ import { IconComponent } from '../../shared/components/icon.component';
       <div class="grid grid-2">
         <div class="form-group">
           <label>Class Teacher</label>
-          <select class="form-select" [(ngModel)]="cls.classTeacher" name="teacher">
-            <option value="">Select Teacher</option>
+          <select data-no-autopick class="form-select" [(ngModel)]="cls.classTeacher" name="teacher">
+            <option value="">No class teacher yet</option>
             @for (t of teachers(); track t._id) { <option [value]="t._id">{{ t.firstName }} {{ t.lastName }}</option> }
           </select>
         </div>

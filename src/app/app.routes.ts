@@ -90,6 +90,9 @@ export const routes: Routes = [
       { path: 'tests/:id', loadComponent: () => import('./features/tests/paper-builder.component').then(m => m.PaperBuilderComponent), canActivate: [permissionGuard('test:create', 'test:manage')] },
       { path: 'my-tests', loadComponent: () => import('./features/tests/my-tests.component').then(m => m.MyTestsComponent), canActivate: [permissionGuard('test:take', 'test:view')] },
       { path: 'my-notes', loadComponent: () => import('./features/notes/my-notes.component').then(m => m.MyNotesComponent), canActivate: [permissionGuard('note:view')] },
+      // bus attendance: staff mark the bus, families see it and answer
+      { path: 'bus-attendance', loadComponent: () => import('./features/transport/bus-attendance.component').then(m => m.BusAttendanceComponent), canActivate: [permissionGuard('bus-attendance:mark', 'bus-attendance:view')] },
+      { path: 'my-bus', loadComponent: () => import('./features/my/my-bus.component').then(m => m.MyBusComponent), canActivate: [permissionGuard('dashboard:view')] },
       { path: 'notes', loadComponent: () => import('./features/notes/notes-home.component').then(m => m.NotesHomeComponent), canActivate: [permissionGuard('note:create', 'note:manage')] },
       { path: 'my-tests/result/:attemptId', loadComponent: () => import('./features/tests/take-test.component').then(m => m.TakeTestComponent), canActivate: [permissionGuard('test:take', 'test:view')] },
       { path: 'my-tests/:id', loadComponent: () => import('./features/tests/take-test.component').then(m => m.TakeTestComponent), canActivate: [permissionGuard('test:take')] },

@@ -96,8 +96,9 @@ export class ApiService {
       .pipe(map((res) => this.normalizeResponse(res)));
   }
 
-  delete<T>(path: string): Observable<ApiResponse<T>> {
-    return this.http.delete<ApiResponse<T>>(this.buildUrl(path))
+  /** body is optional (some deletes need a reason) */
+  delete<T>(path: string, body?: unknown): Observable<ApiResponse<T>> {
+    return this.http.delete<ApiResponse<T>>(this.buildUrl(path), body === undefined ? {} : { body })
       .pipe(map((res) => this.normalizeResponse(res)));
   }
 }

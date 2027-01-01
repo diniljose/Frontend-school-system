@@ -690,6 +690,8 @@ export class ResultEntryComponent implements OnInit {
     this.selectedClassId = '';
     this.selectedSection = '';
     this.studentsData.set(null);
+    // only one class in this exam: open it straight away
+    if (exam.classSchedules?.length === 1) this.selectClassSection(exam.classSchedules[0].classId, exam.classSchedules[0].section);
   }
 
   selectClassSection(classId: string, section: string): void {

@@ -165,7 +165,7 @@ const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp
 
         @if (T.status === 'pending' && canUpdate && cancelling()) {
           <div class="cancelbox">
-            <label class="fl"><span>Why is the transfer cancelled? *</span><input class="form-input" [(ngModel)]="cancelReason" maxlength="200" placeholder="e.g. Family decided to stay" /></label>
+            <label class="fl"><span>Why is the transfer cancelled? *</span><input id="cancel-reason" class="form-input" [(ngModel)]="cancelReason" maxlength="200" placeholder="e.g. Family decided to stay" /></label>
             @if (cancelReason && cancelReason.trim().length < 3) { <em class="bad">At least 3 characters</em> }
           </div>
         }
@@ -175,7 +175,7 @@ const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp
           @if (T.status === 'pending' && canUpdate) {
             @if (!cancelling()) {
               <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !!completeProblem(T)" (click)="complete(T)"><app-icon name="check" [size]="15" /> Complete: {{ first(T) }} leaves</button>
-              <button type="button" class="btn btn-ghost btn-sm danger" [disabled]="busy()" (click)="cancelling.set(true)">Cancel transfer</button>
+              <button type="button" class="btn btn-ghost btn-sm danger" [disabled]="busy()" (click)="startCancel()">Cancel transfer</button>
             } @else {
               <button type="button" class="btn btn-primary btn-sm danger-bg" [disabled]="busy() || cancelReason.trim().length < 3" (click)="cancel(T)">Cancel this transfer</button>
               <button type="button" class="btn btn-ghost btn-sm" (click)="cancelling.set(false)">Keep it</button>
@@ -318,6 +318,11 @@ export class TransferListComponent implements OnInit {
   readonly cur = signal<any>(null);
   readonly adding = signal(false);
   readonly cancelling = signal(false);
+  /** show the reason box and bring it into view, with the cursor in it */
+  startCancel(): void {
+    this.cancelling.set(true);
+    setTimeout(() => { const el = document.getElementById('cancel-reason'); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); (el as HTMLInputElement | null)?.focus(); }, 30);
+  }
   readonly sq = signal('');
   readonly sFound = signal<any[]>([]);
   readonly searching = signal(false);
@@ -389,8 +394,7 @@ export class TransferListComponent implements OnInit {
     const adm = dayOf(student?.admissionDate);
     if (leave && adm && leave < adm) out.transferDate = 'Before the admission date (' + adm.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ')';
     const last = dayOf(f.lastAttendanceDate);
-    if (last && leave && last > leave) out.lastAttendanceDate = 'After the leaving date';
-    else if (last && last > td) out.lastAttendanceDate = 'Cannot be in the future';
+    if (last && leave && last > leave) out.lastAttendanceDate = 'Must be on or before the leaving date';
     return out;
   }
   hasErrs(e: Errs) { return Object.keys(e).length > 0; }

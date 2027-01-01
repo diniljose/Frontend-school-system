@@ -31,7 +31,7 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
       <header class="top">
         <div>
           <h1>Parents</h1>
-          <p class="sum">{{ f().all | number }} parents and guardians · {{ f().linked | number }} linked to a student</p>
+          <p class="sum">{{ f().all | number }} {{ f().all === 1 ? 'parent or guardian' : 'parents and guardians' }} · {{ f().linked | number }} linked to a student</p>
         </div>
         <button *appHasPermission="'parent:create'" type="button" class="btn btn-primary" (click)="startAdd()"><app-icon name="plus" [size]="16" [stroke]="2.25" /> Add parent</button>
       </header>
@@ -177,6 +177,7 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
             <label class="fl"><span>Job</span><input class="form-input" [(ngModel)]="e.occupation" /></label>
           </div>
           @if (e.phone && !phoneOk(e.phone)) { <p class="warn small"><app-icon name="info" [size]="13" /> Use 6 to 15 digits; spaces, + - ( ) are fine.</p> }
+          @if (e.email && !emailOk(e.email)) { <p class="warn small"><app-icon name="info" [size]="13" /> That email looks incomplete, for example name&#64;gmail.com</p> }
         } @else {
           <dl class="facts">
             <div><dt>Phone</dt><dd>{{ P.phone || '—' }}</dd></div><div><dt>Email</dt><dd>{{ P.email || '—' }}</dd></div>
@@ -226,6 +227,7 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
           <label class="fl"><span>Email</span><input class="form-input" type="email" [(ngModel)]="n.email" placeholder="Optional" /></label>
         </div>
         @if (n.phone && !phoneOk(n.phone)) { <p class="warn small"><app-icon name="info" [size]="13" /> Use 6 to 15 digits; spaces, + - ( ) are fine.</p> }
+        @if (n.email && !emailOk(n.email)) { <p class="warn small"><app-icon name="info" [size]="13" /> That email looks incomplete, for example name&#64;gmail.com</p> }
         <label class="tog"><input type="checkbox" [(ngModel)]="n.withLogin" /> <span><b>Let them sign in to the app</b><small>They see their children’s attendance, results, fees and notices.</small></span></label>
         @if (n.withLogin) {
           <div class="form">
@@ -243,13 +245,15 @@ const PHONE_OK = (p: string) => /^\+?[\d\s\-().]*$/.test(p || '') && String(p ||
       <div panel-foot>
         <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !newOk()" (click)="saveNew()"><app-icon name="check" [size]="15" /> Add {{ n.firstName || 'parent' }}</button>
         <button type="button" class="btn btn-ghost btn-sm" (click)="adding.set(false)">Cancel</button>
+        @if (!newOk() && newWhy()) { <span class="why-not">{{ newWhy() }}</span> }
       </div>
     </app-side-panel>
   `,
   styles: [`
+    .why-not { font-size: 12px; color: var(--text-muted); margin-left: 8px; }
     .tog { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-top: 10px; border: 1px solid var(--border-light); border-radius: 12px; cursor: pointer; }
     .tog input { margin-top: 3px; width: 17px; height: 17px; accent-color: var(--brand); } .tog b { display: block; font-size: 14px; } .tog small { color: var(--text-muted); font-size: 12.5px; }
-    .pwrow { display: flex; gap: 6px; } .pwrow .form-input { flex: 1; min-width: 0; }
+    .pwrow { display: flex; align-items: center; gap: 6px; } .pwrow .form-input { flex: 1; min-width: 170px; }
     .box.acc { padding: 12px 14px; }
     .page { display: flex; flex-direction: column; gap: 14px; }
     .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
@@ -402,6 +406,20 @@ export class ParentListComponent implements OnInit {
   hasChild(p: any, id: string) { return (p.children || []).some((c: any) => c._id === id); }
   picked(id: string) { return this.nKids().some(k => k._id === id); }
   without(list: any[], id: string) { return list.filter(x => x._id !== id); }
+  emailOk(v: string) { return /^\S+@\S+\.\S+$/.test((v || '').trim()); }
+  /** the first thing still missing in the Add parent box, in plain words */
+  newWhy(): string {
+    const n = this.n;
+    if ((n.firstName || '').trim().length < 2) return 'Add a first name';
+    if (!n.phone) return 'Add a phone number';
+    if (!this.phoneOk(n.phone)) return 'Fix the phone number';
+    if (n.email && !this.emailOk(n.email)) return 'Fix the email';
+    if (n.withLogin && !(n.email || '').trim()) return 'Add an email to sign in with';
+    if (n.withLogin && !n.password) return 'Set a starting password, or tap "Make one"';
+    if (n.withLogin && !passwordOk(n.password)) return 'Choose a stronger password';
+    return '';
+  }
+
   detailsOk() { const e = this.e; return (e.firstName || '').trim().length >= 2 && this.phoneOk(e.phone) && (!e.email || /^\S+@\S+\.\S+$/.test(e.email)) && (!e.alternatePhone || this.phoneOk(e.alternatePhone)); }
   newOk() {
     const n = this.n;

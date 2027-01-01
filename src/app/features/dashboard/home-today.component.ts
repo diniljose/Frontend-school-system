@@ -159,6 +159,34 @@ const REFRESH_MS = 5 * 60_000;
                   }
                 </li>
               }
+              @if (busLate().length; as n) {
+                <li class="item danger">
+                  <span class="ic"><app-icon name="bus" [size]="18" /></span>
+                  <div class="txt">
+                    <b>{{ n }} {{ n === 1 ? 'bus hasn’t' : 'buses haven’t' }} marked bus attendance</b>
+                    <small>Due an hour after the bus time.@if (n === 1) { {{ busLate()[0].vehicleNumber }}, {{ busLate()[0].trip }} bus ({{ busLate()[0].time }}). }</small>
+                  </div>
+                  <div class="acts">
+                    <a class="btn-main" routerLink="/bus-attendance" [queryParams]="{ bus: busLate()[0].busId, trip: busLate()[0].trip }">Mark now</a>
+                    @if (n > 1) {
+                      <button type="button" class="btn-soft" (click)="showBuses.set(!showBuses())" [attr.aria-expanded]="showBuses()" aria-controls="bus-list">
+                        {{ showBuses() ? 'Hide' : 'Show' }} buses <app-icon name="chevron-down" [size]="14" [class.flip]="showBuses()" />
+                      </button>
+                    }
+                  </div>
+                  @if (showBuses() && n > 1) {
+                    <ul class="sub" id="bus-list">
+                      @for (b of busLate(); track b.busId + b.trip) {
+                        <li>
+                          <span class="cls">{{ b.vehicleNumber }}</span>
+                          <span class="who">{{ b.trip === 'morning' ? 'Morning' : 'Evening' }} bus<small> · bus time {{ b.time }}</small></span>
+                          <a class="link" routerLink="/bus-attendance" [queryParams]="{ bus: b.busId, trip: b.trip }">Mark</a>
+                        </li>
+                      }
+                    </ul>
+                  }
+                </li>
+              }
               @if (d.attention.admissions?.students) {
                 <li class="item warn">
                   <span class="ic"><app-icon name="user-plus" [size]="18" /></span>
@@ -693,6 +721,9 @@ export class HomeTodayComponent implements OnInit, OnDestroy {
   readonly feesReminded = signal(false);
   readonly updated = signal('');
   readonly reminded = signal<Set<string>>(new Set());
+  /** buses whose bus attendance is not marked an hour after the bus time (empty when the school does not use it) */
+  readonly busLate = signal<{ busId: string; vehicleNumber: string; trip: string; time: string }[]>([]);
+  readonly showBuses = signal(false);
   private setupHidden = signal(false);
   readonly range = signal<Range>({ ...DEFAULT_RANGE });
   readonly busyPart = signal<Part | null>(null);
@@ -717,7 +748,7 @@ export class HomeTodayComponent implements OnInit, OnDestroy {
   readonly noLogin = computed(() => (this.unmarkedNow()?.classes || []).filter(c => c.teacherId && !c.teacherHasLogin).length);
   readonly attentionCount = computed(() => {
     const a = this.d()?.attention; if (!a) return 0;
-    return (this.unmarkedNow() ? 1 : 0) + (a.admissions?.students ? 1 : 0) + (a.admissions?.teachers ? 1 : 0)
+    return (this.unmarkedNow() ? 1 : 0) + (this.busLate().length ? 1 : 0) + (a.admissions?.students ? 1 : 0) + (a.admissions?.teachers ? 1 : 0)
       + (a.overdueFees?.students && this.plan.has('fees') ? 1 : 0);
   });
   readonly hasSide = computed(() => {
@@ -766,6 +797,9 @@ export class HomeTodayComponent implements OnInit, OnDestroy {
   load(manual = false): void {
     this.loading.set(true);
     this.lastLoad = Date.now();
+    if (this.auth.hasPermission('bus-attendance:mark') || this.auth.hasPermission('bus-attendance:view')) {
+      this.api.get<any>('/bus-attendance/attention').subscribe({ next: (r: any) => this.busLate.set((r?.data ?? r)?.items || []), error: () => {} });
+    }
     this.api.get<any>('/dashboard/today', { ...this.range() }).subscribe({
       next: (res: any) => {
         this.d.set(res?.data || null);

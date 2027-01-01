@@ -1,7 +1,7 @@
 import { PlatformPlanService } from '../../core/services/platform-plan.service';
 import { Component, inject, OnInit, signal, computed, AfterViewInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { TranslateModule } from '@ngx-translate/core';
 import { BaseChartDirective } from 'ng2-charts';
@@ -11,6 +11,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { CurrencyService } from '../../core/services/currency.service';
 import { SchoolCurrencyPipe } from '../../shared/pipes/school-currency.pipe';
 import { CommandCenterComponent } from '../../shared/components/command-center.component';
+import { BusTodayComponent } from './bus-today.component';
 import { FeeInsightsComponent } from '../../shared/components/fee-insights.component';
 import { HasPermissionDirective } from '../../core/directives/has-permission.directive';
 import { DashboardStats, DashboardStatsApiResponse, UserRole } from '../../core/models';
@@ -23,9 +24,11 @@ Chart.register(...registerables);
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [IconComponent, CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, SchoolCurrencyPipe, HasPermissionDirective, CommandCenterComponent, FeeInsightsComponent, HomeTodayComponent],
+  imports: [IconComponent, CommonModule, RouterLink, FormsModule, TranslateModule, BaseChartDirective, SchoolCurrencyPipe, HasPermissionDirective, CommandCenterComponent, FeeInsightsComponent, HomeTodayComponent, BusTodayComponent],
   template: `
     <app-command-center [subtitle]="getRoleSubtitle()" />
+    <!-- school bus: late buses for staff, today's bus for families (nothing when not used) -->
+    <app-bus-today />
 
     @if (loading()) {
       <div class="loading-container">
@@ -280,7 +283,7 @@ Chart.register(...registerables);
                           <path class="circle-bg" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
                           <path class="circle" [style.stroke-dasharray]="(child.attendance || 0) + ', 100'" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
                         </svg>
-                        <span class="stat-value-inner">{{ child.attendance || 0 }}%</span>
+                        <span class="stat-value-inner">{{ child.attendanceTaken === false ? '–' : (child.attendance || 0) + '%' }}</span>
                       </div>
                       <span class="stat-label">Attendance</span>
                     </div>
@@ -295,7 +298,7 @@ Chart.register(...registerables);
                     <div class="child-stat">
                       <div class="stat-circle" [class.amber]="child.feeStatus === 'Pending'" [class.green]="child.feeStatus === 'Paid'">
                         <span class="stat-value-inner fee" [class.pending]="child.feeStatus === 'Pending'">
-                          {{ child.feeStatus === 'Paid' ? '✓' : '!' }}
+                          {{ child.feeStatus === 'Paid' ? '✓' : child.feeStatus === 'Pending' ? '!' : '–' }}
                         </span>
                       </div>
                       <span class="stat-label">{{ child.feeStatus || 'Fees' }}</span>
@@ -1810,7 +1813,15 @@ export class DashboardComponent implements OnInit {
   /** Rows always show; they only link to the full log when the person may open it. */
   get canViewActivityLogs(): boolean { return this.auth.hasPermission('activity-log:view'); }
 
+  private router = inject(Router);
+
   ngOnInit(): void {
+    // someone whose only job is the school bus (e.g. the Bus attendant role) starts on bus attendance
+    const a = this.auth;
+    if (a.hasPermission('bus-attendance:mark') && !['student:view', 'teacher:view', 'class:view', 'fee:view', 'attendance:view', 'exam:view'].some(p => a.hasPermission(p))) {
+      this.router.navigate(['/bus-attendance'], { replaceUrl: true });
+      return;
+    }
     // wait for the school's plan so we only ask for the parts it has
     // staff see the bento dashboard (HomeTodayComponent loads its own data); students and parents keep theirs
     if (!['student', 'parent'].includes(this.userRole())) { this.loading.set(false); return; }

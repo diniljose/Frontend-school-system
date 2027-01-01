@@ -55,7 +55,9 @@
     "tests": "Question papers",
     "my_tests": "Online tests",
     "notes": "Class notes",
-    "my_notes": "Class notes"
+    "my_notes": "Class notes",
+    "bus_attendance": "Bus attendance",
+    "my_bus": "School bus"
   },
   "auth": {
     "login": "Sign In",

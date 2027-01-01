@@ -6,6 +6,7 @@ import { filter } from 'rxjs/operators';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { CommandPaletteService } from '../../core/services/command-palette.service';
+import { BusFeatureService } from '../../core/services/bus-feature.service';
 import { NAV_GROUPS, PLATFORM_NAV_GROUPS, NavGroup, MenuItem } from '../../core/constants';
 import { ViewingYearService } from '../../core/services/viewing-year.service';
 import { PlatformPlanService } from '../../core/services/platform-plan.service';
@@ -551,14 +552,17 @@ export class MainLayoutComponent implements OnInit {
   /** Groups with only the items this person may see and the school hasn't hidden. */
   readonly isPlatform = computed(() => this.auth.userRole() === UserRole.PLATFORM_ADMIN);
   readonly plan = inject(PlatformPlanService);
+  /** bus attendance menu items only show when the school switched it on */
+  readonly bus = inject(BusFeatureService);
 
   readonly groups = computed<NavGroup[]>(() => {
     this.theme.hiddenModules();
     if (this.isPlatform()) return PLATFORM_NAV_GROUPS;
     this.plan.enabled();
+    const busOn = this.bus.enabled();
     return NAV_GROUPS
       .filter(g => !g.permission || this.auth.canViewMenuItem(g.permission))
-      .map(g => ({ ...g, items: g.items.filter(i => (i.anyPermission ? i.anyPermission.some(x => this.auth.canViewMenuItem(x)) : this.auth.canViewMenuItem(i.permission)) && this.theme.isModuleVisible(i.route) && this.plan.routeAllowed(i.route)) }))
+      .map(g => ({ ...g, items: g.items.filter(i => (i.anyPermission ? i.anyPermission.some(x => this.auth.canViewMenuItem(x)) : this.auth.canViewMenuItem(i.permission)) && this.theme.isModuleVisible(i.route) && this.plan.routeAllowed(i.route) && (i.feature !== 'bus' || busOn)) }))
       .filter(g => g.items.length > 0);
   });
 
@@ -601,6 +605,7 @@ export class MainLayoutComponent implements OnInit {
     this.theme.loadFromServer();
     if (this.isPlatform()) { this.plan.clear(); return; }
     this.year.load();
+    this.bus.load(true);
     this.plan.ensureLoaded().subscribe(() => {
       this.checkModule();
       // the bell only polls when messages are part of the school's plan

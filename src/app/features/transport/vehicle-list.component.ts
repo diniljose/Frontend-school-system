@@ -48,12 +48,20 @@ import { ConfirmService } from '../../core/services/confirm.service';
                 <button *appHasPermission="'transport:delete'" class="btn btn-ghost btn-sm" style="color:var(--danger)" (click)="delete(v._id)">Delete</button>
               </div>
             </div>
-          } @empty { <div class="empty-state">No vehicles registered</div> }
+          } @empty {
+            <div class="empty-state">
+              <app-icon name="bus" [size]="30" />
+              <h3>No school vehicles yet</h3>
+              <p>Add a bus or van with its driver and stops. Then assign students, and parents can see the pickup details.</p>
+              <a *appHasPermission="'transport:create'" routerLink="/transport/new" class="btn btn-primary btn-sm"><app-icon name="plus" [size]="15" /> Add the first vehicle</a>
+            </div>
+          }
         </div>
       }
     </div>
   `,
   styles: [`
+    .empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 32px 16px; color: var(--text-secondary); } .empty-state h3 { margin: 4px 0 0; color: var(--text-primary); font-size: 16px; } .empty-state p { max-width: 420px; margin: 0 0 6px; font-size: 13px; }
     .header-actions { display: flex; gap: var(--space-3); }
     .vehicle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--space-4); }
     .vehicle-card { border: 1px solid var(--border); transition: var(--transition-fast); }

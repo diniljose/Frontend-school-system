@@ -45,7 +45,9 @@
     "tests": "Sujets d’examen",
     "my_tests": "Tests en ligne",
     "notes": "Notes de cours",
-    "my_notes": "Notes de cours"
+    "my_notes": "Notes de cours",
+    "bus_attendance": "Présence bus",
+    "my_bus": "Bus scolaire"
   },
   "auth": {
     "login": "Se Connecter",

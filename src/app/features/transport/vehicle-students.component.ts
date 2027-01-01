@@ -77,7 +77,7 @@ interface RouteStudent extends Omit<Student, 'transportInfo'> {
                   <div class="student-avatar">{{ initials(student) }}</div>
                   <div class="student-main">
                     <strong>{{ student.firstName }} {{ student.lastName }}</strong>
-                    <span>{{ student.admissionNumber }} · {{ getClassLabel(student) }}</span>
+                    <span>{{ student.admissionNumber }} · {{ getClassLabel(student) }}@if (student.stop) { · <b class="stop-tag">{{ student.stop }}{{ student.pickupTime ? ' ' + student.pickupTime : '' }}</b> }</span>
                   </div>
                   @if (editingDistanceId() === student._id) {
                     <label class="distance-editor">
@@ -152,6 +152,15 @@ interface RouteStudent extends Omit<Student, 'transportInfo'> {
                   <strong>{{ student.firstName }} {{ student.lastName }}</strong>
                   <span>{{ student.admissionNumber }} · {{ getClassLabel(student) }}</span>
                 </div>
+                @if (selectedStudents[student._id] && stops().length) {
+                  <label class="stop-input" (click)="$event.stopPropagation()">
+                    <span>Stop</span>
+                    <select class="form-input" [(ngModel)]="stopChoice[student._id]" [ngModelOptions]="{standalone: true}" [attr.aria-label]="'Stop for ' + student.firstName">
+                      <option value="">Choose later</option>
+                      @for (st of stops(); track st.name) { <option [value]="st.name">{{ st.name }}{{ st.pickupTime ? ' · ' + st.pickupTime : '' }}</option> }
+                    </select>
+                  </label>
+                }
                 @if (selectedStudents[student._id]) {
                   <label class="distance-input" (click)="$event.stopPropagation()">
                     <span>Distance (km)</span>
@@ -175,7 +184,7 @@ interface RouteStudent extends Omit<Student, 'transportInfo'> {
             </div>
           </div>
         } @else {
-          <div class="empty-state">No unassigned active students match this search.</div>
+          <div class="empty-state">{{ search.trim() ? 'No students match "' + search.trim() + '". Students already on a route are not listed.' : 'Every active student is already on a route.' }}</div>
         }
 
         @if (selectedCount() > 0) {
@@ -197,6 +206,9 @@ interface RouteStudent extends Omit<Student, 'transportInfo'> {
     </div>
   `,
   styles: [`
+    .stop-input { display: grid; gap: 3px; width: 170px; flex: 0 0 auto; color: var(--text-secondary); font-size: var(--text-xs); } .stop-input select { min-height: 36px; padding: 5px 8px; }
+    .stop-tag { font-weight: 600; color: var(--brand); }
+    @media (max-width: 640px) { .stop-input { width: 100%; } }
     .route-summary { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); padding: var(--space-4); }
     .route-summary > div:first-child, .seat-count { display: grid; gap: 4px; }
     .route-summary span, .panel-heading p { color: var(--text-secondary); font-size: var(--text-sm); margin: 0; }
@@ -259,6 +271,11 @@ export class VehicleStudentsComponent implements OnInit {
 
   vehicleId = '';
   vehicle = signal<any | null>(null);
+  /** the route's stops in morning order */
+  stops(): { name: string; pickupTime?: string; dropTime?: string }[] {
+    return [...(this.vehicle()?.stops || [])].sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+  }
+  stopChoice: Record<string, string> = {};
   roster = signal<{ assignedStudents: RouteStudent[]; assignedCount: number; availableSeats: number; unresolvedCount: number } | null>(null);
   rosterLoading = signal(true);
   eligibleLoading = signal(false);
@@ -335,9 +352,11 @@ export class VehicleStudentsComponent implements OnInit {
     if (this.classId) params.set('classId', this.classId);
     this.api.get<any>(`/transport/${this.vehicleId}/eligible-students?${params.toString()}`).subscribe({
       next: (res) => {
-        const data = this.unwrapResponse(res);
-        this.eligibleStudents.set(data?.items || []);
-        this.eligibleTotal.set(data?.total || 0);
+        // the reply is { success, data: { data: [...], total } }
+        const page = res?.data ?? res;
+        const list = Array.isArray(page) ? page : (page?.data || page?.items || []);
+        this.eligibleStudents.set(list);
+        this.eligibleTotal.set(page?.total ?? list.length);
         this.eligibleLoading.set(false);
       },
       error: (err) => {
@@ -377,6 +396,7 @@ export class VehicleStudentsComponent implements OnInit {
       .map(([studentId]) => ({
         studentId,
         distanceKm: Number(this.distances[studentId]),
+        ...(this.stopChoice[studentId] ? { stop: this.stopChoice[studentId] } : {}),
       }));
     if (!students.length || !this.hasValidDistances()) {
       this.toast.error('Enter a valid distance for every selected student.');
@@ -389,6 +409,7 @@ export class VehicleStudentsComponent implements OnInit {
         this.toast.success(`Added ${students.length} student${students.length === 1 ? '' : 's'} to this route.`);
         this.selectedStudents = {};
         this.distances = {};
+        this.stopChoice = {};
         this.assigning.set(false);
         this.loadRoster();
         this.loadEligible();
